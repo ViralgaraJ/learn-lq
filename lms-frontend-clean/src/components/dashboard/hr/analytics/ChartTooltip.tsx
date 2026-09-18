@@ -1,0 +1,35 @@
+'use client';
+
+interface TooltipEntry {
+  name?: string;
+  value?: number | string;
+  color?: string;
+  fill?: string;
+}
+
+interface ChartTooltipProps {
+  active?: boolean;
+  payload?: TooltipEntry[];
+  label?: string | number;
+  /** Appended to each value, e.g. "%". */
+  suffix?: string;
+}
+
+/** Cinematic tooltip matching the panel/border/text tokens. */
+export function ChartTooltip({ active, payload, label, suffix = '' }: ChartTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  return (
+    <div className="rounded-cin border border-border2 bg-panel2 px-3 py-2 shadow-glow backdrop-blur-lg">
+      {label != null && <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">{label}</div>}
+      <ul className="space-y-0.5">
+        {payload.map((p, i) => (
+          <li key={i} className="flex items-center gap-2 text-[12px] font-semibold text-text">
+            <span className="h-2 w-2 rounded-full" style={{ background: p.color ?? p.fill }} />
+            <span className="text-text2">{p.name}:</span>
+            <span className="font-bold tabular-nums">{p.value}{suffix}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

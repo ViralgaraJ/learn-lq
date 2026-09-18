@@ -1,0 +1,102 @@
+package com.viralgaraj.lms.dto;
+
+import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.Presenter;
+import com.viralgaraj.lms.domain.Section;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+
+/** Course + presenter payloads (mirror src/data/courses.ts and presenters.ts). */
+public final class CatalogDtos {
+
+    private CatalogDtos() {
+    }
+
+    public record ScheduleDto(LocalDate startDate, int videosPerRelease, int releaseIntervalDays) {
+    }
+
+    public record SectionDto(int id, String title, String duration, boolean completed) {
+        static SectionDto from(Section s) {
+            return new SectionDto(s.getPosition(), s.getTitle(), s.getDurationLabel(), false);
+        }
+    }
+
+    public record CourseResponse(
+            String slug,
+            int phase,
+            String title,
+            String subtitle,
+            String totalDuration,
+            String level,
+            List<String> presenterIds,
+            List<SectionDto> sections,
+            ScheduleDto schedule) {
+
+        public static CourseResponse from(Course c) {
+            List<String> presenterIds = c.getPresenters().stream()
+                    .map(Presenter::getSlug)
+                    .sorted()
+                    .toList();
+            List<SectionDto> sections = c.getSections().stream()
+                    .sorted(Comparator.comparingInt(Section::getPosition))
+                    .map(SectionDto::from)
+                    .toList();
+            return new CourseResponse(
+                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getTotalDuration(),
+                    c.getLevel().name(), presenterIds, sections,
+                    new ScheduleDto(c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays()));
+        }
+    }
+
+    public record SectionInput(
+            @Min(1) int id,
+            @NotBlank String title,
+            String duration) {
+    }
+
+    public record CourseInput(
+            @NotBlank String slug,
+            @Min(1) int phase,
+            @NotBlank String title,
+            String subtitle,
+            String totalDuration,
+            @NotBlank String level,
+            List<String> presenterIds,
+            @Valid List<SectionInput> sections,
+            @NotNull @Valid ScheduleDto schedule) {
+    }
+
+    public record SocialDto(String kind, String label, String href) {
+    }
+
+    public record PresenterInput(
+            @NotBlank String id,
+            @NotBlank String name,
+            @NotBlank String title,
+            String photoUrl,
+            @NotBlank String bio,
+            List<SocialDto> socials) {
+    }
+
+    public record PresenterResponse(
+            String id,
+            String name,
+            String title,
+            String photoUrl,
+            String bio,
+            List<SocialDto> socials) {
+
+        public static PresenterResponse from(Presenter p) {
+            List<SocialDto> socials = p.getSocials().stream()
+                    .map(s -> new SocialDto(s.getKind(), s.getLabel(), s.getHref()))
+                    .toList();
+            return new PresenterResponse(p.getSlug(), p.getName(), p.getTitle(), p.getPhotoUrl(), p.getBio(), socials);
+        }
+    }
+}

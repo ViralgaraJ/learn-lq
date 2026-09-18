@@ -1,0 +1,25 @@
+package com.viralgaraj.lms.dto;
+
+/** Deadline-driven learner alerts (overdue / about-to-overdue lessons). */
+public final class AlertDtos {
+
+    private AlertDtos() {
+    }
+
+    public record AlertResponse(
+            String id,
+            /** "overdue" | "due-soon" */
+            String type,
+            String title,
+            String body,
+            String employeeId,
+            /** Set only for HR/Admin views (the learner's name); null for the learner's own feed. */
+            String employeeName,
+            String courseSlug,
+            String courseTitle,
+            int sectionPosition,
+            String sectionTitle,
+            /** Days until the deadline; negative means that many days overdue. */
+            int daysUntilDeadline) {
+    }
+}

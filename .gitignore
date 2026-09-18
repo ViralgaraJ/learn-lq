@@ -1,0 +1,20 @@
+# Secrets — never commit
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# Node
+node_modules/
+lms-frontend-clean/.next/
+lms-frontend-clean/coverage/
+lms-frontend-clean/tsconfig.tsbuildinfo
+
+# Java / Maven
+backend/lms/target/

@@ -1,0 +1,1045 @@
+openapi: 3.1.0
+info:
+  title: LMS Backend API
+  version: 1.0.0
+  description: >
+    HTTP contract for the Spring Boot backend behind the Next.js LMS frontend.
+    Resource shapes mirror the TypeScript types in `src/data/*` and
+    `src/types/index.ts`. See docs/backend/README.md for the auth, S3/HLS video,
+    and email-notification design. Quizzes and progress are keyed by
+    **courseSlug + sectionId** (the 1-based lesson number) even though the DB
+    also uses UUIDs.
+
+servers:
+  - url: https://api.example.com
+    description: Set via NEXT_PUBLIC_API_URL on the frontend.
+
+tags:
+  - name: Auth
+  - name: Courses
+  - name: Presenters
+  - name: Videos
+  - name: Quizzes
+  - name: Schedules
+  - name: Progress
+  - name: Departments
+  - name: Employees
+  - name: Analytics
+  - name: Notifications
+
+security:
+  - bearerAuth: []
+
+paths:
+  # ───────────────────────── Auth ─────────────────────────
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Credentials login (email + password)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResult' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/oauth-callback:
+    post:
+      tags: [Auth]
+      summary: Register/link an OAuth identity (called by NextAuth signIn)
+      description: >
+        Returns 200 only for already-provisioned users. Unknown emails return
+        403 so the frontend can redirect to /auth/not-registered (no self-signup).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, provider]
+              properties:
+                email: { type: string, format: email }
+                name: { type: string }
+                image: { type: string }
+                provider: { type: string, enum: [google, microsoft] }
+                providerAccountId: { type: string }
+      responses:
+        '200':
+          description: Recognized user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Resolve the current user (role/department) by email
+      description: Used by the NextAuth jwt callback for OAuth sessions.
+      parameters:
+        - { name: email, in: query, schema: { type: string, format: email } }
+      responses:
+        '200':
+          description: User
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Exchange a refresh token for a new access token (rotates refresh)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties: { refreshToken: { type: string } }
+      responses:
+        '200':
+          description: New tokens
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResult' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current refresh token
+      responses:
+        '204': { description: Logged out }
+
+  /auth/invite/accept:
+    post:
+      tags: [Auth]
+      summary: Set the initial password from an invite token (PENDING → ACTIVE)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Activated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthResult' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /auth/password/reset-request:
+    post:
+      tags: [Auth]
+      summary: Email a password-reset link
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties: { email: { type: string, format: email } }
+      responses:
+        '204': { description: Sent if the account exists (always 204) }
+
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Set a new password from a reset token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '204': { description: Password changed }
+        '400': { $ref: '#/components/responses/Error' }
+
+  # ───────────────────────── Courses & Presenters ─────────────────────────
+  /courses:
+    get:
+      tags: [Courses]
+      summary: List courses (catalog)
+      responses:
+        '200':
+          description: Courses
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Course' } }
+    post:
+      tags: [Courses]
+      summary: Create a course (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+
+  /courses/{slug}:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Courses]
+      summary: Get a course with its sections
+      responses:
+        '200':
+          description: Course
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Courses]
+      summary: Update a course (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CourseInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Course' }
+
+  /presenters:
+    get:
+      tags: [Presenters]
+      summary: List presenters
+      responses:
+        '200':
+          description: Presenters
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Presenter' } }
+  /presenters/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, description: presenter slug }
+    get:
+      tags: [Presenters]
+      summary: Get a presenter
+      responses:
+        '200':
+          description: Presenter
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Presenter' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  # ───────────────────────── Videos (secure delivery) ─────────────────────────
+  /videos:
+    post:
+      tags: [Videos]
+      summary: Begin a video upload for a section (Admin)
+      description: Returns a presigned S3 PUT URL; the asset starts in UPLOADING.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [courseSlug, sectionId, contentType]
+              properties:
+                courseSlug: { type: string }
+                sectionId: { type: integer }
+                title: { type: string }
+                contentType: { type: string, example: video/mp4 }
+      responses:
+        '201':
+          description: Upload target
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  videoAssetId: { type: string, format: uuid }
+                  uploadUrl: { type: string, description: presigned S3 PUT URL }
+
+  /videos/{sectionId}/playback:
+    parameters:
+      - { name: sectionId, in: path, required: true, schema: { type: integer } }
+      - { name: courseSlug, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [Videos]
+      summary: Authorize playback and mint CloudFront signed cookies
+      description: >
+        Runs the gating checks (enrolled + drip-unlocked + previous lesson done).
+        On success returns the HLS master manifest URL and short-TTL CloudFront
+        signed cookies (set via Set-Cookie and/or returned in the body). The
+        delivery bucket is private (CloudFront OAC) — there is no direct S3 URL.
+      responses:
+        '200':
+          description: Playback grant
+          headers:
+            Set-Cookie:
+              description: CloudFront-Policy / -Signature / -Key-Pair-Id signed cookies
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlaybackGrant' }
+        '403':
+          description: Locked (not unlocked yet, or previous lesson not done)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+
+  /videos/{sectionId}/progress:
+    parameters:
+      - { name: sectionId, in: path, required: true, schema: { type: integer } }
+      - { name: courseSlug, in: query, required: true, schema: { type: string } }
+    post:
+      tags: [Videos]
+      summary: Playback heartbeat (drives no-forward-seek + completion)
+      description: >
+        The server stores the MONOTONIC MAX of furthestPositionSec (never lowers
+        it). Completion is derived server-side when furthest ≥ threshold × duration
+        (default 95%); a client cannot fake completion by seeking to the end.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [positionSec, furthestPositionSec]
+              properties:
+                positionSec: { type: number, description: current playhead }
+                furthestPositionSec: { type: number, description: furthest point reached }
+                watchedSec: { type: number, description: cumulative seconds watched this session }
+      responses:
+        '200':
+          description: Updated progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VideoProgress' }
+
+  # ───────────────────────── Quizzes ─────────────────────────
+  /quizzes:
+    get:
+      tags: [Quizzes]
+      summary: List quizzes (optionally filtered)
+      description: >
+        With both courseSlug and sectionId, returns the single quiz for that
+        lesson (or 200 with null). Employee-facing reads strip option.correct.
+      parameters:
+        - { name: courseSlug, in: query, schema: { type: string } }
+        - { name: sectionId, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Quizzes (or a single Quiz/null when both filters given)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items: { $ref: '#/components/schemas/Quiz' }
+                  - { $ref: '#/components/schemas/Quiz' }
+                  - type: 'null'
+    post:
+      tags: [Quizzes]
+      summary: Create a quiz (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuizInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quiz' }
+
+  /quizzes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Quizzes]
+      summary: Get a quiz by id
+      responses:
+        '200':
+          description: Quiz
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quiz' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      tags: [Quizzes]
+      summary: Update a quiz (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuizInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quiz' }
+    delete:
+      tags: [Quizzes]
+      summary: Delete a quiz (Admin)
+      responses:
+        '204': { description: Deleted }
+
+  # ───────────────────────── Schedules ─────────────────────────
+  /schedules:
+    get:
+      tags: [Schedules]
+      summary: List all employee program start dates (HR)
+      responses:
+        '200':
+          description: Schedules
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/EmployeeSchedule' } }
+
+  /schedules/{employeeId}:
+    parameters:
+      - { name: employeeId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Schedules]
+      summary: Get one employee's program start date
+      responses:
+        '200':
+          description: Schedule (or null)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/EmployeeSchedule' }
+                  - type: 'null'
+    put:
+      tags: [Schedules]
+      summary: Set an employee's program start date (HR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [programStartDate]
+              properties:
+                programStartDate: { type: string, format: date }
+      responses:
+        '200':
+          description: Updated schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeeSchedule' }
+
+  # ───────────────────────── Progress ─────────────────────────
+  /progress/{userId}/{courseSlug}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+      - { name: courseSlug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Progress]
+      summary: Get a user's progress overlay for a course
+      responses:
+        '200':
+          description: Progress (empty default if none)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUserProgress' }
+
+  /progress/{userId}/{courseSlug}/video:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+      - { name: courseSlug, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Progress]
+      summary: Mark a lesson video complete
+      description: >
+        Server validates against video_progress.furthest_position_seconds and
+        the sequential gate; rejects completion that skips the gate or wasn't
+        actually watched.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sectionId]
+              properties: { sectionId: { type: integer } }
+      responses:
+        '200':
+          description: Updated progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUserProgress' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /progress/{userId}/{courseSlug}/attempt:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+      - { name: courseSlug, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Progress]
+      summary: Submit a quiz attempt
+      description: Server re-grades submitted answers; client scorePct/passed are advisory.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quizId, scorePct, passed]
+              properties:
+                quizId: { type: string }
+                scorePct: { type: number }
+                passed: { type: boolean }
+                answers:
+                  type: object
+                  description: questionId -> selected optionId(s); used for server re-grade
+      responses:
+        '200':
+          description: Updated progress
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CourseUserProgress' }
+
+  # ───────────────────────── Departments ─────────────────────────
+  /departments:
+    get:
+      tags: [Departments]
+      summary: List department names
+      responses:
+        '200':
+          description: Names
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+    post:
+      tags: [Departments]
+      summary: Create a department (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties: { name: { type: string } }
+      responses:
+        '200':
+          description: Full updated list
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+  /departments/{name}:
+    parameters:
+      - { name: name, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Departments]
+      summary: Remove a department (Admin)
+      responses:
+        '200':
+          description: Full updated list
+          content:
+            application/json:
+              schema: { type: array, items: { type: string } }
+
+  # ───────────────────────── Employees ─────────────────────────
+  /employees:
+    get:
+      tags: [Employees]
+      summary: List the employee roster
+      responses:
+        '200':
+          description: Employees
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/EmployeeRecord' } }
+    post:
+      tags: [Employees]
+      summary: Add an employee (HR) — provisions a PENDING user + invite email
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, department, joinedAt]
+              properties:
+                fullName: { type: string }
+                email: { type: string, format: email }
+                department: { type: string }
+                joinedAt: { type: string, format: date }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeeRecord' }
+  /employees/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Employees]
+      summary: Get one employee
+      responses:
+        '200':
+          description: Employee
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeeRecord' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  # ───────────────────────── Analytics (HR) ─────────────────────────
+  /analytics/org:
+    get:
+      tags: [Analytics]
+      summary: Org KPIs
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200':
+          description: KPIs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totalEmployees: { type: integer }
+                  avgProgress: { type: integer }
+                  onPace: { type: integer }
+                  atRisk: { type: integer }
+                  completedAll: { type: integer }
+                  overdueSections: { type: integer }
+  /analytics/by-course:
+    get:
+      tags: [Analytics]
+      summary: Avg completion by course
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object, properties: { slug: {type: string}, title: {type: string}, avg: {type: integer} } } } } } }
+  /analytics/funnel:
+    get:
+      tags: [Analytics]
+      summary: Enrollment funnel by course
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object, properties: { slug: {type: string}, title: {type: string}, completed: {type: integer}, inProgress: {type: integer}, notStarted: {type: integer} } } } } } }
+  /analytics/status:
+    get:
+      tags: [Analytics]
+      summary: Org status split
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200': { description: Slices, content: { application/json: { schema: { type: array, items: { type: object, properties: { key: {type: string}, name: {type: string}, value: {type: integer} } } } } } }
+  /analytics/by-department:
+    get:
+      tags: [Analytics]
+      summary: Department performance
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object, properties: { department: {type: string}, avg: {type: integer}, atRisk: {type: integer}, headcount: {type: integer} } } } } } }
+  /analytics/distribution:
+    get:
+      tags: [Analytics]
+      summary: Progress distribution (buckets)
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200': { description: Buckets, content: { application/json: { schema: { type: array, items: { type: object, properties: { bucket: {type: string}, count: {type: integer} } } } } } }
+  /analytics/overdue:
+    get:
+      tags: [Analytics]
+      summary: Overdue sections by course
+      parameters: [{ $ref: '#/components/parameters/DepartmentFilter' }]
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object, properties: { slug: {type: string}, title: {type: string}, overdue: {type: integer} } } } } } }
+  /analytics/velocity:
+    get:
+      tags: [Analytics]
+      summary: Completion velocity (time-series)
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, default: 8 } }
+      responses:
+        '200': { description: Series, content: { application/json: { schema: { type: array, items: { type: object, properties: { week: {type: string}, lessons: {type: integer} } } } } } }
+  /analytics/quiz-stats:
+    get:
+      tags: [Analytics]
+      summary: Quiz pass rates (cross-user)
+      responses:
+        '200': { description: Rows, content: { application/json: { schema: { type: array, items: { type: object, properties: { quiz: {type: string}, passRate: {type: integer}, avgAttempts: {type: number} } } } } } }
+
+  # ───────────────────────── Notifications ─────────────────────────
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: Current user's in-app feed (the bell)
+      parameters:
+        - { name: unreadOnly, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Notifications (newest first)
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Notification' } }
+  /notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Notifications]
+      summary: Mark a notification read
+      responses:
+        '204': { description: Marked read }
+
+  /notifications/alerts:
+    get:
+      tags: [Notifications]
+      summary: HR derived alerts feed (at-risk / overdue / completion / milestone)
+      responses:
+        '200':
+          description: Alerts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/AlertNotification' } }
+
+  /notifications/broadcasts:
+    get:
+      tags: [Notifications]
+      summary: List org-wide broadcasts (newest first)
+      responses:
+        '200':
+          description: Broadcasts
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Broadcast' } }
+    post:
+      tags: [Notifications]
+      summary: Create a broadcast (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, message, audience]
+              properties:
+                title: { type: string }
+                message: { type: string }
+                audience: { $ref: '#/components/schemas/Audience' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Broadcast' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >
+        Access JWT issued by the backend (sub, role, companyId, department).
+        The NextAuth session cookie is forwarded with credentials:'include';
+        an Authorization: Bearer header may be used instead.
+
+  parameters:
+    DepartmentFilter:
+      name: department
+      in: query
+      required: false
+      schema: { type: string }
+      description: Optional department slice for the aggregation.
+
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        message: { type: string }
+        code: { type: string }
+        field: { type: string }
+      required: [message]
+
+    UserRole:
+      type: string
+      enum: [ADMIN, HR, EMPLOYEE]
+
+    Audience:
+      type: string
+      enum: [all, employees, hr, admins]
+
+    AuthResult:
+      type: object
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        expiresIn: { type: integer, description: access token TTL seconds }
+      required: [user, accessToken, refreshToken]
+
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        companyId: { type: string }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        avatarUrl: { type: string }
+        role: { $ref: '#/components/schemas/UserRole' }
+        status: { type: string, enum: [ACTIVE, INACTIVE, PENDING] }
+        department: { type: string }
+        provider: { type: string, enum: [google, microsoft, credentials] }
+        lastLogin: { type: string, format: date-time }
+      required: [id, companyId, email, fullName, role]
+
+    Presenter:
+      type: object
+      properties:
+        id: { type: string, description: slug }
+        name: { type: string }
+        title: { type: string }
+        photoUrl: { type: string }
+        bio: { type: string }
+        socials:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string, enum: [linkedin, twitter, website, email] }
+              label: { type: string }
+              href: { type: string }
+      required: [id, name, title, bio, socials]
+
+    CourseSchedule:
+      type: object
+      properties:
+        startDate: { type: string, format: date }
+        videosPerRelease: { type: integer }
+        releaseIntervalDays: { type: integer }
+      required: [startDate, videosPerRelease, releaseIntervalDays]
+
+    CourseSection:
+      type: object
+      description: A lesson. `id` is the 1-based position within the course (= sectionId).
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        duration: { type: string }
+        videoAssetId: { type: string, format: uuid, description: replaces the old youtubeId }
+        completed: { type: boolean }
+      required: [id, title, completed]
+
+    Course:
+      type: object
+      properties:
+        slug: { type: string }
+        phase: { type: integer }
+        title: { type: string }
+        subtitle: { type: string }
+        totalDuration: { type: string }
+        level: { type: string, enum: [Foundational, Intermediate, Advanced] }
+        presenterIds: { type: array, items: { type: string } }
+        sections: { type: array, items: { $ref: '#/components/schemas/CourseSection' } }
+        schedule: { $ref: '#/components/schemas/CourseSchedule' }
+      required: [slug, phase, title, level, sections, schedule]
+
+    CourseInput:
+      type: object
+      properties:
+        slug: { type: string }
+        phase: { type: integer }
+        title: { type: string }
+        subtitle: { type: string }
+        level: { type: string, enum: [Foundational, Intermediate, Advanced] }
+        presenterIds: { type: array, items: { type: string } }
+        schedule: { $ref: '#/components/schemas/CourseSchedule' }
+      required: [slug, phase, title, level, schedule]
+
+    PlaybackGrant:
+      type: object
+      properties:
+        manifestUrl: { type: string, description: CloudFront URL to the HLS master .m3u8 }
+        expiresAt: { type: string, format: date-time }
+        drmProtected: { type: boolean }
+        cookies:
+          type: object
+          description: CloudFront signed cookies (also delivered via Set-Cookie)
+          properties:
+            CloudFront-Policy: { type: string }
+            CloudFront-Signature: { type: string }
+            CloudFront-Key-Pair-Id: { type: string }
+        resumePositionSec: { type: number, description: last_position_seconds for resume }
+        furthestPositionSec: { type: number, description: max seek-able point (no-forward-seek) }
+      required: [manifestUrl, expiresAt]
+
+    VideoProgress:
+      type: object
+      properties:
+        sectionId: { type: integer }
+        status: { type: string, enum: [PENDING, IN_PROGRESS, COMPLETED] }
+        furthestPositionSec: { type: number }
+        lastPositionSec: { type: number }
+        watchPercentage: { type: number }
+        completed: { type: boolean }
+      required: [sectionId, status, furthestPositionSec]
+
+    QuizOption:
+      type: object
+      properties:
+        id: { type: string }
+        text: { type: string }
+        correct: { type: boolean, description: omitted on employee-facing reads }
+      required: [id, text]
+
+    QuizQuestion:
+      type: object
+      properties:
+        id: { type: string }
+        text: { type: string }
+        type: { type: string, enum: [single, multi, truefalse] }
+        options: { type: array, items: { $ref: '#/components/schemas/QuizOption' } }
+      required: [id, text, type, options]
+
+    Quiz:
+      type: object
+      properties:
+        id: { type: string }
+        courseSlug: { type: string }
+        sectionId: { type: integer }
+        title: { type: string }
+        passingScorePct: { type: integer }
+        questions: { type: array, items: { $ref: '#/components/schemas/QuizQuestion' } }
+      required: [id, courseSlug, sectionId, title, passingScorePct, questions]
+
+    QuizInput:
+      type: object
+      description: Quiz without the id.
+      properties:
+        courseSlug: { type: string }
+        sectionId: { type: integer }
+        title: { type: string }
+        passingScorePct: { type: integer }
+        questions: { type: array, items: { $ref: '#/components/schemas/QuizQuestion' } }
+      required: [courseSlug, sectionId, title, passingScorePct, questions]
+
+    EmployeeSchedule:
+      type: object
+      properties:
+        employeeId: { type: string }
+        programStartDate: { type: string, format: date }
+      required: [employeeId, programStartDate]
+
+    AttemptRecord:
+      type: object
+      properties:
+        quizId: { type: string }
+        scorePct: { type: number }
+        passed: { type: boolean }
+        at: { type: string, format: date-time }
+      required: [quizId, scorePct, passed, at]
+
+    CourseUserProgress:
+      type: object
+      properties:
+        userId: { type: string }
+        courseSlug: { type: string }
+        videoCompleted:
+          type: object
+          additionalProperties: { type: boolean }
+          description: sectionId -> completed
+        quizPassed:
+          type: object
+          additionalProperties: { type: boolean }
+          description: quizId -> passed
+        attempts:
+          type: object
+          additionalProperties:
+            type: array
+            items: { $ref: '#/components/schemas/AttemptRecord' }
+      required: [userId, courseSlug, videoCompleted, quizPassed, attempts]
+
+    EmployeeRecord:
+      type: object
+      properties:
+        id: { type: string }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        department: { type: string }
+        joinedAt: { type: string, format: date }
+        completedByCourseSlug:
+          type: object
+          additionalProperties: { type: integer }
+          description: courseSlug -> consecutive completed section count (derived)
+      required: [id, fullName, email, department, joinedAt, completedByCourseSlug]
+
+    Notification:
+      type: object
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          enum: [WELCOME, VIDEO_UNLOCK, DEADLINE_WARNING, QUIZ_AVAILABLE, OVERDUE, COMPLETION, QUIZ_FAILURE]
+        title: { type: string }
+        message: { type: string }
+        isRead: { type: boolean }
+        metadata: { type: object, additionalProperties: true }
+        createdAt: { type: string, format: date-time }
+      required: [id, type, title, isRead, createdAt]
+
+    AlertNotification:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [at-risk, overdue, completion, milestone, system] }
+        title: { type: string }
+        body: { type: string }
+        hoursAgo: { type: number }
+      required: [id, type, title, body, hoursAgo]
+
+    Broadcast:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        message: { type: string }
+        audience: { $ref: '#/components/schemas/Audience' }
+        sentAt: { type: string, format: date-time }
+      required: [id, title, message, audience, sentAt]

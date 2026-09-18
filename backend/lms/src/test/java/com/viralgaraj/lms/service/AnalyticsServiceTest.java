@@ -1,0 +1,196 @@
+package com.viralgaraj.lms.service;
+
+import com.viralgaraj.lms.Fixtures;
+import com.viralgaraj.lms.TestSecurity;
+import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.Department;
+import com.viralgaraj.lms.domain.Quiz;
+import com.viralgaraj.lms.domain.Section;
+import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.dto.AnalyticsDtos.*;
+import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
+import com.viralgaraj.lms.repository.UserRepository;
+import com.viralgaraj.lms.repository.VideoProgressRepository;
+import com.viralgaraj.lms.service.ProgressCalculationService.CourseProgressView;
+import com.viralgaraj.lms.service.ProgressCalculationService.EmployeeSummaryView;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class AnalyticsServiceTest {
+
+    @Mock UserRepository userRepository;
+    @Mock CourseRepository courseRepository;
+    @Mock QuizRepository quizRepository;
+    @Mock QuizAttemptRepository attemptRepository;
+    @Mock VideoProgressRepository videoProgressRepository;
+    @Mock ProgressCalculationService progressCalculationService;
+    @InjectMocks AnalyticsService analyticsService;
+
+    private final Company acme = Fixtures.company("Acme");
+
+    @AfterEach
+    void clear() {
+        TestSecurity.clear();
+    }
+
+    private CourseProgressView cpv(String slug, int percent, int overdue, String pace) {
+        return new CourseProgressView(slug, slug + " title", "P1", 0, 2, percent, overdue, pace);
+    }
+
+    private EmployeeSummaryView view(User u, String status, int percent, int overdue, CourseProgressView... perCourse) {
+        return new EmployeeSummaryView(u, List.of(perCourse), percent, overdue, status);
+    }
+
+    /** Stub the admin's "all employees" fetch + per-employee summaries. */
+    private void stubSummaries(List<EmployeeSummaryView> views) {
+        List<User> employees = views.stream().map(EmployeeSummaryView::employee).toList();
+        lenient().when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of());
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(employees);
+        for (EmployeeSummaryView v : views) {
+            lenient().when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(v.employee()), any(), any()))
+                    .thenReturn(v);
+        }
+    }
+
+    @Test
+    void orgKpiAggregatesStatusesAndOverdue() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        stubSummaries(List.of(view(a, "on-pace", 80, 0), view(b, "at-risk", 40, 3)));
+
+        OrgKpi kpi = analyticsService.org(null, null);
+        assertThat(kpi.totalEmployees()).isEqualTo(2);
+        assertThat(kpi.avgProgress()).isEqualTo(60);
+        assertThat(kpi.onPace()).isEqualTo(1);
+        assertThat(kpi.atRisk()).isEqualTo(1);
+        assertThat(kpi.overdueSections()).isEqualTo(3);
+    }
+
+    @Test
+    void statusSplitCountsEachBucket() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        stubSummaries(List.of(view(a, "on-pace", 50, 0), view(b, "completed-all", 100, 0)));
+
+        List<StatusSlice> split = analyticsService.statusSplit(null, null);
+        assertThat(split).extracting(StatusSlice::value).containsExactly(1, 0, 1); // on-pace, at-risk, completed-all
+    }
+
+    @Test
+    void byCourseAveragesPercentPerCourse() {
+        TestSecurity.asAdmin();
+        Course c1 = Fixtures.course("c1", 1, null, 2);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(c1));
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a, b));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(a), any(), any()))
+                .thenReturn(view(a, "on-pace", 50, 0, cpv("c1", 50, 0, "on-pace")));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(b), any(), any()))
+                .thenReturn(view(b, "on-pace", 100, 0, cpv("c1", 100, 0, "complete")));
+
+        List<CourseAvgRow> rows = analyticsService.byCourse(null, null);
+        assertThat(rows).singleElement().extracting(CourseAvgRow::avg).isEqualTo(75);
+    }
+
+    @Test
+    void distributionBucketsByPercent() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        stubSummaries(List.of(view(a, "on-pace", 10, 0), view(b, "on-pace", 95, 0)));
+
+        List<BucketRow> buckets = analyticsService.distribution(null, null);
+        assertThat(buckets.get(0).count()).isEqualTo(1);  // 0–20
+        assertThat(buckets.get(4).count()).isEqualTo(1);  // 81–100
+    }
+
+    @Test
+    void byDepartmentGroupsAndAverages() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        a.setDepartment(Department.builder().company(acme).name("Eng").build());
+        User b = Fixtures.employee(acme, "Bob");
+        b.setDepartment(Department.builder().company(acme).name("Eng").build());
+        stubSummaries(List.of(view(a, "on-pace", 40, 0), view(b, "at-risk", 60, 1)));
+
+        List<DeptRow> rows = analyticsService.byDepartment(null);
+        assertThat(rows).singleElement().satisfies(r -> {
+            assertThat(r.department()).isEqualTo("Eng");
+            assertThat(r.avg()).isEqualTo(50);
+            assertThat(r.atRisk()).isEqualTo(1);
+        });
+    }
+
+    @Test
+    void overdueByCourseSumsOverdueCounts() {
+        TestSecurity.asAdmin();
+        Course c1 = Fixtures.course("c1", 1, null, 2);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(c1));
+        User a = Fixtures.employee(acme, "Ann");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
+        when(progressCalculationService.summarize(any(), any(), any()))
+                .thenReturn(view(a, "at-risk", 20, 2, cpv("c1", 20, 2, "behind")));
+
+        List<OverdueRow> rows = analyticsService.overdueByCourse(null, null);
+        assertThat(rows).singleElement().extracting(OverdueRow::overdue).isEqualTo(2);
+    }
+
+    @Test
+    void velocityCountsCompletionsInScopeByWeek() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        Section s = Fixtures.course("c", 1, null, 1).getSections().get(0);
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
+        when(videoProgressRepository.findAll()).thenReturn(List.of(
+                Fixtures.completedVideo(a, s, Instant.now())));   // this week
+
+        List<VelocityPoint> points = analyticsService.velocity(null, null, 8);
+        assertThat(points).hasSize(8);
+        assertThat(points.get(7).lessons()).isEqualTo(1); // most recent bucket
+    }
+
+    @Test
+    void quizStatsComputesFirstAttemptPassRate() {
+        TestSecurity.asAdmin();
+        User e1 = Fixtures.employee(acme, "E1");
+        User e2 = Fixtures.employee(acme, "E2");
+        User e3 = Fixtures.employee(acme, "E3");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(e1, e2, e3));
+
+        Course course = Fixtures.course("c", 1, null, 1);
+        Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Quiz", 60,
+                com.viralgaraj.lms.domain.enums.QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findAll()).thenReturn(List.of(quiz));
+        when(attemptRepository.findByQuiz(quiz)).thenReturn(List.of(
+                Fixtures.attempt(e1, quiz, 1, 100, true),           // first-try pass
+                Fixtures.attempt(e2, quiz, 1, 40, false),           // fail then pass -> not first-try
+                Fixtures.attempt(e2, quiz, 2, 80, true),
+                Fixtures.attempt(e3, quiz, 1, 100, true)));         // first-try pass
+
+        List<QuizStatRow> rows = analyticsService.quizStats(null, null);
+        assertThat(rows).singleElement().satisfies(r -> {
+            assertThat(r.passRate()).isEqualTo(67);        // 2 of 3 passed on first try
+            assertThat(r.avgAttempts()).isEqualTo(1.3);    // 4 attempts / 3 users
+        });
+    }
+}

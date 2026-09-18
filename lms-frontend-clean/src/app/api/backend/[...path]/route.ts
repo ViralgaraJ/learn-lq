@@ -1,0 +1,69 @@
+import { getToken } from 'next-auth/jwt';
+import { NextRequest } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * Backend-for-Frontend proxy. Every frontend service call goes to
+ * `/api/backend/<path>` (same-origin, so the NextAuth session cookie rides
+ * along). This handler runs on the server, reads the backend JWT out of the
+ * encrypted NextAuth token, and forwards the request to the Spring Boot API
+ * with an `Authorization: Bearer` header. The backend JWT never reaches the
+ * browser.
+ */
+const BACKEND_URL =
+  process.env.BACKEND_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081';
+
+async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
+  const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
+
+  const segments = ctx.params.path ?? [];
+  const target = `${BACKEND_URL}/${segments.join('/')}${req.nextUrl.search}`;
+
+  const headers: Record<string, string> = {};
+  const contentType = req.headers.get('content-type');
+  if (contentType) headers['content-type'] = contentType;
+  // Forward Range so the video streaming proxy supports seeking.
+  const range = req.headers.get('range');
+  if (range) headers['range'] = range;
+  const accessToken = token?.accessToken;
+  if (accessToken) headers['authorization'] = `Bearer ${accessToken}`;
+
+  const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+
+  let res: Response;
+  try {
+    // Stream the request body through untouched so binary uploads (multipart
+    // video) aren't corrupted. `duplex: 'half'` is required to send a stream.
+    const init: RequestInit & { duplex?: 'half' } = { method: req.method, headers, cache: 'no-store' };
+    if (hasBody) {
+      init.body = req.body;
+      init.duplex = 'half';
+    }
+    res = await fetch(target, init);
+  } catch {
+    return new Response(
+      JSON.stringify({ message: 'Upstream backend is unreachable' }),
+      { status: 502, headers: { 'content-type': 'application/json' } },
+    );
+  }
+
+  // Stream the body through untouched (binary-safe) and preserve the headers
+  // that matter for media + range requests. Never buffer as text — that would
+  // corrupt video segments.
+  const passHeaders = new Headers();
+  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified']) {
+    const v = res.headers.get(h);
+    if (v) passHeaders.set(h, v);
+  }
+  if (!passHeaders.has('content-type')) passHeaders.set('content-type', 'application/json');
+  return new Response(res.body, { status: res.status, headers: passHeaders });
+}
+
+export {
+  handler as GET,
+  handler as POST,
+  handler as PUT,
+  handler as PATCH,
+  handler as DELETE,
+};

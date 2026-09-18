@@ -1,0 +1,37 @@
+// NOTE: server-only module. Import strictly from React Server Components — never
+// from a 'use client' component (it reads the session via getServerSession).
+import { getServerSession } from 'next-auth';
+
+import { authOptions } from '@/lib/auth';
+
+/**
+ * Server-side data fetch for React Server Components. Reads the backend JWT from
+ * the NextAuth session and calls Spring Boot over the internal network. Client
+ * components must NOT import this — they go through the BFF proxy (/api/backend).
+ */
+const BACKEND_URL =
+  process.env.BACKEND_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081';
+
+export async function serverGet<T>(path: string): Promise<T> {
+  const session = await getServerSession(authOptions);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (session?.accessToken) headers['Authorization'] = `Bearer ${session.accessToken}`;
+
+  const res = await fetch(`${BACKEND_URL}${path}`, { headers, cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Backend GET ${path} failed: ${res.status}`);
+  }
+  const text = await res.text();
+  if (!text) return undefined as T;
+  const json = JSON.parse(text);
+  return (json && typeof json === 'object' && 'data' in json ? json.data : json) as T;
+}
+
+/** Like serverGet but returns null on 404/error instead of throwing. */
+export async function serverGetOrNull<T>(path: string): Promise<T | null> {
+  try {
+    return await serverGet<T>(path);
+  } catch {
+    return null;
+  }
+}

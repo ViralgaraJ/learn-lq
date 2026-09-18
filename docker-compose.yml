@@ -1,0 +1,104 @@
+name: lms
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: lms-db
+    environment:
+      POSTGRES_DB: lms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5544:5432"          # host 5544 -> container 5432 (avoids local 5432/5433 clashes)
+    volumes:
+      - lms-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: lms-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"          # S3 API
+      - "9001:9001"          # web console
+    volumes:
+      - lms-minio:/data
+    healthcheck:
+      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend/lms
+    container_name: lms-backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/lms
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      SERVER_PORT: "8080"
+      JWT_SECRET: ${JWT_SECRET:-docker-dev-secret-change-me-32bytes-minimum!!}
+      JWT_ISSUER: lms-backend
+      CORS_ORIGINS: http://localhost:3000
+      SEED_ENABLED: "true"
+      # Email (invite + password reset). Fill MAIL_* in custom/.env and set
+      # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged.
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-LearnIQ <no-reply@learniq.local>}
+      # Object storage for course videos. Points at MinIO locally; swap the
+      # endpoint/keys for AWS S3, Cloudflare R2, or Backblaze B2 in prod.
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
+      S3_BUCKET: lms-videos
+      S3_PATH_STYLE: "true"
+    ports:
+      - "8081:8080"          # host 8081 -> container 8080 (local 8080 is taken)
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./lms-frontend-clean
+      target: production
+      args:
+        # NEXT_PUBLIC_* are inlined at build time. The browser reaches the backend
+        # only through the same-origin BFF proxy (/api/backend), so this URL is a
+        # reference/fallback. The app is fully backend-backed.
+        NEXT_PUBLIC_API_URL: http://localhost:8081
+        NEXT_PUBLIC_USE_BACKEND: "true"
+    container_name: lms-frontend
+    environment:
+      NODE_ENV: production
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-docker-dev-nextauth-secret-change-me}
+      # Server-side URL the BFF proxy + NextAuth use to reach the backend over the
+      # internal Docker network (service name `backend`, container port 8080).
+      BACKEND_INTERNAL_URL: http://backend:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend:
+        condition: service_started
+
+volumes:
+  lms-pgdata:
+  lms-minio:

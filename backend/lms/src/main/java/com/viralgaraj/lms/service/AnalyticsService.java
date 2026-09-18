@@ -1,0 +1,277 @@
+package com.viralgaraj.lms.service;
+
+import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.Quiz;
+import com.viralgaraj.lms.domain.QuizAttempt;
+import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.VideoProgress;
+import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.dto.AnalyticsDtos.*;
+import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
+import com.viralgaraj.lms.repository.UserRepository;
+import com.viralgaraj.lms.repository.VideoProgressRepository;
+import com.viralgaraj.lms.security.SecurityUtils;
+import com.viralgaraj.lms.service.ProgressCalculationService.CourseProgressView;
+import com.viralgaraj.lms.service.ProgressCalculationService.EmployeeSummaryView;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class AnalyticsService {
+
+    private static final DateTimeFormatter WEEK_LABEL = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
+
+    private final UserRepository userRepository;
+    private final CourseRepository courseRepository;
+    private final QuizRepository quizRepository;
+    private final QuizAttemptRepository attemptRepository;
+    private final VideoProgressRepository videoProgressRepository;
+    private final ProgressCalculationService progressCalculationService;
+
+    @Transactional(readOnly = true)
+    public OrgKpi org(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        int total = summaries.size();
+        int avg = avg(summaries.stream().map(EmployeeSummaryView::overallPercent).toList());
+        int onPace = (int) summaries.stream().filter(s -> s.status().equals("on-pace")).count();
+        int atRisk = (int) summaries.stream().filter(s -> s.status().equals("at-risk")).count();
+        int completedAll = (int) summaries.stream().filter(s -> s.status().equals("completed-all")).count();
+        int overdue = summaries.stream().mapToInt(EmployeeSummaryView::totalOverdue).sum();
+        return new OrgKpi(total, avg, onPace, atRisk, completedAll, overdue);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CourseAvgRow> byCourse(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        List<CourseAvgRow> rows = new ArrayList<>();
+        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+            int avg = avg(summaries.stream()
+                    .map(s -> percentForCourse(s, c.getSlug()))
+                    .toList());
+            rows.add(new CourseAvgRow(c.getSlug(), c.getTitle(), avg));
+        }
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<FunnelRow> funnel(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        List<FunnelRow> rows = new ArrayList<>();
+        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+            int completed = 0;
+            int inProgress = 0;
+            int notStarted = 0;
+            for (EmployeeSummaryView s : summaries) {
+                Optional<CourseProgressView> slot = slot(s, c.getSlug());
+                if (slot.isEmpty()) {
+                    continue;
+                }
+                String pace = slot.get().pace();
+                if (pace.equals("complete")) {
+                    completed++;
+                } else if (pace.equals("not-started") || pace.equals("locked")) {
+                    notStarted++;
+                } else {
+                    inProgress++;
+                }
+            }
+            rows.add(new FunnelRow(c.getSlug(), c.getTitle(), completed, inProgress, notStarted));
+        }
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<StatusSlice> statusSplit(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        return List.of(
+                new StatusSlice("on-pace", "On pace", count(summaries, "on-pace")),
+                new StatusSlice("at-risk", "At risk", count(summaries, "at-risk")),
+                new StatusSlice("completed-all", "Completed all", count(summaries, "completed-all")));
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeptRow> byDepartment(UUID companyId) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, null);
+        Map<String, List<EmployeeSummaryView>> byDept = new LinkedHashMap<>();
+        for (EmployeeSummaryView s : summaries) {
+            String dept = s.employee().getDepartment() != null ? s.employee().getDepartment().getName() : "Unassigned";
+            byDept.computeIfAbsent(dept, k -> new ArrayList<>()).add(s);
+        }
+        List<DeptRow> rows = new ArrayList<>();
+        byDept.forEach((dept, list) -> rows.add(new DeptRow(
+                dept,
+                avg(list.stream().map(EmployeeSummaryView::overallPercent).toList()),
+                (int) list.stream().filter(s -> s.status().equals("at-risk")).count(),
+                list.size())));
+        rows.sort(Comparator.comparingInt(DeptRow::avg).reversed());
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<BucketRow> distribution(UUID companyId, String department) {
+        String[] labels = {"0–20", "21–40", "41–60", "61–80", "81–100"};
+        int[] counts = new int[labels.length];
+        for (EmployeeSummaryView s : summaries(companyId, department)) {
+            counts[bucketIndex(s.overallPercent())]++;
+        }
+        List<BucketRow> rows = new ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            rows.add(new BucketRow(labels[i], counts[i]));
+        }
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<OverdueRow> overdueByCourse(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        List<OverdueRow> rows = new ArrayList<>();
+        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+            int overdue = summaries.stream()
+                    .mapToInt(s -> slot(s, c.getSlug()).map(CourseProgressView::overdueCount).orElse(0))
+                    .sum();
+            rows.add(new OverdueRow(c.getSlug(), c.getTitle(), overdue));
+        }
+        return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<VelocityPoint> velocity(UUID companyId, String department, int weeks) {
+        int span = Math.max(1, weeks);
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate today = LocalDate.now(zone);
+        List<LocalDate> weekStarts = new ArrayList<>();
+        for (int i = span - 1; i >= 0; i--) {
+            weekStarts.add(today.minusWeeks(i));
+        }
+
+        Set<UUID> scopeIds = scopedEmployeeIds(companyId, department);
+        List<Instant> completions = videoProgressRepository.findAll().stream()
+                .filter(VideoProgress::isCompleted)
+                .filter(vp -> vp.getUser() != null && scopeIds.contains(vp.getUser().getId()))
+                .map(VideoProgress::getCompletedAt)
+                .filter(java.util.Objects::nonNull)
+                .toList();
+
+        List<VelocityPoint> points = new ArrayList<>();
+        for (int i = 0; i < weekStarts.size(); i++) {
+            LocalDate start = weekStarts.get(i);
+            LocalDate end = (i + 1 < weekStarts.size()) ? weekStarts.get(i + 1) : start.plusWeeks(1);
+            int lessons = (int) completions.stream()
+                    .map(inst -> inst.atZone(zone).toLocalDate())
+                    .filter(d -> !d.isBefore(start) && d.isBefore(end))
+                    .count();
+            points.add(new VelocityPoint(start.format(WEEK_LABEL), lessons));
+        }
+        return points;
+    }
+
+    @Transactional(readOnly = true)
+    public List<QuizStatRow> quizStats(UUID companyId, String department) {
+        Set<UUID> scopeIds = scopedEmployeeIds(companyId, department);
+        List<QuizStatRow> rows = new ArrayList<>();
+        for (Quiz quiz : quizRepository.findAll()) {
+            List<QuizAttempt> attempts = attemptRepository.findByQuiz(quiz).stream()
+                    .filter(a -> a.getUser() != null && scopeIds.contains(a.getUser().getId()))
+                    .toList();
+            // Group by user to derive first-time pass rate + average attempts.
+            Map<UUID, List<QuizAttempt>> byUser = attempts.stream()
+                    .collect(Collectors.groupingBy(a -> a.getUser().getId()));
+            int users = byUser.size();
+            long firstTryPasses = byUser.values().stream()
+                    .filter(list -> list.stream()
+                            .min(Comparator.comparingInt(QuizAttempt::getAttemptNumber))
+                            .map(QuizAttempt::isPassed).orElse(false))
+                    .count();
+            int passRate = users == 0 ? 0 : (int) Math.round(firstTryPasses * 100.0 / users);
+            double avgAttempts = users == 0 ? 0
+                    : Math.round((attempts.size() / (double) users) * 10) / 10.0;
+            rows.add(new QuizStatRow(quiz.getTitle(), passRate, avgAttempts));
+        }
+        return rows;
+    }
+
+    // ─── Helpers ─────────────────────────────────────────────────────────────
+
+    private List<EmployeeSummaryView> summaries(UUID companyId, String department) {
+        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        LocalDate today = LocalDate.now();
+        return scopedEmployees(companyId, department).stream()
+                .map(u -> progressCalculationService.summarize(u, courses, today)).toList();
+    }
+
+    /**
+     * Employees in scope. ADMIN → all (or one company via {@code companyId});
+     * HR/EMPLOYEE → own company. Optionally narrowed to one {@code department}.
+     */
+    private List<User> scopedEmployees(UUID companyId, String department) {
+        UUID scope = SecurityUtils.resolveCompanyScope(companyId);
+        List<User> employees = scope == null
+                ? userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)
+                : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
+        if (department != null && !department.isBlank()) {
+            employees = employees.stream()
+                    .filter(u -> u.getDepartment() != null && u.getDepartment().getName().equalsIgnoreCase(department))
+                    .toList();
+        }
+        return employees;
+    }
+
+    /** IDs of the employees in scope (company + department). */
+    private Set<UUID> scopedEmployeeIds(UUID companyId, String department) {
+        return scopedEmployees(companyId, department).stream().map(User::getId).collect(Collectors.toSet());
+    }
+
+    private Optional<CourseProgressView> slot(EmployeeSummaryView s, String slug) {
+        return s.perCourse().stream().filter(p -> p.courseSlug().equals(slug)).findFirst();
+    }
+
+    private int percentForCourse(EmployeeSummaryView s, String slug) {
+        return slot(s, slug).map(CourseProgressView::percent).orElse(0);
+    }
+
+    private int count(List<EmployeeSummaryView> summaries, String status) {
+        return (int) summaries.stream().filter(s -> s.status().equals(status)).count();
+    }
+
+    private int avg(List<Integer> nums) {
+        if (nums.isEmpty()) {
+            return 0;
+        }
+        return Math.round((float) nums.stream().mapToInt(Integer::intValue).sum() / nums.size());
+    }
+
+    private int bucketIndex(int percent) {
+        if (percent <= 20) {
+            return 0;
+        }
+        if (percent <= 40) {
+            return 1;
+        }
+        if (percent <= 60) {
+            return 2;
+        }
+        if (percent <= 80) {
+            return 3;
+        }
+        return 4;
+    }
+}

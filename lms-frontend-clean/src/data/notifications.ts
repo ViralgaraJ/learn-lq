@@ -1,0 +1,180 @@
+/**
+ * Notifications model.
+ *
+ * Two flavours:
+ *  - `AlertNotification` — the HR alerts feed, *derived* from real employee
+ *    progress (at-risk, overdue, completions). Pure + deterministic so it is
+ *    identical on server and client.
+ *  - `Broadcast` — admin-composed org messages. Seeded here; persisted/created
+ *    through the notifications service (localStorage today, HTTP later).
+ */
+
+import type { EmployeeSummary } from './employees';
+
+export type AlertType = 'at-risk' | 'overdue' | 'due-soon' | 'completion' | 'milestone' | 'system';
+
+export interface AlertNotification {
+  id: string;
+  type: AlertType;
+  title: string;
+  body: string;
+  /** Whole hours since the event — drives ordering and the relative label. */
+  hoursAgo: number;
+  /** Explicit label (e.g. "3d overdue", "Due in 2d"); overrides the relative time. */
+  timeLabel?: string;
+}
+
+export const ALERT_META: Record<AlertType, { label: string; tone: 'rose' | 'amber' | 'teal' | 'violet' | 'cyan' }> = {
+  'at-risk':    { label: 'At risk',     tone: 'rose' },
+  overdue:      { label: 'Overdue',     tone: 'rose' },
+  'due-soon':   { label: 'Due soon',    tone: 'amber' },
+  completion:   { label: 'Completion',  tone: 'teal' },
+  milestone:    { label: 'Milestone',   tone: 'violet' },
+  system:       { label: 'System',      tone: 'cyan' },
+};
+
+/** A deadline alert from the backend (overdue / about-to-overdue lesson). */
+export interface DeadlineAlert {
+  id: string;
+  type: 'overdue' | 'due-soon';
+  title: string;
+  body: string;
+  employeeId?: string;
+  employeeName?: string;
+  courseSlug: string;
+  courseTitle: string;
+  sectionPosition: number;
+  sectionTitle: string;
+  /** Days until deadline; negative means that many days overdue. */
+  daysUntilDeadline: number;
+}
+
+/** Map a backend deadline alert into the shared notification shape. */
+export function deadlineToAlert(a: DeadlineAlert): AlertNotification {
+  const d = a.daysUntilDeadline;
+  const timeLabel = d < 0 ? `${-d}d overdue` : d === 0 ? 'Due today' : `Due in ${d}d`;
+  return { id: a.id, type: a.type, title: a.title, body: a.body, hoursAgo: 0, timeLabel };
+}
+
+/** Derive the HR alerts feed from current employee summaries. */
+export function buildHrNotifications(summaries: EmployeeSummary[]): AlertNotification[] {
+  const out: AlertNotification[] = [];
+
+  summaries.forEach((s, i) => {
+    const name = s.employee.fullName;
+    const dept = s.employee.department;
+
+    if (s.status === 'at-risk') {
+      out.push({
+        id: `alert-risk-${s.employee.id}`,
+        type: 'at-risk',
+        title: `${name} is falling behind`,
+        body: `${dept} · ${s.overallPercent}% overall with ${s.totalOverdue} overdue section${s.totalOverdue === 1 ? '' : 's'}.`,
+        hoursAgo: 2 + i * 3,
+      });
+      if (s.totalOverdue >= 3) {
+        out.push({
+          id: `alert-overdue-${s.employee.id}`,
+          type: 'overdue',
+          title: `${name} has ${s.totalOverdue} overdue lessons`,
+          body: `Consider reaching out — deadlines in ${dept} are slipping.`,
+          hoursAgo: 5 + i * 4,
+        });
+      }
+    }
+
+    if (s.status === 'completed-all') {
+      out.push({
+        id: `alert-done-${s.employee.id}`,
+        type: 'completion',
+        title: `${name} completed all assigned courses 🎉`,
+        body: `${dept} · finished the full curriculum.`,
+        hoursAgo: 8 + i * 6,
+      });
+    } else if (s.overallPercent >= 70 && s.status === 'on-pace') {
+      out.push({
+        id: `alert-milestone-${s.employee.id}`,
+        type: 'milestone',
+        title: `${name} passed ${s.overallPercent}% overall`,
+        body: `${dept} · on pace and ahead of the cohort.`,
+        hoursAgo: 12 + i * 7,
+      });
+    }
+  });
+
+  // A couple of standing system alerts.
+  out.push({
+    id: 'alert-system-digest',
+    type: 'system',
+    title: 'Weekly learning digest is ready',
+    body: 'Org-wide completion and risk trends are summarised on the Analytics dashboard.',
+    hoursAgo: 20,
+  });
+
+  return out.sort((a, b) => a.hoursAgo - b.hoursAgo);
+}
+
+// ─── Admin broadcasts ─────────────────────────────────────────────────────────
+
+export type Audience = 'all' | 'employees' | 'hr' | 'admins';
+
+export const AUDIENCE_LABEL: Record<Audience, string> = {
+  all: 'Everyone',
+  employees: 'All employees',
+  hr: 'HR team',
+  admins: 'Administrators',
+};
+
+export interface Broadcast {
+  id: string;
+  title: string;
+  message: string;
+  audience: Audience;
+  /** ISO timestamp the message was sent. */
+  sentAt: string;
+}
+
+export interface BroadcastInput {
+  title: string;
+  message: string;
+  audience: Audience;
+}
+
+export const SEED_BROADCASTS: Broadcast[] = [
+  {
+    id: 'bc-seed-1',
+    title: 'Q3 leadership cohort kicks off Monday',
+    message: 'The Leadership & Management track opens for all managers next week. Please complete the first two lessons before the live session.',
+    audience: 'employees',
+    sentAt: '2026-06-18T09:00:00.000Z',
+  },
+  {
+    id: 'bc-seed-2',
+    title: 'Reminder: finish onboarding by month-end',
+    message: 'Anyone still in the Self-Awareness Foundation course should aim to wrap up by June 30 to stay on schedule.',
+    audience: 'employees',
+    sentAt: '2026-06-15T14:30:00.000Z',
+  },
+  {
+    id: 'bc-seed-3',
+    title: 'HR: new at-risk escalation workflow',
+    message: 'At-risk learners now surface in your Notifications feed. Please follow up within 48 hours of an alert.',
+    audience: 'hr',
+    sentAt: '2026-06-10T11:15:00.000Z',
+  },
+];
+
+/** Human-friendly relative time from a whole-hours-ago count. */
+export function relativeFromHours(hoursAgo: number): string {
+  if (hoursAgo < 1) return 'just now';
+  if (hoursAgo < 24) return `${hoursAgo}h ago`;
+  const days = Math.round(hoursAgo / 24);
+  return `${days}d ago`;
+}
+
+/** Human-friendly relative time from an ISO timestamp. */
+export function relativeFromDate(iso: string, now: Date = new Date()): string {
+  const diffMs = now.getTime() - new Date(iso).getTime();
+  const hours = Math.max(0, Math.round(diffMs / 3_600_000));
+  return relativeFromHours(hours);
+}

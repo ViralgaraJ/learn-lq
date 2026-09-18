@@ -1,0 +1,220 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { signOut } from 'next-auth/react';
+import {
+  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
+  Settings, ShieldCheck, TrendingUp, Users,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+
+import type { Course } from '@/data/courses';
+import { getCourseIcon } from '@/data/courseIcons';
+import { courseApi } from '@/lib/services';
+import { cn } from '@/lib/utils';
+import type { UserRole } from '@/types';
+
+interface NavItem {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+}
+
+interface NavGroup {
+  section: string;
+  items: NavItem[];
+}
+
+function buildEmployeeNav(courses: Course[]): NavGroup[] {
+  return [
+    { section: 'Learning', items: [
+      { href: '/dashboard/employee/courses', icon: BookOpen, label: 'My Courses' },
+      { href: '/dashboard/employee/progress', icon: TrendingUp, label: 'My Progress' },
+      { href: '/dashboard/employee/notifications', icon: Bell, label: 'Notifications' },
+    ] },
+    { section: 'Courses', items: courses.map<NavItem>((course) => ({
+      href: `/dashboard/employee/courses/${course.slug}`,
+      icon: getCourseIcon(course.slug),
+      label: course.title,
+    })) },
+  ];
+}
+
+const ADMIN_NAV: NavGroup[] = [
+  { section: 'Overview', items: [{ href: '/dashboard/admin', icon: LayoutDashboard, label: 'Dashboard' }] },
+  { section: 'Management', items: [
+    { href: '/dashboard/admin/companies', icon: Building, label: 'Companies' },
+    { href: '/dashboard/admin/users', icon: Users, label: 'User Management' },
+    { href: '/dashboard/admin/departments', icon: Building2, label: 'Departments' },
+    { href: '/dashboard/admin/courses', icon: BookOpen, label: 'Courses' },
+    { href: '/dashboard/admin/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
+    { href: '/dashboard/admin/presenters', icon: ShieldCheck, label: 'Presenters' },
+  ] },
+  { section: 'System', items: [
+    { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
+    { href: '/dashboard/admin/notifications', icon: Bell, label: 'Notifications' },
+    { href: '/dashboard/admin/settings', icon: Settings, label: 'Settings' },
+  ] },
+];
+
+const HR_NAV: NavGroup[] = [
+  { section: 'Overview', items: [{ href: '/dashboard/hr', icon: LayoutDashboard, label: 'Dashboard' }] },
+  { section: 'Team', items: [
+    { href: '/dashboard/hr/employees', icon: Users, label: 'Employees' },
+    { href: '/dashboard/hr/courses', icon: BookOpen, label: 'Courses' },
+    { href: '/dashboard/hr/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
+  ] },
+  { section: 'Insights', items: [
+    { href: '/dashboard/hr/analytics', icon: BarChart3, label: 'Analytics' },
+    { href: '/dashboard/hr/notifications', icon: Bell, label: 'Notifications' },
+  ] },
+];
+
+function navForRole(role: UserRole, courses: Course[]): NavGroup[] {
+  switch (role) {
+    case 'ADMIN': return ADMIN_NAV;
+    case 'HR': return HR_NAV;
+    case 'EMPLOYEE': return buildEmployeeNav(courses);
+  }
+}
+
+const ROLE_LABEL: Record<UserRole, string> = {
+  ADMIN: 'Administrator Access',
+  HR: 'HR Personnel',
+  EMPLOYEE: 'Employee Access',
+};
+
+const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', '/dashboard/employee/courses'];
+
+function initials(name?: string | null): string {
+  if (!name) return 'U';
+  const p = name.trim().split(/\s+/);
+  return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1]![0] : '')).toUpperCase() || 'U';
+}
+
+export interface SidebarProps {
+  role: UserRole;
+  user: { name?: string | null; email?: string | null };
+  /** Called when a nav link is clicked (used to close the mobile drawer). */
+  onNavigate?: () => void;
+}
+
+export function Sidebar({ role, user, onNavigate }: SidebarProps) {
+  const pathname = usePathname();
+  const [courses, setCourses] = useState<Course[]>([]);
+
+  // Employees get a per-course nav section, sourced from the backend catalog.
+  useEffect(() => {
+    if (role !== 'EMPLOYEE') return;
+    let active = true;
+    courseApi.list().then((cs) => { if (active) setCourses(cs); }).catch(() => {});
+    return () => { active = false; };
+  }, [role]);
+
+  const groups = navForRole(role, courses);
+
+  return (
+    <aside className="relative flex h-full w-[252px] min-w-[252px] flex-col overflow-hidden bg-panel2 backdrop-blur-xl border-r border-border">
+      {/* top radial glow + gradient left edge */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-[radial-gradient(ellipse_at_50%_-20%,rgba(56,182,255,0.14),transparent_65%)]" />
+      <div
+        className="pointer-events-none absolute left-0 top-0 h-full w-[2px]"
+        style={{
+          background: 'linear-gradient(180deg,transparent,#38B6FF 30%,#9B6CFF 60%,#00DCA0 85%,transparent)',
+          boxShadow: '0 0 14px rgba(56,182,255,0.45)',
+        }}
+      />
+
+      {/* Logo */}
+      <div className="relative z-10 px-5 pt-5 pb-4 border-b border-border">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/35 to-violet/25 text-xl shadow-glow animate-logo-pulse inset-glow">
+            📚
+          </div>
+          <div className="leading-tight">
+            <div className="font-display text-lg font-extrabold text-text glow-text-cyan">LearnIQ</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text3">Nexus Platform</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Status badge */}
+      <div className="relative z-10 mx-4 mt-3 mb-2 inline-flex w-fit items-center gap-2 rounded-cin border border-teal/30 bg-ok-dim px-3 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-teal shadow-[0_0_10px_rgba(0,220,160,0.1)]">
+        <span className="h-1.5 w-1.5 rounded-full bg-teal shadow-[0_0_6px_var(--teal)] animate-blink" />
+        {ROLE_LABEL[role]}
+      </div>
+
+      {/* Nav */}
+      <nav className="relative z-10 flex-1 overflow-y-auto px-2.5 pb-3">
+        {groups.map((group) => (
+          <div key={group.section} className="mt-1.5">
+            <p className="px-3 pt-2.5 pb-1.5 text-[9px] font-bold uppercase tracking-[0.2em] text-text3">
+              {group.section}
+            </p>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
+                const isActive = ROOT_HREFS.includes(item.href)
+                  ? pathname === item.href
+                  : pathname.startsWith(item.href);
+                return (
+                  <li key={item.href}>
+                    <NavLink item={item} isActive={isActive} onNavigate={onNavigate} />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      {/* User footer */}
+      <div className="relative z-10 flex items-center gap-2.5 border-t border-border bg-cyan/[0.03] px-4 py-3">
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/45 to-violet/35 text-[11px] font-bold text-white shadow-glow">
+          {initials(user.name)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[12.5px] font-semibold text-text2">{user.name ?? 'User'}</div>
+          {user.email && <div className="truncate text-[10.5px] text-text3">{user.email}</div>}
+        </div>
+      </div>
+
+      {/* Sign out */}
+      <button
+        onClick={() => signOut({ callbackUrl: '/auth/login' })}
+        className="relative z-10 flex items-center gap-2 border-t border-border px-5 py-3 text-[12px] font-bold uppercase tracking-wider text-rose/60 transition-colors hover:bg-rose/[0.06] hover:text-rose"
+      >
+        <LogOut size={15} />
+        Sign Out
+      </button>
+    </aside>
+  );
+}
+
+function NavLink({ item, isActive, onNavigate }: { item: NavItem; isActive: boolean; onNavigate?: () => void }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      title={item.label}
+      onClick={onNavigate}
+      className={cn(
+        'group flex items-center gap-3 rounded-cin border px-3 py-2 text-[13.5px] font-medium transition-all duration-200',
+        isActive
+          ? 'border-border2 bg-cyan-dim font-bold text-cyan shadow-glow'
+          : 'border-transparent text-text3 hover:border-border hover:bg-cyan-dimmer hover:text-text',
+      )}
+    >
+      <span
+        className={cn(
+          'flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-[9px] border transition-all',
+          isActive ? 'border-border2 bg-cyan/[0.16]' : 'border-border bg-cyan/[0.07] group-hover:border-border2',
+        )}
+      >
+        <Icon size={14} strokeWidth={2.2} />
+      </span>
+      <span className="truncate">{item.label}</span>
+    </Link>
+  );
+}

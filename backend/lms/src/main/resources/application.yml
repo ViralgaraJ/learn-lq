@@ -1,0 +1,104 @@
+spring:
+  application:
+    name: lms
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lms}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:postgres}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate never alters it.
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+  jackson:
+    default-property-inclusion: non_null
+
+  mail:
+    # SMTP transport for invite + password-reset emails. Leave host empty to
+    # disable delivery (links are logged instead). Gmail: smtp.gmail.com:587
+    # with an App Password; AWS SES / others similar.
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+  servlet:
+    multipart:
+      # Admin video uploads (transcoded to HLS server-side).
+      max-file-size: 1024MB
+      max-request-size: 1024MB
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    # Don't tie app readiness to a live SMTP connection — mail is best-effort
+    # and delivery failures are handled gracefully in EmailService.
+    mail:
+      enabled: false
+
+app:
+  # Base URL of the frontend, used to build invite/reset links in emails.
+  frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  mail:
+    # When false (or SMTP host unset), emails are logged instead of sent.
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:LearnIQ <no-reply@learniq.local>}
+    invite-ttl-seconds: ${INVITE_TTL:604800}
+    reset-ttl-seconds: ${RESET_TTL:3600}
+  notifications:
+    # A lesson counts as "about to be overdue" within this many days of its deadline.
+    due-soon-days: ${DUE_SOON_DAYS:3}
+  jwt:
+    # Override in every real environment. Must be >= 32 bytes for HS256.
+    secret: ${JWT_SECRET:dev-only-secret-change-me-please-32bytes-minimum!!}
+    issuer: ${JWT_ISSUER:lms-backend}
+    access-token-ttl-seconds: ${JWT_ACCESS_TTL:3600}
+    refresh-token-ttl-seconds: ${JWT_REFRESH_TTL:2592000}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  seed:
+    # Populate demo data (company, courses, presenters, quizzes, employees) when the DB is empty.
+    enabled: ${SEED_ENABLED:true}
+  video:
+    completion-threshold-pct: 95
+  storage:
+    # S3-compatible object storage. Empty endpoint => real AWS S3 (regional).
+    # For MinIO/R2/B2 set the endpoint + path-style. Keys via env in every env.
+    endpoint: ${S3_ENDPOINT:}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+    bucket: ${S3_BUCKET:lms-videos}
+    path-style: ${S3_PATH_STYLE:true}
+
+logging:
+  level:
+    com.viralgaraj.lms: INFO
+    org.flywaydb: INFO

@@ -1,0 +1,77 @@
+package com.viralgaraj.lms.service;
+
+import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
+import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.dto.ScheduleDtos.EmployeeScheduleResponse;
+import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
+import com.viralgaraj.lms.repository.UserRepository;
+import com.viralgaraj.lms.security.SecurityUtils;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class ScheduleService {
+
+    private final EmployeeScheduleRepository scheduleRepository;
+    private final UserRepository userRepository;
+
+    @Transactional(readOnly = true)
+    public List<EmployeeScheduleResponse> list() {
+        // Scope to the caller's company (ADMIN sees all).
+        UUID scope = SecurityUtils.resolveCompanyScope(null);
+        Set<UUID> allowedIds = scope == null ? null
+                : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE)
+                        .stream().map(User::getId).collect(Collectors.toSet());
+        return scheduleRepository.findAll().stream()
+                .filter(s -> allowedIds == null || allowedIds.contains(s.getUserId()))
+                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public EmployeeScheduleResponse getForEmployee(UUID employeeId) {
+        assertEmployeeInScope(employeeId);
+        return scheduleRepository.findById(employeeId)
+                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate()))
+                .orElse(null);
+    }
+
+    @Transactional
+    public EmployeeScheduleResponse setStartDate(UUID employeeId, LocalDate programStartDate, UUID setById) {
+        User employee = userRepository.findById(employeeId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
+        // HR may only touch employees in their own company.
+        SecurityUtils.assertSameCompanyOrAdmin(
+                employee.getCompany() != null ? employee.getCompany().getId() : null);
+
+        EmployeeSchedule schedule = scheduleRepository.findById(employeeId)
+                .orElseGet(() -> EmployeeSchedule.builder().user(employee).build());
+        schedule.setProgramStartDate(programStartDate);
+        if (setById != null) {
+            userRepository.findById(setById).ifPresent(schedule::setSetBy);
+        }
+        EmployeeSchedule saved = scheduleRepository.save(schedule);
+        return new EmployeeScheduleResponse(saved.getUserId().toString(), saved.getProgramStartDate());
+    }
+
+    /** A non-admin may only read schedules of employees in their own company. */
+    private void assertEmployeeInScope(UUID employeeId) {
+        if (SecurityUtils.isAdmin()) {
+            return;
+        }
+        User employee = userRepository.findById(employeeId)
+                .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
+        SecurityUtils.assertSameCompanyOrAdmin(
+                employee.getCompany() != null ? employee.getCompany().getId() : null);
+    }
+}

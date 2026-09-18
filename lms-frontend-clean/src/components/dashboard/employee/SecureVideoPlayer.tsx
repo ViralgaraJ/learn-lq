@@ -1,0 +1,197 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Hls from 'hls.js';
+import { Film, Loader2, Lock, ShieldCheck } from 'lucide-react';
+
+import { Card } from '@/components/ui';
+import { ApiError } from '@/lib/services';
+import { videoApi, type PlaybackGrant } from '@/lib/services/videos';
+
+interface SecureVideoPlayerProps {
+  courseSlug: string;
+  sectionId: number;
+  title: string;
+  /** Fired when the lesson video is complete (server-derived from watch progress). */
+  onCompleted: () => void;
+}
+
+type Mode = 'loading' | 'hls' | 'none' | 'locked';
+
+const HEARTBEAT_MS = 8000;
+
+export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }: SecureVideoPlayerProps) {
+  const [mode, setMode] = useState<Mode>('loading');
+  const [grant, setGrant] = useState<PlaybackGrant | null>(null);
+
+  // Ask the gated playback endpoint for this lesson's uploaded HLS asset.
+  useEffect(() => {
+    let active = true;
+    setMode('loading');
+    videoApi
+      .playback(courseSlug, sectionId)
+      .then((g) => {
+        if (!active) return;
+        setGrant(g);
+        setMode('hls');
+      })
+      .catch((e) => {
+        if (!active) return;
+        // 403 = lesson gated (previous not finished / not yet released); 404 = no upload.
+        setMode(e instanceof ApiError && e.status === 403 ? 'locked' : 'none');
+      });
+    return () => { active = false; };
+  }, [courseSlug, sectionId]);
+
+  if (mode === 'loading') {
+    return (
+      <div className="flex aspect-video items-center justify-center rounded-cin-lg border border-border2 bg-[#02050B] text-text3">
+        <Loader2 size={22} className="animate-spin" />
+      </div>
+    );
+  }
+
+  if (mode === 'hls' && grant) {
+    return <HlsPlayer courseSlug={courseSlug} sectionId={sectionId} title={title} grant={grant} onCompleted={onCompleted} />;
+  }
+
+  if (mode === 'locked') {
+    return (
+      <Card padding="lg" className="flex flex-col items-center gap-4 p-10 text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3">
+          <Lock size={28} />
+        </div>
+        <div className="space-y-1">
+          <p className="font-display text-xl font-extrabold tracking-tight text-text">Finish the previous lesson first</p>
+          <p className="max-w-md text-sm font-medium leading-relaxed text-text2">
+            Complete the earlier lesson&apos;s video (and its quiz) to unlock this one.
+          </p>
+        </div>
+      </Card>
+    );
+  }
+
+  // No video uploaded for this lesson yet.
+  return (
+    <Card padding="lg" className="flex flex-col items-center gap-4 p-10 text-center">
+      <div className="flex h-20 w-20 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3">
+        <Film size={28} />
+      </div>
+      <div className="space-y-1">
+        <p className="font-display text-xl font-extrabold tracking-tight text-text">No video for this lesson yet</p>
+        <p className="max-w-md text-sm font-medium leading-relaxed text-text2">
+          An administrator hasn&apos;t uploaded the video for this lesson. Please check back soon.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+function HlsPlayer({
+  courseSlug, sectionId, title, grant, onCompleted,
+}: {
+  courseSlug: string; sectionId: number; title: string; grant: PlaybackGrant; onCompleted: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const furthestRef = useRef<number>(grant.furthestPositionSeconds || 0);
+  const completedRef = useRef<boolean>(grant.completed);
+
+  const src = videoApi.manifestSrc(grant);
+
+  // Attach hls.js (or native HLS on Safari).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    let hls: Hls | null = null;
+
+    if (Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls.loadSource(src);
+      hls.attachMedia(video);
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = src;
+    }
+    return () => { hls?.destroy(); };
+  }, [src]);
+
+  // No-forward-seek: grow furthest only via natural playback; snap back forward seeks.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const onTimeUpdate = () => {
+      if (!video.seeking && video.currentTime > furthestRef.current) {
+        furthestRef.current = video.currentTime;
+      }
+    };
+    const onSeeking = () => {
+      // Allow rewind/rewatch (<= furthest); block jumping ahead of watched content.
+      if (video.currentTime > furthestRef.current + 0.5) {
+        video.currentTime = furthestRef.current;
+      }
+    };
+
+    video.addEventListener('timeupdate', onTimeUpdate);
+    video.addEventListener('seeking', onSeeking);
+    return () => {
+      video.removeEventListener('timeupdate', onTimeUpdate);
+      video.removeEventListener('seeking', onSeeking);
+    };
+  }, []);
+
+  // Heartbeat → server stores monotonic furthest + derives completion.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const beat = async () => {
+      try {
+        const state = await videoApi.heartbeat(courseSlug, sectionId, {
+          positionSec: Math.floor(video.currentTime),
+          furthestPositionSec: Math.floor(furthestRef.current),
+          watchedSec: Math.floor(furthestRef.current),
+        });
+        if (state.completed && !completedRef.current) {
+          completedRef.current = true;
+          onCompleted();
+        }
+      } catch {
+        /* transient — next beat retries */
+      }
+    };
+
+    const id = window.setInterval(() => {
+      if (!video.paused && !video.ended) beat();
+    }, HEARTBEAT_MS);
+    video.addEventListener('pause', beat);
+    video.addEventListener('ended', beat);
+    return () => {
+      window.clearInterval(id);
+      video.removeEventListener('pause', beat);
+      video.removeEventListener('ended', beat);
+    };
+  }, [courseSlug, sectionId, onCompleted]);
+
+  return (
+    <div className="overflow-hidden rounded-cin-lg border border-border2 shadow-glow-vc" style={{ background: '#02050B' }}>
+      <div className="flex items-center gap-3 border-b border-border bg-cyan/[0.05] px-4 py-3">
+        <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-md bg-teal/15 px-2.5 py-1 text-[10.5px] font-extrabold text-teal">
+          <ShieldCheck size={12} /> Secure stream
+        </span>
+        <span className="truncate text-[12.5px] font-semibold text-text2">{title}</span>
+        <span className="ml-auto hidden items-center gap-1 text-[10.5px] font-bold text-text3 sm:inline-flex">
+          <Lock size={11} /> No fast-forward
+        </span>
+      </div>
+      <video
+        ref={videoRef}
+        controls
+        controlsList="nodownload noplaybackrate"
+        disablePictureInPicture
+        onContextMenu={(e) => e.preventDefault()}
+        playsInline
+        className="aspect-video w-full bg-black"
+      />
+    </div>
+  );
+}

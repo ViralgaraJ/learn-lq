@@ -1,0 +1,180 @@
+package com.viralgaraj.lms.service;
+
+import com.viralgaraj.lms.Fixtures;
+import com.viralgaraj.lms.common.exception.BadRequestException;
+import com.viralgaraj.lms.common.exception.ConflictException;
+import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.Quiz;
+import com.viralgaraj.lms.domain.QuizOption;
+import com.viralgaraj.lms.domain.QuizQuestion;
+import com.viralgaraj.lms.domain.Section;
+import com.viralgaraj.lms.domain.enums.QuizQuestionType;
+import com.viralgaraj.lms.dto.QuizDtos.OptionInput;
+import com.viralgaraj.lms.dto.QuizDtos.QuestionInput;
+import com.viralgaraj.lms.dto.QuizDtos.QuizInput;
+import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
+import com.viralgaraj.lms.repository.SectionRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class QuizServiceTest {
+
+    @Mock QuizRepository quizRepository;
+    @Mock CourseRepository courseRepository;
+    @Mock SectionRepository sectionRepository;
+    @InjectMocks QuizService quizService;
+
+    private Quiz buildQuiz(int passPct, QuizQuestionType type, List<QuizOption> options) {
+        Course course = Fixtures.course("c", 1, null, 1);
+        return Fixtures.quiz(course, course.getSections().get(0), "Quiz", passPct, type, options);
+    }
+
+    private String qId(Quiz q) {
+        return q.getQuestions().get(0).getId().toString();
+    }
+
+    @Test
+    void gradesSingleChoiceCorrect() {
+        QuizOption a = Fixtures.option("A", true);
+        QuizOption b = Fixtures.option("B", false);
+        Quiz quiz = buildQuiz(50, QuizQuestionType.single, List.of(a, b));
+
+        var result = quizService.grade(quiz, Map.of(qId(quiz), List.of(a.getId().toString())));
+        assertThat(result.scorePct().intValue()).isEqualTo(100);
+        assertThat(result.passed()).isTrue();
+    }
+
+    @Test
+    void gradesSingleChoiceIncorrect() {
+        QuizOption a = Fixtures.option("A", true);
+        QuizOption b = Fixtures.option("B", false);
+        Quiz quiz = buildQuiz(50, QuizQuestionType.single, List.of(a, b));
+
+        var result = quizService.grade(quiz, Map.of(qId(quiz), List.of(b.getId().toString())));
+        assertThat(result.scorePct().intValue()).isEqualTo(0);
+        assertThat(result.passed()).isFalse();
+    }
+
+    @Test
+    void multiSelectRequiresExactMatch() {
+        QuizOption a = Fixtures.option("A", true);
+        QuizOption b = Fixtures.option("B", true);
+        QuizOption c = Fixtures.option("C", false);
+        Quiz quiz = buildQuiz(50, QuizQuestionType.multi, List.of(a, b, c));
+
+        // exact set {a,b} → correct
+        assertThat(quizService.grade(quiz, Map.of(qId(quiz), List.of(a.getId().toString(), b.getId().toString()))).passed())
+                .isTrue();
+        // partial {a} → wrong
+        assertThat(quizService.grade(quiz, Map.of(qId(quiz), List.of(a.getId().toString()))).passed()).isFalse();
+    }
+
+    @Test
+    void nullAnswersScoreZero() {
+        Quiz quiz = buildQuiz(50, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        assertThat(quizService.grade(quiz, null).scorePct().intValue()).isZero();
+    }
+
+    @Test
+    void emptyQuizPassesOnlyWhenThresholdIsZero() {
+        Quiz zeroThreshold = Quiz.builder().id(UUID.randomUUID()).passingScorePct(0).build();
+        Quiz needsScore = Quiz.builder().id(UUID.randomUUID()).passingScorePct(50).build();
+        assertThat(quizService.grade(zeroThreshold, Map.of()).passed()).isTrue();
+        assertThat(quizService.grade(needsScore, Map.of()).passed()).isFalse();
+    }
+
+    @Test
+    void createRejectsWhenSectionAlreadyHasQuiz() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Section section = course.getSections().get(0);
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(section));
+        when(quizRepository.existsBySection(section)).thenReturn(true);
+
+        QuizInput input = new QuizInput("c", 1, "T", 60,
+                List.of(new QuestionInput("Q", "single", List.of(new OptionInput("A", true)))));
+        assertThatThrownBy(() -> quizService.create(input)).isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void createPersistsQuizWithQuestions() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Section section = course.getSections().get(0);
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(section));
+        when(quizRepository.existsBySection(section)).thenReturn(false);
+        when(quizRepository.save(any())).thenAnswer(inv -> {   // mimic JPA id assignment
+            Quiz q = inv.getArgument(0);
+            q.setId(UUID.randomUUID());
+            q.getQuestions().forEach(qu -> {
+                qu.setId(UUID.randomUUID());
+                qu.getOptions().forEach(o -> o.setId(UUID.randomUUID()));
+            });
+            return q;
+        });
+
+        QuizInput input = new QuizInput("c", 1, "Kickoff", 60,
+                List.of(new QuestionInput("Q1", "single", List.of(new OptionInput("A", true), new OptionInput("B", false)))));
+        var out = quizService.create(input);
+        assertThat(out.title()).isEqualTo("Kickoff");
+        assertThat(out.questions()).hasSize(1);
+    }
+
+    @Test
+    void createRejectsInvalidQuestionType() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Section section = course.getSections().get(0);
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(section));
+        when(quizRepository.existsBySection(section)).thenReturn(false);
+
+        QuizInput input = new QuizInput("c", 1, "T", 60,
+                List.of(new QuestionInput("Q", "essay", List.of(new OptionInput("A", true)))));
+        assertThatThrownBy(() -> quizService.create(input)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void createThrowsWhenCourseMissing() {
+        when(courseRepository.findBySlug("nope")).thenReturn(Optional.empty());
+        QuizInput input = new QuizInput("nope", 1, "T", 60,
+                List.of(new QuestionInput("Q", "single", List.of(new OptionInput("A", true)))));
+        assertThatThrownBy(() -> quizService.create(input)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getThrowsWhenMissing() {
+        UUID id = UUID.randomUUID();
+        when(quizRepository.findById(id)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> quizService.get(id, true)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void removeDeletesQuiz() {
+        Quiz quiz = buildQuiz(60, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findById(quiz.getId())).thenReturn(Optional.of(quiz));
+        quizService.remove(quiz.getId());
+        org.mockito.Mockito.verify(quizRepository).delete(quiz);
+    }
+
+    @Test
+    void getForSectionReturnsNullWhenAbsent() {
+        when(quizRepository.findByCourse_SlugAndSection_Position("c", 5)).thenReturn(Optional.empty());
+        assertThat(quizService.getForSection("c", 5, false)).isNull();
+    }
+}
