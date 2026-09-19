@@ -1,14 +1,17 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.CreateEmployeeRequest;
 import com.viralgaraj.lms.dto.EmployeeDtos.EmployeeResponse;
 import com.viralgaraj.lms.service.EmployeeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -34,5 +37,13 @@ public class EmployeeController {
     @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody CreateEmployeeRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(employeeService.create(req));
+    }
+
+    /** Bulk-onboard employees from a CSV. HR imports into their own company; ADMIN must pass companyId. */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public BulkImportResponse bulkImport(@RequestParam("file") MultipartFile file,
+                                         @RequestParam(required = false) UUID companyId) {
+        return employeeService.bulkImport(file, companyId);
     }
 }

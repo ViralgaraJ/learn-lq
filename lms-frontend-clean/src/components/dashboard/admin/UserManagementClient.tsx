@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Briefcase, CheckCircle2, MoreHorizontal, Plus, Search, ShieldCheck, User as UserIcon, Users, X } from 'lucide-react';
+import { Briefcase, CheckCircle2, MoreHorizontal, Plus, Search, ShieldCheck, Upload, User as UserIcon, Users, X } from 'lucide-react';
 
 import {
   Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, Select, StatCard,
   type BadgeTone, type StatTone,
 } from '@/components/ui';
-import { companyApi, departmentApi, userApi } from '@/lib/services';
+import { ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
@@ -39,6 +39,7 @@ export function UserManagementClient() {
   const [statusFilter, setStatusFilter] = useState<UserStatus | 'ALL'>('ALL');
   const [companyFilter, setCompanyFilter] = useState<string>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -95,10 +96,16 @@ export function UserManagementClient() {
         title="User Management"
         subtitle="Manage HR personnel and employee accounts"
         actions={
-          <Button size="lg" onClick={() => setModalOpen(true)}>
-            <Plus size={15} />
-            Register User
-          </Button>
+          <div className="flex gap-2.5">
+            <Button size="lg" variant="secondary" onClick={() => setImportOpen(true)}>
+              <Upload size={15} />
+              Import CSV
+            </Button>
+            <Button size="lg" onClick={() => setModalOpen(true)}>
+              <Plus size={15} />
+              Register User
+            </Button>
+          </div>
         }
       />
 
@@ -170,6 +177,15 @@ export function UserManagementClient() {
 
       {modalOpen && (
         <RegisterUserModal onClose={() => setModalOpen(false)} onSubmit={handleSubmit} submitting={submitting} />
+      )}
+      {importOpen && (
+        <AdminImportCsvModal
+          onClose={() => setImportOpen(false)}
+          onImported={(result) => {
+            loadUsers();
+            setNotice(`Imported ${result.created} employee${result.created === 1 ? '' : 's'}${result.skipped ? ` (${result.skipped} skipped — see details)` : ''}.`);
+          }}
+        />
       )}
     </div>
   );
@@ -305,6 +321,133 @@ function RegisterUserModal({ onClose, onSubmit, submitting }: RegisterUserModalP
             </Button>
           </div>
         </form>
+      </Card>
+    </div>
+  );
+}
+
+const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@company.com,Engineering,2026-01-15\n';
+
+function downloadCsvTemplate() {
+  const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'employee-import-template.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onImported: (result: BulkImportResult) => void }) {
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companyId, setCompanyId] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [result, setResult] = useState<BulkImportResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  useEffect(() => { companyApi.list().then(setCompanies).catch(() => setCompanies([])); }, []);
+
+  const submit = async () => {
+    if (!companyId) return setError('Select which company these employees belong to.');
+    if (!file) return setError('Choose a CSV file first.');
+    setError(null);
+    setImporting(true);
+    try {
+      const res = await employeeApi.bulkImport(file, companyId);
+      setResult(res);
+      onImported(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Import failed. Please try again.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const failures = result?.rows.filter((r) => !r.created) ?? [];
+
+  return (
+    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
+      <Card glow padding="none" className="w-full max-w-[520px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-border px-6 py-5">
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-text">Import employees from CSV</h3>
+            <p className="mt-0.5 text-[12.5px] font-medium text-text2">Creates Employee accounts (not HR/Admin) in the selected company.</p>
+          </div>
+          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
+        </div>
+        <div className="space-y-4 px-6 py-5">
+          {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
+
+          {!result && (
+            <>
+              <Field label="Company">
+                <Select value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+                  <option value="">— Select company —</option>
+                  {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
+              </Field>
+              <p className="text-[12.5px] font-medium text-text2">
+                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today).{' '}
+                <button type="button" onClick={downloadCsvTemplate} className="font-bold text-cyan hover:underline">Download template</button>
+              </p>
+              <Field label="CSV file">
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                  className="w-full rounded-cin border border-border bg-panel px-3 py-2.5 text-[13px] text-text2 file:mr-3 file:rounded-cin file:border-0 file:bg-cyan/15 file:px-3 file:py-1.5 file:text-[12.5px] file:font-bold file:text-cyan"
+                />
+              </Field>
+            </>
+          )}
+
+          {result && (
+            <div className="space-y-3">
+              <div className="flex gap-3">
+                <div className="flex-1 rounded-cin-lg border border-teal/30 bg-ok-dim px-4 py-3 text-center">
+                  <div className="font-display text-xl font-extrabold text-teal">{result.created}</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-teal/80">Created</div>
+                </div>
+                <div className="flex-1 rounded-cin-lg border border-amber/30 bg-amber/10 px-4 py-3 text-center">
+                  <div className="font-display text-xl font-extrabold text-amber">{result.skipped}</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-amber/80">Skipped</div>
+                </div>
+              </div>
+              {failures.length > 0 && (
+                <div className="max-h-56 overflow-y-auto rounded-cin border border-border">
+                  <table className="w-full text-left text-[12px]">
+                    <thead className="sticky top-0 bg-panel text-[10.5px] font-extrabold uppercase tracking-wide text-text3">
+                      <tr><th className="px-3 py-2">Row</th><th className="px-3 py-2">Email</th><th className="px-3 py-2">Reason</th></tr>
+                    </thead>
+                    <tbody>
+                      {failures.map((r) => (
+                        <tr key={r.row} className="border-t border-border">
+                          <td className="px-3 py-2 text-text3">{r.row}</td>
+                          <td className="px-3 py-2 text-text2">{r.email ?? '—'}</td>
+                          <td className="px-3 py-2 text-rose">{r.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex gap-2.5 pt-1">
+            {result ? (
+              <Button type="button" className="w-full" onClick={onClose}>Done</Button>
+            ) : (
+              <>
+                <Button type="button" variant="secondary" className="w-full" onClick={onClose}>Cancel</Button>
+                <Button type="button" className="w-full" loading={importing} disabled={importing || !file || !companyId} onClick={submit}>
+                  {!importing && <Upload size={15} />} Import
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
       </Card>
     </div>
   );

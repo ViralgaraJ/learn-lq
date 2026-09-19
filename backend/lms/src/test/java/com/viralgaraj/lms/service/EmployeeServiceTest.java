@@ -8,6 +8,7 @@ import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.CreateEmployeeRequest;
 import com.viralgaraj.lms.dto.EmployeeDtos.EmployeeResponse;
 import com.viralgaraj.lms.repository.CourseRepository;
@@ -21,8 +22,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +36,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -147,5 +153,82 @@ class EmployeeServiceTest {
 
         employeeService.create(new CreateEmployeeRequest("A", "a@x.com", "NewDept", LocalDate.now(), beta.getId()));
         verify(departmentRepository).save(any(Department.class));
+    }
+
+    private static MultipartFile csv(String content) {
+        return new MockMultipartFile("file", "employees.csv", "text/csv", content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void bulkImportRequiresCompanyForAdmin() {
+        TestSecurity.asAdmin();
+        assertThatThrownBy(() -> employeeService.bulkImport(csv("fullName,email,department\n"), null))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void bulkImportCreatesValidRowsAndSkipsInvalidOnes() {
+        TestSecurity.asHr(acme.getId());
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(acme, "Eng"))
+                .thenReturn(Optional.of(Fixtures.department(acme, "Eng")));
+        when(userRepository.existsByEmailIgnoreCase("existing@acme.com")).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCase("new.hire@acme.com")).thenReturn(false);
+        when(userRepository.saveAll(any())).thenAnswer(inv -> {
+            List<User> users = inv.getArgument(0);
+            users.forEach(u -> u.setId(UUID.randomUUID()));
+            return users;
+        });
+
+        String content = "fullName,email,department,joinedAt\n"
+                + "New Hire,New.Hire@Acme.com,Eng,2026-01-15\n"      // valid (mixed-case email normalized)
+                + ",noemail@acme.com,Eng,\n"                         // missing full name
+                + "Existing,existing@acme.com,Eng,\n"                // already exists
+                + "Bad Date,bad.date@acme.com,Eng,not-a-date\n";     // invalid date
+
+        BulkImportResponse res = employeeService.bulkImport(csv(content), null);
+
+        assertThat(res.created()).isEqualTo(1);
+        assertThat(res.skipped()).isEqualTo(3);
+        assertThat(res.rows()).hasSize(4);
+        assertThat(res.rows().get(0).created()).isTrue();
+        assertThat(res.rows().get(0).email()).isEqualTo("new.hire@acme.com");
+        assertThat(res.rows().get(1).reason()).isEqualTo("Missing full name");
+        assertThat(res.rows().get(2).reason()).isEqualTo("An account with this email already exists");
+        assertThat(res.rows().get(3).reason()).contains("Invalid joinedAt");
+
+        verify(scheduleRepository, times(1)).save(any());
+        verify(authService, times(1)).sendInvite(any(User.class));
+    }
+
+    @Test
+    void bulkImportRejectsDuplicateEmailWithinSameFile() {
+        TestSecurity.asHr(acme.getId());
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(acme, "Eng"))
+                .thenReturn(Optional.of(Fixtures.department(acme, "Eng")));
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.saveAll(any())).thenAnswer(inv -> {
+            List<User> users = inv.getArgument(0);
+            users.forEach(u -> u.setId(UUID.randomUUID()));
+            return users;
+        });
+
+        String content = "fullName,email,department\n"
+                + "First,dupe@acme.com,Eng\n"
+                + "Second,DUPE@acme.com,Eng\n";
+
+        BulkImportResponse res = employeeService.bulkImport(csv(content), null);
+
+        assertThat(res.created()).isEqualTo(1);
+        assertThat(res.rows().get(1).reason()).isEqualTo("Duplicate email within this file");
+    }
+
+    @Test
+    void bulkImportRejectsMissingRequiredColumns() {
+        TestSecurity.asHr(acme.getId());
+        assertThatThrownBy(() -> employeeService.bulkImport(csv("fullName,email\nA,a@acme.com\n"), null))
+                .isInstanceOf(BadRequestException.class);
+        verify(userRepository, never()).saveAll(any());
     }
 }

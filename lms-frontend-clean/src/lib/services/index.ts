@@ -10,7 +10,7 @@ export { analyticsApi, type AnalyticsScope } from './analytics';
 export { scheduleApi, readProgramStartDate, type ScheduleApi } from './schedules';
 export { progressApi, type ProgressApi } from './progress';
 export { departmentApi, readDepartments, type DepartmentApi } from './departments';
-export { employeeApi, type EmployeeApi, type NewEmployeeInput } from './employees';
+export { employeeApi, type EmployeeApi, type NewEmployeeInput, type BulkImportResult, type BulkImportRowResult } from './employees';
 export { notificationApi, type NotificationApi } from './notifications';
 export { courseApi, type CourseApi } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';

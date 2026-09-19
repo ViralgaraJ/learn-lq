@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -32,5 +33,12 @@ public final class EmployeeDtos {
             @NotNull LocalDate joinedAt,
             /** Admin only: the company to place the hire in. HR ignores this (uses their own). */
             UUID companyId) {
+    }
+
+    /** One row's outcome from a CSV bulk import. {@code row} is 1-based, counting the header as row 1. */
+    public record BulkImportRowResult(int row, String email, boolean created, String reason) {
+    }
+
+    public record BulkImportResponse(int created, int skipped, List<BulkImportRowResult> rows) {
     }
 }
