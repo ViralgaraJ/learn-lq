@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -29,6 +28,7 @@ public class ProgressCalculationService {
 
     private final VideoProgressRepository videoProgressRepository;
     private final EmployeeScheduleRepository scheduleRepository;
+    private final CompanyCatalogService companyCatalogService;
 
     /** HR-set program start date, else the employee's joinedAt fallback. */
     @Transactional(readOnly = true)
@@ -66,12 +66,14 @@ public class ProgressCalculationService {
         int completedSum = 0;
         int totalSum = 0;
         int overdueTotal = 0;
+        UUID companyId = employee.getCompany() != null ? employee.getCompany().getId() : null;
 
         for (Course course : courses) {
-            List<Section> sections = course.getSections().stream()
-                    .sorted(Comparator.comparingInt(Section::getPosition))
-                    .toList();
+            List<Section> sections = companyCatalogService.effectiveSections(course, companyId);
             int total = sections.size();
+            if (total == 0) {
+                continue; // course not part of this employee's company curriculum
+            }
             int completed = consecutiveCompleted(sections, completedSectionIds);
 
             LocalDate effStart = course.getDefaultStartDate();

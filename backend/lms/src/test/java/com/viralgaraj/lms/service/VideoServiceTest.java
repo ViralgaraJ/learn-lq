@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Course;
@@ -18,6 +19,7 @@ import com.viralgaraj.lms.repository.SectionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -49,10 +51,16 @@ class VideoServiceTest {
     @Mock QuizRepository quizRepository;
     @Mock QuizAttemptRepository quizAttemptRepository;
     @Mock VideoTranscodeService transcodeService;
+    @Mock CompanyCatalogService companyCatalogService;
     @InjectMocks VideoService videoService;
 
     private final Company acme = Fixtures.company("Acme");
     private final User user = Fixtures.employee(acme, "Al Ice");
+
+    @BeforeEach
+    void setup() {
+        CatalogStubs.identity(companyCatalogService);
+    }
 
     private Course courseStarting(LocalDate start) {
         return Fixtures.course("c", 1, start, 3);
@@ -117,7 +125,6 @@ class VideoServiceTest {
         Section s1 = course.getSections().get(0);
         Section s2 = course.getSections().get(1);
         baseStubs(course, 2, s2);
-        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
         when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.empty()); // prev not watched
 
         assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 2))
@@ -131,7 +138,6 @@ class VideoServiceTest {
         Section s1 = course.getSections().get(0);
         Section s2 = course.getSections().get(1);
         baseStubs(course, 2, s2);
-        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
         when(videoProgressRepository.findByUserAndSection(user, s1))
                 .thenReturn(Optional.of(Fixtures.completedVideo(user, s1, null))); // video done
         Quiz quiz = Fixtures.quiz(course, s1, "Q", 60, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
@@ -150,7 +156,6 @@ class VideoServiceTest {
         Section s1 = course.getSections().get(0);
         Section s2 = course.getSections().get(1);
         baseStubs(course, 2, s2);
-        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
         when(videoProgressRepository.findByUserAndSection(user, s1))
                 .thenReturn(Optional.of(Fixtures.completedVideo(user, s1, null)));
         when(quizRepository.findBySection(s1)).thenReturn(Optional.empty()); // no quiz gating

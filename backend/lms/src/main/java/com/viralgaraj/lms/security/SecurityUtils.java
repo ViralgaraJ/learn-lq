@@ -33,6 +33,19 @@ public final class SecurityUtils {
     }
 
     /**
+     * The caller's company for content scoping (course curriculum), or
+     * {@code null} for "no company view" — ADMIN (platform authoring) and
+     * unauthenticated callers both see the raw, unscoped catalog.
+     */
+    public static UUID currentCompanyIdOrNull() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getPrincipal() instanceof AuthPrincipal principal) {
+            return principal.role() == Role.ADMIN ? null : principal.companyId();
+        }
+        return null;
+    }
+
+    /**
      * Resolve which company a listing/analytics request should be scoped to.
      * ADMIN may request any company (or {@code null} = all companies); everyone
      * else is forced to their own company regardless of what they asked for.

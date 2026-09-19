@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.domain.Course;
@@ -13,6 +14,7 @@ import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -47,10 +49,16 @@ class ProgressServiceTest {
     @Mock VideoProgressRepository videoProgressRepository;
     @Mock QuizService quizService;
     @Mock ProgressCalculationService progressCalculationService;
+    @Mock CompanyCatalogService companyCatalogService;
     @Mock ObjectMapper objectMapper;
     @InjectMocks ProgressService progressService;
 
     private final User user = Fixtures.employee(Fixtures.company("Acme"), "Al Ice");
+
+    @BeforeEach
+    void setup() {
+        CatalogStubs.identity(companyCatalogService);
+    }
 
     private void stubUserAndCourse(Course course) {
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
@@ -82,7 +90,6 @@ class ProgressServiceTest {
         Section s2 = course.getSections().get(1);
         stubUserAndCourse(course);
         when(sectionRepository.findByCourseAndPosition(course, 2)).thenReturn(Optional.of(s2));
-        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
         when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().minusDays(30)); // unlocked
         when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.empty()); // prev not watched
 

@@ -40,6 +40,7 @@ public class AlertNotificationService {
     private final CourseRepository courseRepository;
     private final VideoProgressRepository videoProgressRepository;
     private final ProgressCalculationService progressCalculationService;
+    private final CompanyCatalogService companyCatalogService;
 
     /** How many days before its deadline a lesson counts as "about to be overdue". */
     @Value("${app.notifications.due-soon-days:3}")
@@ -79,11 +80,10 @@ public class AlertNotificationService {
                 .map(vp -> vp.getSection().getId())
                 .collect(Collectors.toSet());
 
+        UUID companyId = employee.getCompany() != null ? employee.getCompany().getId() : null;
         List<AlertResponse> out = new ArrayList<>();
         for (Course course : courses) {
-            List<Section> sections = course.getSections().stream()
-                    .sorted(Comparator.comparingInt(Section::getPosition))
-                    .toList();
+            List<Section> sections = companyCatalogService.effectiveSections(course, companyId);
             // The lesson the employee is (or should be) working on: the first
             // incomplete one. Sequential gating means later lessons aren't
             // actionable yet, so this is the only deadline that applies.

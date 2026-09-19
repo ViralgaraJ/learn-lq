@@ -58,6 +58,7 @@ public class VideoService {
     private final QuizRepository quizRepository;
     private final QuizAttemptRepository quizAttemptRepository;
     private final VideoTranscodeService transcodeService;
+    private final CompanyCatalogService companyCatalogService;
 
     @Value("${app.video.completion-threshold-pct:95}")
     private int completionThresholdPct;
@@ -81,23 +82,27 @@ public class VideoService {
         return new PlaybackGrant(manifestUrl, asset.getDurationSeconds(), furthest, completed);
     }
 
-    /** Drip-window unlocked AND the previous lesson's video already completed. */
+    /** Drip-window unlocked AND the previous lesson (in this company's curriculum order) already completed. */
     private void assertUnlocked(User user, Course course, Section section) {
+        UUID companyId = user.getCompany() != null ? user.getCompany().getId() : null;
+        int idx = companyCatalogService.effectiveIndex(course, section, companyId);
+        if (idx < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your curriculum");
+        }
+
         LocalDate today = LocalDate.now();
         LocalDate effStart = scheduleRepository.findById(user.getId())
                 .map(s -> DripCalculator.effectiveStart(s.getProgramStartDate(), course.getPhase()))
                 .orElse(course.getDefaultStartDate());
 
-        SectionStatus st = DripCalculator.status(effStart, section.getPosition() - 1,
+        SectionStatus st = DripCalculator.status(effStart, idx,
                 course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
         if (st == SectionStatus.LOCKED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This lesson has not unlocked yet");
         }
-        if (section.getPosition() > 1) {
-            Section prev = sectionRepository.findByCourseAndPosition(course, section.getPosition() - 1).orElse(null);
-            if (prev == null || !isLessonFinished(user, prev)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Finish the previous lesson first");
-            }
+        Section prev = companyCatalogService.previousEffective(course, section, companyId);
+        if (prev != null && !isLessonFinished(user, prev)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Finish the previous lesson first");
         }
     }
 

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { CourseCurriculumClient } from '@/components/dashboard/admin/CourseCurriculumClient';
 import { CourseFormClient } from '@/components/dashboard/admin/CourseFormClient';
 import { CourseVideosClient } from '@/components/dashboard/admin/CourseVideosClient';
 import type { Course } from '@/data/courses';
@@ -25,6 +26,7 @@ export default async function AdminEditCoursePage({ params }: PageProps) {
         courseSlug={course.slug}
         sections={course.sections.map((s) => ({ id: s.id, title: s.title }))}
       />
+      <CourseCurriculumClient courseSlug={course.slug} />
     </>
   );
 }

@@ -33,6 +33,7 @@ public class ProgressService {
     private final VideoProgressRepository videoProgressRepository;
     private final QuizService quizService;
     private final ProgressCalculationService progressCalculationService;
+    private final CompanyCatalogService companyCatalogService;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -49,7 +50,7 @@ public class ProgressService {
         Section section = sectionRepository.findByCourseAndPosition(course, sectionId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Section", courseSlug + "#" + sectionId));
 
-        assertAccessible(user, course, sectionId);
+        assertAccessible(user, course, section);
 
         VideoProgress progress = videoProgressRepository.findByUserAndSection(user, section)
                 .orElseGet(() -> VideoProgress.builder().user(user).section(section).build());
@@ -126,9 +127,13 @@ public class ProgressService {
                 user.getId().toString(), course.getSlug(), videoCompleted, quizPassed, attempts);
     }
 
-    /** Sequential gate: lesson N is accessible only if drip-unlocked and lesson N-1 is "done". */
-    private void assertAccessible(User user, Course course, int sectionId) {
-        int idx = sectionId - 1;
+    /** Sequential gate: a lesson is accessible only if drip-unlocked and the previous one (in this company's curriculum order) is "done". */
+    private void assertAccessible(User user, Course course, Section section) {
+        UUID companyId = user.getCompany() != null ? user.getCompany().getId() : null;
+        int idx = companyCatalogService.effectiveIndex(course, section, companyId);
+        if (idx < 0) {
+            throw ResourceNotFoundException.of("Section", section.getPosition());
+        }
         LocalDate today = LocalDate.now();
         LocalDate effStart = DripCalculator.effectiveStart(progressCalculationService.programStartDate(user), course.getPhase());
 
@@ -137,22 +142,19 @@ public class ProgressService {
         if (status == SectionStatus.LOCKED) {
             throw new AccessDeniedException("This lesson is not unlocked yet.");
         }
-        if (idx > 0 && !isLessonDone(user, course, sectionId - 1)) {
+        Section prev = companyCatalogService.previousEffective(course, section, companyId);
+        if (prev != null && !isLessonDone(user, prev)) {
             throw new AccessDeniedException("Finish the previous lesson first.");
         }
     }
 
-    private boolean isLessonDone(User user, Course course, int position) {
-        Section prev = sectionRepository.findByCourseAndPosition(course, position).orElse(null);
-        if (prev == null) {
-            return true;
-        }
-        boolean videoDone = videoProgressRepository.findByUserAndSection(user, prev)
+    private boolean isLessonDone(User user, Section section) {
+        boolean videoDone = videoProgressRepository.findByUserAndSection(user, section)
                 .map(VideoProgress::isCompleted).orElse(false);
         if (!videoDone) {
             return false;
         }
-        return quizRepository.findBySection(prev)
+        return quizRepository.findBySection(section)
                 .map(quiz -> attemptRepository.findByUserAndQuizOrderByAttemptNumberAsc(user, quiz)
                         .stream().anyMatch(QuizAttempt::isPassed))
                 .orElse(true);

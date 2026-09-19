@@ -12,7 +12,7 @@ export { progressApi, type ProgressApi } from './progress';
 export { departmentApi, readDepartments, type DepartmentApi } from './departments';
 export { employeeApi, type EmployeeApi, type NewEmployeeInput, type BulkImportResult, type BulkImportRowResult } from './employees';
 export { notificationApi, type NotificationApi } from './notifications';
-export { courseApi, type CourseApi } from './courses';
+export { courseApi, type CourseApi, type CompanySectionConfig } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export { userApi, type UserApi, type NewUserInput, type UpdateUserInput } from './users';
 export { ApiError } from './http';

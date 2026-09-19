@@ -1,5 +1,7 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigDto;
+import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseResponse;
 import com.viralgaraj.lms.service.CourseService;
@@ -11,6 +13,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/courses")
@@ -39,5 +42,20 @@ public class CourseController {
     @PreAuthorize("hasRole('ADMIN')")
     public CourseResponse update(@PathVariable String slug, @Valid @RequestBody CourseInput input) {
         return courseService.update(slug, input);
+    }
+
+    /** Admin: one company's curriculum for this course (which lessons, what order). */
+    @GetMapping("/{slug}/company-config")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CompanySectionConfigDto> getCompanyConfig(@PathVariable String slug, @RequestParam UUID companyId) {
+        return courseService.getCompanySectionConfig(slug, companyId);
+    }
+
+    @PutMapping("/{slug}/company-config")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> updateCompanyConfig(@PathVariable String slug, @RequestParam UUID companyId,
+                                                    @Valid @RequestBody List<CompanySectionConfigInput> input) {
+        courseService.updateCompanySectionConfig(slug, companyId, input);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.TestSecurity;
 import com.viralgaraj.lms.domain.Company;
@@ -36,6 +37,7 @@ class AlertNotificationServiceTest {
     @Mock CourseRepository courseRepository;
     @Mock VideoProgressRepository videoProgressRepository;
     @Mock ProgressCalculationService progressCalculationService;
+    @Mock CompanyCatalogService companyCatalogService;
     @InjectMocks AlertNotificationService service;
 
     private final Company acme = Fixtures.company("Acme");
@@ -43,6 +45,7 @@ class AlertNotificationServiceTest {
     @BeforeEach
     void setup() {
         ReflectionTestUtils.setField(service, "dueSoonDays", 3);
+        CatalogStubs.identity(companyCatalogService);
     }
 
     @AfterEach

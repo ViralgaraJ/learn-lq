@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Course;
@@ -9,6 +10,7 @@ import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
 import com.viralgaraj.lms.service.ProgressCalculationService.EmployeeSummaryView;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,10 +32,16 @@ class ProgressCalculationServiceTest {
 
     @Mock VideoProgressRepository videoProgressRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
+    @Mock CompanyCatalogService companyCatalogService;
     @InjectMocks ProgressCalculationService service;
 
     private final Company acme = Fixtures.company("Acme");
     private final LocalDate TODAY = LocalDate.of(2026, 6, 1);
+
+    @BeforeEach
+    void setup() {
+        CatalogStubs.identity(companyCatalogService);
+    }
 
     @Test
     void programStartDateUsesScheduleWhenPresent() {
@@ -75,6 +83,31 @@ class ProgressCalculationServiceTest {
         assertThat(view.status()).isEqualTo("completed-all");
         assertThat(view.perCourse().get(0).pace()).isEqualTo("complete");
         assertThat(view.totalOverdue()).isZero();
+    }
+
+    @Test
+    void summarizeUsesCompanysFilteredSectionCountNotRawCourseSize() {
+        User user = Fixtures.employee(acme, "Alice");
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 3);
+        List<Section> visibleOnly = List.of(course.getSections().get(0), course.getSections().get(2)); // middle one hidden
+        when(companyCatalogService.effectiveSections(course, acme.getId())).thenReturn(visibleOnly);
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
+
+        EmployeeSummaryView view = service.summarize(user, List.of(course), TODAY);
+        assertThat(view.perCourse().get(0).total()).isEqualTo(2); // not 3 — the raw course size
+    }
+
+    @Test
+    void summarizeOmitsCourseEntirelyWhenNoSectionsVisibleToCompany() {
+        User user = Fixtures.employee(acme, "Alice");
+        Course visible = Fixtures.course("visible", 1, TODAY, 2);
+        Course hidden = Fixtures.course("hidden", 2, TODAY, 2);
+        when(companyCatalogService.effectiveSections(hidden, acme.getId())).thenReturn(List.of());
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
+
+        EmployeeSummaryView view = service.summarize(user, List.of(visible, hidden), TODAY);
+        assertThat(view.perCourse()).extracting(ProgressCalculationService.CourseProgressView::courseSlug)
+                .containsExactly("visible");
     }
 
     @Test

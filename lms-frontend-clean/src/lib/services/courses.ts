@@ -21,11 +21,21 @@ export interface CourseInput {
   schedule: { startDate: string; videosPerRelease: number; releaseIntervalDays: number };
 }
 
+/** One lesson's inclusion/order for a specific company's curriculum. */
+export interface CompanySectionConfig {
+  position: number;
+  title: string;
+  enabled: boolean;
+  displayPosition: number | null;
+}
+
 export interface CourseApi {
   list(): Promise<Course[]>;
   get(slug: string): Promise<Course | null>;
   create(input: CourseInput): Promise<Course>;
   update(slug: string, input: CourseInput): Promise<Course>;
+  getCompanyConfig(slug: string, companyId: string): Promise<CompanySectionConfig[]>;
+  updateCompanyConfig(slug: string, companyId: string, config: CompanySectionConfig[]): Promise<void>;
 }
 
 export const courseApi: CourseApi = {
@@ -40,4 +50,11 @@ export const courseApi: CourseApi = {
   create: (input) => http<Course>('/courses', { method: 'POST', body: JSON.stringify(input) }),
   update: (slug, input) =>
     http<Course>(`/courses/${encodeURIComponent(slug)}`, { method: 'PUT', body: JSON.stringify(input) }),
+  getCompanyConfig: (slug, companyId) =>
+    http<CompanySectionConfig[]>(`/courses/${encodeURIComponent(slug)}/company-config?companyId=${encodeURIComponent(companyId)}`),
+  updateCompanyConfig: (slug, companyId, config) =>
+    http<void>(`/courses/${encodeURIComponent(slug)}/company-config?companyId=${encodeURIComponent(companyId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(config.map((c) => ({ position: c.position, enabled: c.enabled, displayPosition: c.displayPosition }))),
+    }),
 };

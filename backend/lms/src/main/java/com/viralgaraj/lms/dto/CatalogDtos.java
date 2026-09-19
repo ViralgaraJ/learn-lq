@@ -39,19 +39,28 @@ public final class CatalogDtos {
             ScheduleDto schedule) {
 
         public static CourseResponse from(Course c) {
+            return from(c, c.getSections().stream().sorted(Comparator.comparingInt(Section::getPosition)).toList());
+        }
+
+        /** Builds the response from a specific (already company-filtered/ordered) section list. */
+        public static CourseResponse from(Course c, List<Section> sections) {
             List<String> presenterIds = c.getPresenters().stream()
                     .map(Presenter::getSlug)
                     .sorted()
                     .toList();
-            List<SectionDto> sections = c.getSections().stream()
-                    .sorted(Comparator.comparingInt(Section::getPosition))
-                    .map(SectionDto::from)
-                    .toList();
+            List<SectionDto> sectionDtos = sections.stream().map(SectionDto::from).toList();
             return new CourseResponse(
                     c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getTotalDuration(),
-                    c.getLevel().name(), presenterIds, sections,
+                    c.getLevel().name(), presenterIds, sectionDtos,
                     new ScheduleDto(c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays()));
         }
+    }
+
+    /** One lesson's inclusion/order for a specific company, for the admin curriculum editor. */
+    public record CompanySectionConfigDto(int position, String title, boolean enabled, Integer displayPosition) {
+    }
+
+    public record CompanySectionConfigInput(@Min(1) int position, boolean enabled, Integer displayPosition) {
     }
 
     public record SectionInput(
