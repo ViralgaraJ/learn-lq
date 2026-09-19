@@ -18,6 +18,12 @@ public final class AuthDtos {
             @NotBlank String password) {
     }
 
+    public record RegisterRequest(
+            @NotBlank String fullName,
+            @Email @NotBlank String email,
+            String department) {
+    }
+
     public record OAuthCallbackRequest(
             @Email @NotBlank String email,
             String name,

@@ -20,6 +20,12 @@ public class AuthController {
         return authService.login(req, http.getHeader("User-Agent"), http.getRemoteAddr());
     }
 
+    @PostMapping("/register")
+    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest req) {
+        authService.register(req);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/oauth-callback")
     public AuthResultResponse oauthCallback(@Valid @RequestBody OAuthCallbackRequest req, HttpServletRequest http) {
         return authService.oauthCallback(req, http.getHeader("User-Agent"), http.getRemoteAddr());

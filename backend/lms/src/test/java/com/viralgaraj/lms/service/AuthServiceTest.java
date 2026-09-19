@@ -2,6 +2,7 @@ package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.common.exception.BadRequestException;
+import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.domain.AuthToken;
 import com.viralgaraj.lms.domain.Company;
@@ -14,7 +15,11 @@ import com.viralgaraj.lms.dto.AuthDtos.InviteAcceptRequest;
 import com.viralgaraj.lms.dto.AuthDtos.LoginRequest;
 import com.viralgaraj.lms.dto.AuthDtos.PasswordResetConfirmRequest;
 import com.viralgaraj.lms.dto.AuthDtos.PasswordResetRequest;
+import com.viralgaraj.lms.dto.AuthDtos.RegisterRequest;
 import com.viralgaraj.lms.repository.AuthTokenRepository;
+import com.viralgaraj.lms.repository.CompanyRepository;
+import com.viralgaraj.lms.repository.DepartmentRepository;
+import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.OAuthAccountRepository;
 import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
@@ -23,6 +28,7 @@ import com.viralgaraj.lms.security.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,6 +56,9 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock EmailService emailService;
+    @Mock CompanyRepository companyRepository;
+    @Mock DepartmentRepository departmentRepository;
+    @Mock EmployeeScheduleRepository scheduleRepository;
 
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
@@ -58,7 +67,8 @@ class AuthServiceTest {
     void setup() {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
-                new JwtProperties("secret", "iss", 3600, 100000), emailService);
+                new JwtProperties("secret", "iss", 3600, 100000), emailService,
+                companyRepository, departmentRepository, scheduleRepository);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(jwtService.generateAccessToken(any())).thenReturn("access-token");
@@ -107,6 +117,44 @@ class AuthServiceTest {
         assertThat(result.refreshToken()).isNotBlank();
         assertThat(result.expiresIn()).isEqualTo(3600);
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void registerRejectsDuplicateEmail() {
+        when(userRepository.existsByEmailIgnoreCase("a@acme.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", null)))
+                .isInstanceOf(ConflictException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void registerRejectsUnmatchedDomain() {
+        when(userRepository.existsByEmailIgnoreCase("a@unknown.com")).thenReturn(false);
+        when(companyRepository.findByDomainIgnoreCase("unknown.com")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@unknown.com", null)))
+                .isInstanceOf(BadRequestException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void registerCreatesPendingUserInMatchedCompany() {
+        when(userRepository.existsByEmailIgnoreCase("new.hire@acme.com")).thenReturn(false);
+        when(companyRepository.findByDomainIgnoreCase("acme.com")).thenReturn(Optional.of(acme));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        authService.register(new RegisterRequest("New Hire", "New.Hire@Acme.com", null));
+
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        User saved = captor.getValue();
+        assertThat(saved.getEmail()).isEqualTo("new.hire@acme.com");
+        assertThat(saved.getCompany()).isEqualTo(acme);
+        assertThat(saved.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(saved.getStatus()).isEqualTo(UserStatus.PENDING);
+        verify(scheduleRepository).save(any());
+        verify(emailService, never()).sendInvite(any(), any());
     }
 
     @Test

@@ -1,16 +1,24 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.common.exception.BadRequestException;
+import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.domain.AuthToken;
+import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.domain.Department;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.OAuthAccount;
 import com.viralgaraj.lms.domain.RefreshToken;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.AuthTokenPurpose;
+import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.AuthDtos.*;
 import com.viralgaraj.lms.repository.AuthTokenRepository;
+import com.viralgaraj.lms.repository.CompanyRepository;
+import com.viralgaraj.lms.repository.DepartmentRepository;
+import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.OAuthAccountRepository;
 import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
@@ -29,6 +37,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Base64;
 import java.util.HexFormat;
 
@@ -47,6 +56,9 @@ public class AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final EmailService emailService;
+    private final CompanyRepository companyRepository;
+    private final DepartmentRepository departmentRepository;
+    private final EmployeeScheduleRepository scheduleRepository;
 
     @Value("${app.mail.invite-ttl-seconds:604800}")
     private long inviteTtlSeconds;
@@ -65,6 +77,47 @@ public class AuthService {
         }
         user.setLastLoginAt(Instant.now());
         return issueTokens(user, userAgent, ip);
+    }
+
+    /**
+     * Self-serve "Request Access": the requester's email domain is matched
+     * against a registered company's {@code domain} so the account lands in
+     * the right tenant without asking them to pick one. Creates a PENDING
+     * user (visible to that company's admins to review) but does not send an
+     * invite — an OAuth sign-in with a matching provider account activates it.
+     */
+    @Transactional
+    public void register(RegisterRequest req) {
+        String email = req.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ConflictException("An account with this email already exists.");
+        }
+        String domain = email.substring(email.indexOf('@') + 1);
+        Company company = companyRepository.findByDomainIgnoreCase(domain)
+                .orElseThrow(() -> new BadRequestException(
+                        "We couldn't match your email to a registered company. Please contact your administrator."));
+
+        Department department = null;
+        if (req.department() != null && !req.department().isBlank()) {
+            department = departmentRepository.findByCompanyAndNameIgnoreCase(company, req.department())
+                    .orElseGet(() -> departmentRepository.save(
+                            Department.builder().company(company).name(req.department().trim()).build()));
+        }
+
+        User user = User.builder()
+                .company(company)
+                .email(email)
+                .fullName(req.fullName().trim())
+                .role(Role.EMPLOYEE)
+                .status(UserStatus.PENDING)
+                .department(department)
+                .joinedAt(LocalDate.now())
+                .build();
+        User saved = userRepository.save(user);
+        scheduleRepository.save(EmployeeSchedule.builder()
+                .user(saved)
+                .programStartDate(saved.getJoinedAt())
+                .build());
     }
 
     @Transactional

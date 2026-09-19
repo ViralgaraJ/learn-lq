@@ -11,4 +11,6 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
     Optional<Company> findFirstByOrderByCreatedAtAsc();
 
     boolean existsByNameIgnoreCase(String name);
+
+    Optional<Company> findByDomainIgnoreCase(String domain);
 }
