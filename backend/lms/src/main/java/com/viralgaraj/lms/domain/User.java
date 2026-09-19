@@ -9,9 +9,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Email is globally unique (case-insensitive) across all companies — see
+ * {@code users_email_ci_key} in V7__global_email_uniqueness.sql. Login
+ * resolves a user from email alone, with no company-selection step.
+ */
 @Entity
-@Table(name = "users",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"company_id", "email"}))
+@Table(name = "users")
 @Getter
 @Setter
 @NoArgsConstructor
