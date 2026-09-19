@@ -59,6 +59,7 @@ class AuthServiceTest {
     @Mock CompanyRepository companyRepository;
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
+    @Mock DeviceService deviceService;
 
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
@@ -68,7 +69,7 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService,
-                companyRepository, departmentRepository, scheduleRepository);
+                companyRepository, departmentRepository, scheduleRepository, deviceService);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(jwtService.generateAccessToken(any())).thenReturn("access-token");
@@ -117,6 +118,19 @@ class AuthServiceTest {
         assertThat(result.refreshToken()).isNotBlank();
         assertThat(result.expiresIn()).isEqualTo(3600);
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void loginChecksDeviceLimitBeforeIssuingTokensAndPropagatesRejection() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        org.mockito.Mockito.doThrow(new com.viralgaraj.lms.common.exception.DeviceLimitExceededException("tok", java.util.List.of()))
+                .when(deviceService).assertUnderDeviceLimit(u);
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "pw"), "ua", "ip"))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.DeviceLimitExceededException.class);
+        verify(refreshTokenRepository, never()).save(any());
     }
 
     @Test

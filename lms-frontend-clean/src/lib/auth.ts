@@ -62,7 +62,21 @@ export const authOptions: NextAuthOptions = {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password }),
           });
-          if (!res.ok) return null;
+          if (!res.ok) {
+            // Surfaces as `result.error` from next-auth's signIn(); LoginForm
+            // looks for this exact prefix to switch into the "pick a device to
+            // sign out" recovery flow instead of the generic error message.
+            // NextAuth only lets an Error's `message` cross this boundary, so
+            // the actual device list is fetched separately (by this token) —
+            // see /auth/device-requests/context.
+            if (res.status === 409) {
+              const body = await res.json().catch(() => null);
+              if (body?.code === 'DEVICE_LIMIT_EXCEEDED' && body?.requestToken) {
+                throw new Error(`DEVICE_LIMIT:${body.requestToken}`);
+              }
+            }
+            return null;
+          }
 
           // AuthResultResponse: { user, accessToken, refreshToken, expiresIn }
           const data = await res.json();
@@ -81,7 +95,12 @@ export const authOptions: NextAuthOptions = {
             refreshToken: data.refreshToken,
             expiresIn: data.expiresIn,
           };
-        } catch {
+        } catch (err) {
+          // Let the intentional device-limit signal (thrown above) reach
+          // next-auth; only swallow genuine network/parse failures.
+          if (err instanceof Error && err.message.startsWith('DEVICE_LIMIT:')) {
+            throw err;
+          }
           return null;
         }
       },

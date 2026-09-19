@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Briefcase, CheckCircle2, MoreHorizontal, Plus, Search, ShieldCheck, Upload, User as UserIcon, Users, X } from 'lucide-react';
+import { AlertCircle, Briefcase, CheckCircle2, Laptop, MonitorSmartphone, Plus, Search, ShieldCheck, Trash2, Upload, User as UserIcon, Users, X } from 'lucide-react';
 
 import {
   Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, Select, StatCard,
   type BadgeTone, type StatTone,
 } from '@/components/ui';
 import { ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
+import { deviceAdminApi, type DeviceView } from '@/lib/services/devices';
 import { cn, formatDate } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
@@ -42,6 +43,7 @@ export function UserManagementClient() {
   const [importOpen, setImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [devicesUser, setDevicesUser] = useState<LMSUser | null>(null);
 
   const companyOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -168,7 +170,7 @@ export function UserManagementClient() {
                   <td colSpan={8} className="px-5 py-12 text-center text-sm font-semibold text-text3">No users found</td>
                 </tr>
               ) : (
-                filtered.map((user) => <UserRow key={user.id} user={user} />)
+                filtered.map((user) => <UserRow key={user.id} user={user} onManageDevices={() => setDevicesUser(user)} />)
               )}
             </tbody>
           </table>
@@ -177,6 +179,9 @@ export function UserManagementClient() {
 
       {modalOpen && (
         <RegisterUserModal onClose={() => setModalOpen(false)} onSubmit={handleSubmit} submitting={submitting} />
+      )}
+      {devicesUser && (
+        <DeviceManagementModal user={devicesUser} onClose={() => setDevicesUser(null)} />
       )}
       {importOpen && (
         <AdminImportCsvModal
@@ -193,7 +198,7 @@ export function UserManagementClient() {
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
 
-function UserRow({ user }: { user: LMSUser }) {
+function UserRow({ user, onManageDevices }: { user: LMSUser; onManageDevices: () => void }) {
   return (
     <tr className="border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer">
       <td className="px-5 py-3.5">
@@ -219,7 +224,7 @@ function UserRow({ user }: { user: LMSUser }) {
       <td className="px-5 py-3.5 text-[12px] font-semibold capitalize text-text3">{user.oauthProvider ?? '—'}</td>
       <td className="px-5 py-3.5 text-[12px] font-semibold text-text3">{formatDate(user.createdAt)}</td>
       <td className="px-5 py-3.5">
-        <IconButton aria-label="Row actions"><MoreHorizontal size={16} /></IconButton>
+        <IconButton aria-label={`Manage ${user.fullName}'s devices`} onClick={onManageDevices}><MonitorSmartphone size={16} /></IconButton>
       </td>
     </tr>
   );
@@ -447,6 +452,76 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
               </>
             )}
           </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function DeviceManagementModal({ user, onClose }: { user: LMSUser; onClose: () => void }) {
+  const [devices, setDevices] = useState<DeviceView[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+
+  const load = () => deviceAdminApi.devicesForUser(user.id).then(setDevices).catch(() => setError('Could not load devices.'));
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const revoke = async (deviceId: string) => {
+    setRevokingId(deviceId);
+    setError(null);
+    try {
+      await deviceAdminApi.revokeDevice(user.id, deviceId);
+      await load();
+    } catch {
+      setError('Could not sign out that device.');
+    } finally {
+      setRevokingId(null);
+    }
+  };
+
+  return (
+    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
+      <Card glow padding="none" className="w-full max-w-[480px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-border px-6 py-5">
+          <div>
+            <h3 className="font-display text-lg font-extrabold text-text">{user.fullName}&apos;s devices</h3>
+            <p className="mt-0.5 text-[12.5px] font-medium text-text2">Signing a device out is immediate — no approval needed.</p>
+          </div>
+          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
+        </div>
+        <div className="max-h-[60vh] overflow-y-auto px-6 py-5">
+          {error && (
+            <div className="mb-4 flex items-center gap-2 rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">
+              <AlertCircle size={15} /> {error}
+            </div>
+          )}
+          {devices === null ? (
+            <p className="py-6 text-center text-sm font-semibold text-text2">Loading…</p>
+          ) : devices.length === 0 ? (
+            <p className="py-6 text-center text-sm font-semibold text-text2">No signed-in devices.</p>
+          ) : (
+            <ul className="space-y-2">
+              {devices.map((d) => (
+                <li key={d.id} className="flex items-center gap-3 rounded-cin border border-border p-3">
+                  <Laptop size={16} className="flex-shrink-0 text-text3" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[13px] font-bold text-text">{d.label}</div>
+                    <div className="text-[11px] font-semibold text-text3">
+                      {d.ip ? `${d.ip} · ` : ''}Last active {new Date(d.lastActiveAt).toLocaleString()}
+                    </div>
+                  </div>
+                  <Button
+                    variant="secondary"
+                    loading={revokingId === d.id}
+                    disabled={revokingId !== null}
+                    onClick={() => revoke(d.id)}
+                  >
+                    <Trash2 size={14} /> Sign out
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </Card>
     </div>

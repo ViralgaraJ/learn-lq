@@ -1,8 +1,10 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.dto.DeviceDtos.DeviceView;
 import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
+import com.viralgaraj.lms.service.DeviceService;
 import com.viralgaraj.lms.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +23,7 @@ import java.util.UUID;
 public class UserController {
 
     private final UserService userService;
+    private final DeviceService deviceService;
 
     @GetMapping
     public List<UserResponse> list(@RequestParam(required = false) UUID companyId) {
@@ -35,5 +38,17 @@ public class UserController {
     @PutMapping("/{id}")
     public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest req) {
         return userService.update(id, req);
+    }
+
+    @GetMapping("/{id}/devices")
+    public List<DeviceView> devices(@PathVariable UUID id) {
+        return deviceService.devicesForUser(id);
+    }
+
+    /** Sign a device out immediately — no approval step, since an admin is already doing the approving. */
+    @DeleteMapping("/{id}/devices/{deviceId}")
+    public ResponseEntity<Void> revokeDevice(@PathVariable UUID id, @PathVariable UUID deviceId) {
+        deviceService.adminRevoke(id, deviceId);
+        return ResponseEntity.noContent().build();
     }
 }

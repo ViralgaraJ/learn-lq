@@ -59,6 +59,7 @@ public class AuthService {
     private final CompanyRepository companyRepository;
     private final DepartmentRepository departmentRepository;
     private final EmployeeScheduleRepository scheduleRepository;
+    private final DeviceService deviceService;
 
     @Value("${app.mail.invite-ttl-seconds:604800}")
     private long inviteTtlSeconds;
@@ -75,6 +76,7 @@ public class AuthService {
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password");
         }
+        deviceService.assertUnderDeviceLimit(user);
         user.setLastLoginAt(Instant.now());
         return issueTokens(user, userAgent, ip);
     }
@@ -138,6 +140,7 @@ public class AuthService {
         if (user.getStatus() == UserStatus.PENDING) {
             user.setStatus(UserStatus.ACTIVE);
         }
+        deviceService.assertUnderDeviceLimit(user);
         user.setLastLoginAt(Instant.now());
         return issueTokens(user, userAgent, ip);
     }
