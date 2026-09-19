@@ -2,12 +2,9 @@ package com.viralgaraj.lms.common.web;
 
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
-import com.viralgaraj.lms.common.exception.DeviceLimitExceededException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
-import com.viralgaraj.lms.dto.DeviceDtos.DeviceLimitResponse;
 import jakarta.servlet.http.HttpServletRequest;
-import java.time.Instant;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -47,13 +44,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), "UNAUTHORIZED", null, req);
-    }
-
-    @ExceptionHandler(DeviceLimitExceededException.class)
-    public ResponseEntity<DeviceLimitResponse> handleDeviceLimit(DeviceLimitExceededException ex, HttpServletRequest req) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(new DeviceLimitResponse(
-                ex.getMessage(), "DEVICE_LIMIT_EXCEEDED", ex.requestToken(), ex.devices(),
-                HttpStatus.CONFLICT.value(), req.getRequestURI(), Instant.now()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

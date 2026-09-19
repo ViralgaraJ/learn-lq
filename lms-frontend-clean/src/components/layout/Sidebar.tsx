@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
-  MonitorSmartphone, Settings, ShieldCheck, TrendingUp, Users,
+  Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -55,7 +55,6 @@ const ADMIN_NAV: NavGroup[] = [
   { section: 'System', items: [
     { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
     { href: '/dashboard/admin/notifications', icon: Bell, label: 'Notifications' },
-    { href: '/dashboard/admin/device-requests', icon: MonitorSmartphone, label: 'Device Requests' },
     { href: '/dashboard/admin/settings', icon: Settings, label: 'Settings' },
   ] },
 ];
