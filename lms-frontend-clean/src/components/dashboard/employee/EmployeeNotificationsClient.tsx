@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AlarmClock, Bell, CheckCircle2, Clock } from 'lucide-react';
 
 import { Badge, Card, PageHeader } from '@/components/ui';
+import { AnnouncementsFeed } from '@/components/dashboard/shared/AnnouncementsFeed';
 import { ALERT_META, deadlineToAlert, type AlertNotification } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
@@ -29,6 +30,8 @@ export function EmployeeNotificationsClient() {
         title="Notifications"
         subtitle="Deadlines that need your attention — overdue and upcoming lessons."
       />
+
+      <AnnouncementsFeed />
 
       {alerts !== null && alerts.length > 0 && (
         <div className="flex flex-wrap gap-3">

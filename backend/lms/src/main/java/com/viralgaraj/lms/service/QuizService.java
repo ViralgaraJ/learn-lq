@@ -14,6 +14,8 @@ import com.viralgaraj.lms.dto.QuizDtos.QuestionInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuizInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuizResponse;
 import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.dto.QuizDtos.QuizAdminRow;
 import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
 import lombok.RequiredArgsConstructor;
@@ -36,11 +38,38 @@ public class QuizService {
     private final QuizRepository quizRepository;
     private final CourseRepository courseRepository;
     private final SectionRepository sectionRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
 
     @Transactional(readOnly = true)
     public List<QuizResponse> list(boolean includeCorrect) {
         return quizRepository.findAll().stream()
                 .map(q -> QuizResponse.from(q, includeCorrect))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<QuizAdminRow> adminOverview() {
+        Map<UUID, Object[]> stats = quizAttemptRepository.attemptStatsPerQuiz().stream()
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> r));
+        Map<UUID, Long> passers = quizAttemptRepository.passersPerQuiz().stream()
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Long) r[1]));
+        return quizRepository.findAll().stream()
+                .sorted(java.util.Comparator
+                        .comparingInt((Quiz q) -> q.getCourse().getPhase())
+                        .thenComparingInt(q -> q.getSection().getPosition()))
+                .map(q -> {
+                    Object[] s = stats.get(q.getId());
+                    return new QuizAdminRow(
+                            q.getId().toString(), q.getTitle(),
+                            q.getCourse().getSlug(), q.getCourse().getTitle(), q.getCourse().isPublished(),
+                            q.getSection().getPosition(), q.getSection().getTitle(),
+                            q.getPassingScorePct(), q.getQuestions().size(),
+                            s == null ? 0 : ((Long) s[1]).intValue(),
+                            s == null ? 0 : ((Long) s[2]).intValue(),
+                            passers.getOrDefault(q.getId(), 0L).intValue(),
+                            s == null || s[3] == null ? 0 : (int) Math.round(((Number) s[3]).doubleValue()),
+                            q.getUpdatedAt());
+                })
                 .toList();
     }
 
@@ -96,20 +125,39 @@ public class QuizService {
         return QuizResponse.from(quiz, true);
     }
 
+    /** Deletes a quiz along with employees' attempts; attempts must be confirmed with {@code force}. */
     @Transactional
-    public void remove(UUID id) {
+    public void remove(UUID id, boolean force) {
         Quiz quiz = quizRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("Quiz", id));
+        long attempts = quizAttemptRepository.countByQuiz_Id(id);
+        if (attempts > 0 && !force) {
+            throw new ConflictException("Employees have made " + attempts + " attempt" + (attempts == 1 ? "" : "s")
+                    + " on this quiz. Deleting it removes their results — confirm to continue.");
+        }
         quizRepository.delete(quiz);
+    }
+
+    @Transactional
+    public void remove(UUID id) {
+        remove(id, false);
     }
 
     private void applyQuestions(Quiz quiz, List<QuestionInput> questions) {
         int qPos = 1;
         for (QuestionInput qi : questions) {
+            QuizQuestionType type = parseType(qi.type());
+            long correct = qi.options().stream().filter(OptionInput::correct).count();
+            if (correct == 0) {
+                throw new BadRequestException("Question " + qPos + " needs at least one correct option.");
+            }
+            if (type != QuizQuestionType.multi && correct > 1) {
+                throw new BadRequestException("Question " + qPos + " is single-answer, so only one option can be correct.");
+            }
             QuizQuestion question = QuizQuestion.builder()
                     .position(qPos++)
                     .text(qi.text())
-                    .type(parseType(qi.type()))
+                    .type(type)
                     .build();
             int oPos = 1;
             for (OptionInput oi : qi.options()) {

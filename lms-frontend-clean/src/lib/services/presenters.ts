@@ -21,9 +21,13 @@ export interface PresenterApi {
   get(id: string): Promise<Presenter | null>;
   create(input: PresenterInput): Promise<Presenter>;
   update(id: string, input: PresenterInput): Promise<Presenter>;
+  /** `force` detaches the presenter from any courses that use them before deleting. */
+  remove(id: string, force?: boolean): Promise<void>;
 }
 
 export const presenterApi: PresenterApi = {
+  remove: (id, force) =>
+    http<void>(`/presenters/${encodeURIComponent(id)}${force ? '?force=true' : ''}`, { method: 'DELETE' }),
   list: () => http<Presenter[]>('/presenters'),
   async get(id) {
     try {

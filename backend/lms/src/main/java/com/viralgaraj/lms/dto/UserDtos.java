@@ -62,10 +62,16 @@ public final class UserDtos {
             String status,
             String department,
             @Size(min = 2, max = 100) String fullName,
-            @Email @Size(max = 255) String email) {
+            @Email @Size(max = 255) String email,
+            /** Moves the user to another company; the department is reset unless one is sent too. */
+            java.util.UUID companyId) {
 
         public UpdateUserRequest(String role, String status, String department) {
-            this(role, status, department, null, null);
+            this(role, status, department, null, null, null);
+        }
+
+        public UpdateUserRequest(String role, String status, String department, String fullName, String email) {
+            this(role, status, department, fullName, email, null);
         }
     }
 }

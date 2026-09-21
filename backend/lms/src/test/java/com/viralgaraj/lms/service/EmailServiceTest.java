@@ -31,6 +31,16 @@ class EmailServiceTest {
     }
 
     @Test
+    void reservedDomainsAreNeverMailed() {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        EmailService service = new EmailService(providerOf(sender), true, "from@x.com", "http://localhost:3000");
+
+        org.assertj.core.api.Assertions.assertThat(service.sendHtml("qa@example.invalid", "s", "<p>x</p>", "test")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(service.sendHtml("qa@example.com", "s", "<p>x</p>", "test")).isFalse();
+        verify(sender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
     void doesNotSendWhenDisabled() {
         JavaMailSender sender = mock(JavaMailSender.class);
         EmailService service = new EmailService(providerOf(sender), false, "from@x.com", "http://localhost:3000");

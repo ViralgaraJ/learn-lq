@@ -28,7 +28,7 @@ public class EmailNotificationLog {
     @Column(name = "company_id", nullable = false)
     private UUID companyId;
 
-    /** The learner the email is about (not necessarily the recipient). */
+    /** The employee the email is about (not necessarily the recipient). */
     @Column(name = "user_id", nullable = false)
     private UUID userId;
 

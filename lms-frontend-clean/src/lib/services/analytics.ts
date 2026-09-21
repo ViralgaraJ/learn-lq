@@ -5,6 +5,21 @@ export interface AnalyticsScope {
   /** Admin-only: narrow to one company. HR/employees are scoped by their token. */
   companyId?: string;
   department?: string;
+  /** Velocity window in weeks (default 8). */
+  weeks?: number;
+}
+
+/** Admin benchmarking row (GET /analytics/by-company). */
+export interface CompanyRow {
+  id: string;
+  name: string;
+  active: boolean;
+  employees: number;
+  avgProgress: number;
+  onPace: number;
+  atRisk: number;
+  completedAll: number;
+  overdueSections: number;
 }
 
 function query(scope: AnalyticsScope = {}, extra: Record<string, string | number> = {}): string {
@@ -26,9 +41,9 @@ export function analyticsPaths(scope?: AnalyticsScope): Record<keyof AnalyticsBu
     byDepartment: `/analytics/by-department${query(scope)}`,
     distribution: `/analytics/distribution${query(scope)}`,
     overdue: `/analytics/overdue${query(scope)}`,
-    velocity: `/analytics/velocity${query(scope, { weeks: 8 })}`,
+    velocity: `/analytics/velocity${query(scope, { weeks: scope?.weeks ?? 8 })}`,
     quizStats: `/analytics/quiz-stats${query(scope)}`,
-    atRisk: `/analytics/at-risk${query(scope, { limit: 6 })}`,
+    atRisk: `/analytics/at-risk${query(scope, { limit: 10 })}`,
   };
 }
 

@@ -17,4 +17,6 @@ public interface QuizRepository extends JpaRepository<Quiz, UUID> {
     List<Quiz> findByCourse_SlugOrderBySection_PositionAsc(String courseSlug);
 
     boolean existsBySection(Section section);
+
+    long countByCourse_Id(UUID courseId);
 }

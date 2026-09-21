@@ -51,6 +51,7 @@ class VideoServiceTest {
     @Mock QuizRepository quizRepository;
     @Mock QuizAttemptRepository quizAttemptRepository;
     @Mock VideoTranscodeService transcodeService;
+    @Mock PlatformSettingsService platformSettingsService;
     @Mock CompanyCatalogService companyCatalogService;
     @InjectMocks VideoService videoService;
 

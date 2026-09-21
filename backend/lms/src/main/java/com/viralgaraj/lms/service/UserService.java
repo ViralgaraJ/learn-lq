@@ -12,11 +12,13 @@ import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
 import com.viralgaraj.lms.repository.DepartmentRepository;
+import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -30,6 +32,7 @@ public class UserService {
     private final DepartmentRepository departmentRepository;
     private final CompanyService companyService;
     private final AuthService authService;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID companyId) {
@@ -76,7 +79,7 @@ public class UserService {
     public UserResponse update(UUID id, UpdateUserRequest req, UUID actorId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("User", id));
-        if (user.getRole() == Role.ADMIN && (req.role() != null || req.status() != null || req.email() != null)) {
+        if (user.getRole() == Role.ADMIN && (req.role() != null || req.status() != null || req.email() != null || req.companyId() != null)) {
             throw new BadRequestException("Admin accounts can't be changed here.");
         }
         if (id.equals(actorId) && (req.role() != null || req.status() != null)) {
@@ -122,8 +125,30 @@ public class UserService {
                 user.setStatus(next);
             }
         }
+        boolean moved = false;
+        if (req.companyId() != null
+                && (user.getCompany() == null || !req.companyId().equals(user.getCompany().getId()))) {
+            if (id.equals(actorId)) {
+                throw new BadRequestException("You can't move your own account.");
+            }
+            if (user.isAwaitingApproval()) {
+                throw new BadRequestException("This is a pending access request. Approve or reject it first.");
+            }
+            Company target = companyService.requireById(req.companyId());
+            if (!target.isActive()) {
+                throw new BadRequestException("Choose an active company.");
+            }
+            user.setCompany(target);
+            // Departments belong to a company, so the old one can't follow the user.
+            user.setDepartment(null);
+            moved = true;
+        }
         if (req.department() != null) {
             user.setDepartment(resolveDepartment(user.getCompany(), req.department()));
+        }
+        if (moved) {
+            // Access tokens carry the company; force a fresh sign-in under the new tenant.
+            refreshTokenRepository.revokeAllForUser(user, Instant.now());
         }
         return UserResponse.from(user);
     }

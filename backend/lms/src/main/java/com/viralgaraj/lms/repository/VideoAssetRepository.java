@@ -11,5 +11,7 @@ public interface VideoAssetRepository extends JpaRepository<VideoAsset, UUID> {
 
     Optional<VideoAsset> findBySection(Section section);
 
+    long countBySection_Course_IdAndStatus(UUID courseId, com.viralgaraj.lms.domain.enums.VideoAssetStatus status);
+
     Optional<VideoAsset> findBySection_Course_SlugAndSection_Position(String courseSlug, int position);
 }

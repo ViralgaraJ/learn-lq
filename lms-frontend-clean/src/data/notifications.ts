@@ -132,12 +132,25 @@ export interface Broadcast {
   audience: Audience;
   /** ISO timestamp the message was sent. */
   sentAt: string;
+  /** Null/absent for a global broadcast (every company). */
+  companyId?: string | null;
+  companyName?: string | null;
+  sentByName?: string | null;
+  /** Active accounts reached (admin view only). */
+  recipients?: number;
+  emailRequested?: boolean;
+  emailSent?: number;
+  emailFailed?: number;
 }
 
 export interface BroadcastInput {
   title: string;
   message: string;
   audience: Audience;
+  /** Admin only: target one company; omit for everyone. */
+  companyId?: string;
+  /** Also email it to everyone it reaches. */
+  sendEmail?: boolean;
 }
 
 export const SEED_BROADCASTS: Broadcast[] = [
@@ -158,7 +171,7 @@ export const SEED_BROADCASTS: Broadcast[] = [
   {
     id: 'bc-seed-3',
     title: 'HR: new at-risk escalation workflow',
-    message: 'At-risk learners now surface in your Notifications feed. Please follow up within 48 hours of an alert.',
+    message: 'At-risk employees now surface in your Notifications feed. Please follow up within 48 hours of an alert.',
     audience: 'hr',
     sentAt: '2026-06-10T11:15:00.000Z',
   },

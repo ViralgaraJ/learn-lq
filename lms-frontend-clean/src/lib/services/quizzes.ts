@@ -9,17 +9,43 @@ function all(): QuizDef[] {
   return readJSON<QuizDef[]>(KEY, SEED_QUIZZES);
 }
 
+/** Admin quiz-management row (GET /quizzes/admin/overview). */
+export interface QuizAdminRow {
+  id: string;
+  title: string;
+  courseSlug: string;
+  courseTitle: string;
+  coursePublished: boolean;
+  sectionId: number;
+  lessonTitle: string;
+  passingScorePct: number;
+  questions: number;
+  /** Total attempts made by employees. */
+  attempts: number;
+  /** Distinct employees who attempted it. */
+  employees: number;
+  /** Distinct employees who passed. */
+  passedEmployees: number;
+  avgScorePct: number;
+  updatedAt: string;
+}
+
 export interface QuizApi {
+  adminOverview(): Promise<QuizAdminRow[]>;
   list(): Promise<QuizDef[]>;
   listForCourse(courseSlug: string): Promise<QuizDef[]>;
   getForSection(courseSlug: string, sectionId: number): Promise<QuizDef | null>;
   get(id: string): Promise<QuizDef | null>;
   create(input: QuizInput): Promise<QuizDef>;
   update(id: string, input: QuizInput): Promise<QuizDef>;
-  remove(id: string): Promise<void>;
+  /** `force` confirms deleting a quiz that employees have already attempted. */
+  remove(id: string, force?: boolean): Promise<void>;
 }
 
 const local: QuizApi = {
+  async adminOverview() {
+    return [];
+  },
   async list() {
     return all();
   },
@@ -42,12 +68,13 @@ const local: QuizApi = {
     writeJSON(KEY, next);
     return { ...input, id };
   },
-  async remove(id) {
+  async remove(id, _force) {
     writeJSON(KEY, all().filter((q) => q.id !== id));
   },
 };
 
 const remote: QuizApi = {
+  adminOverview: () => http<QuizAdminRow[]>('/quizzes/admin/overview'),
   list: () => http<QuizDef[]>('/quizzes'),
   listForCourse: (courseSlug) => http<QuizDef[]>(`/quizzes?courseSlug=${encodeURIComponent(courseSlug)}`),
   getForSection: (courseSlug, sectionId) =>
@@ -55,7 +82,7 @@ const remote: QuizApi = {
   get: (id) => http<QuizDef | null>(`/quizzes/${id}`),
   create: (input) => http<QuizDef>('/quizzes', { method: 'POST', body: JSON.stringify(input) }),
   update: (id, input) => http<QuizDef>(`/quizzes/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  remove: (id) => http<void>(`/quizzes/${id}`, { method: 'DELETE' }),
+  remove: (id, force) => http<void>(`/quizzes/${id}${force ? '?force=true' : ''}`, { method: 'DELETE' }),
 };
 
 export const quizApi: QuizApi = USE_HTTP ? remote : local;

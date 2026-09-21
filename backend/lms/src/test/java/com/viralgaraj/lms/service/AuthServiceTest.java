@@ -58,6 +58,7 @@ class AuthServiceTest {
     @Mock PasswordEncoder passwordEncoder;
     @Mock JwtService jwtService;
     @Mock EmailService emailService;
+    @Mock PlatformSettingsService platformSettingsService;
     @Mock CompanyRepository companyRepository;
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
@@ -69,10 +70,11 @@ class AuthServiceTest {
     void setup() {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
-                new JwtProperties("secret", "iss", 3600, 100000), emailService,
+                new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
                 companyRepository, departmentRepository, scheduleRepository);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
+        lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
         lenient().when(jwtService.generateAccessToken(any())).thenReturn("access-token");
         lenient().when(jwtService.getAccessTtlSeconds()).thenReturn(3600L);
     }
@@ -119,6 +121,14 @@ class AuthServiceTest {
         assertThat(result.refreshToken()).isNotBlank();
         assertThat(result.expiresIn()).isEqualTo(3600);
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+    }
+
+    @Test
+    void registerIsRefusedWhenSelfRegistrationIsTurnedOff() {
+        when(platformSettingsService.selfRegistrationEnabled()).thenReturn(false);
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", null)))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.RegistrationDisabledException.class);
+        verify(userRepository, never()).save(any());
     }
 
     @Test

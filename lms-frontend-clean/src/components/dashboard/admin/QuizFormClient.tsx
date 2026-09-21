@@ -52,9 +52,11 @@ function newQuestion(): QuizFormValues['questions'][number] {
 interface QuizFormClientProps {
   mode: 'create' | 'edit';
   initial?: QuizDef;
+  /** Platform default pass mark for a new quiz (Settings page). */
+  defaultPassingScorePct?: number;
 }
 
-export function QuizFormClient({ mode, initial }: QuizFormClientProps) {
+export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFormClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<'idle' | 'saving'>('idle');
 
@@ -75,7 +77,7 @@ export function QuizFormClient({ mode, initial }: QuizFormClientProps) {
         courseSlug: '',
         sectionId: 1,
         title: '',
-        passingScorePct: 70,
+        passingScorePct: defaultPassingScorePct ?? 70,
         questions: [newQuestion()],
       };
 

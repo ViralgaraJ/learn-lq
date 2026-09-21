@@ -1,7 +1,12 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.domain.Broadcast;
+import com.viralgaraj.lms.common.exception.BadRequestException;
+import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Audience;
+import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.BroadcastDtos.BroadcastResponse;
 import com.viralgaraj.lms.repository.BroadcastRepository;
 import com.viralgaraj.lms.repository.UserRepository;
@@ -20,6 +25,11 @@ public class NotificationService {
     private final BroadcastRepository broadcastRepository;
     private final UserRepository userRepository;
     private final CompanyService companyService;
+    private final EmailService emailService;
+    private final BroadcastMailer broadcastMailer;
+
+    /** Keeps one broadcast well inside typical SMTP daily quotas (e.g. Gmail). */
+    static final int MAX_EMAIL_RECIPIENTS = 200;
 
     /**
      * Broadcasts visible to the caller: their company's messages plus global
@@ -31,7 +41,61 @@ public class NotificationService {
         List<Broadcast> broadcasts = scope == null
                 ? broadcastRepository.findAllByOrderBySentAtDesc()
                 : broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(scope);
-        return broadcasts.stream().map(NotificationService::toResponse).toList();
+        boolean admin = SecurityUtils.isAdmin();
+        Role role = admin ? null : SecurityUtils.currentPrincipal().role();
+        return broadcasts.stream()
+                // Admins manage everything; everyone else only sees messages meant for their role.
+                .filter(b -> admin || reaches(b.getAudience(), role))
+                .map(b -> toResponse(b, admin ? reach(b.getAudience(), companyIdOf(b)) : 0))
+                .toList();
+    }
+
+    private static boolean reaches(Audience audience, Role role) {
+        return audience == Audience.all
+                || (audience == Audience.employees && role == Role.EMPLOYEE)
+                || (audience == Audience.hr && role == Role.HR)
+                || (audience == Audience.admins && role == Role.ADMIN);
+    }
+
+    private static UUID companyIdOf(Broadcast b) {
+        return b.getCompany() != null ? b.getCompany().getId() : null;
+    }
+
+    /** Active accounts a broadcast to {@code audience} would reach (one company, or everyone when null). */
+    @Transactional(readOnly = true)
+    public int reach(Audience audience, UUID companyId) {
+        Role role = switch (audience) {
+            case employees -> Role.EMPLOYEE;
+            case hr -> Role.HR;
+            case admins -> Role.ADMIN;
+            case all -> null;
+        };
+        long n;
+        if (companyId == null) {
+            n = role == null ? userRepository.countByStatus(UserStatus.ACTIVE)
+                    : userRepository.countByRoleAndStatus(role, UserStatus.ACTIVE);
+        } else {
+            n = role == null ? userRepository.countByCompany_IdAndStatus(companyId, UserStatus.ACTIVE)
+                    : userRepository.countByCompany_IdAndRoleAndStatus(companyId, role, UserStatus.ACTIVE);
+        }
+        return (int) n;
+    }
+
+    @Transactional
+    public BroadcastResponse updateBroadcast(UUID id, String title, String message, Audience audience) {
+        Broadcast broadcast = broadcastRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Broadcast", id));
+        broadcast.setTitle(title.trim());
+        broadcast.setMessage(message.trim());
+        broadcast.setAudience(audience);
+        return toResponse(broadcast, reach(audience, companyIdOf(broadcast)));
+    }
+
+    @Transactional
+    public void deleteBroadcast(UUID id) {
+        Broadcast broadcast = broadcastRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Broadcast", id));
+        broadcastRepository.delete(broadcast);
     }
 
     /**
@@ -41,23 +105,86 @@ public class NotificationService {
     @Transactional
     public BroadcastResponse createBroadcast(String title, String message, Audience audience,
                                              UUID sentById, UUID companyId) {
+        return createBroadcast(title, message, audience, sentById, companyId, false);
+    }
+
+    public boolean emailEnabled() {
+        return emailService.isDeliveryEnabled();
+    }
+
+    /** Active accounts' email addresses a broadcast to {@code audience} would reach. */
+    private List<String> recipientEmails(Audience audience, UUID companyId) {
+        Role role = switch (audience) {
+            case employees -> Role.EMPLOYEE;
+            case hr -> Role.HR;
+            case admins -> Role.ADMIN;
+            case all -> null;
+        };
+        List<User> users;
+        if (companyId == null) {
+            users = role == null ? userRepository.findByStatus(UserStatus.ACTIVE)
+                    : userRepository.findByRoleAndStatus(role, UserStatus.ACTIVE);
+        } else {
+            users = role == null ? userRepository.findByCompany_IdAndStatus(companyId, UserStatus.ACTIVE)
+                    : userRepository.findByCompany_IdAndRoleAndStatus(companyId, role, UserStatus.ACTIVE);
+        }
+        return users.stream().map(User::getEmail).filter(e -> e != null && !e.isBlank()).distinct().toList();
+    }
+
+    @Transactional
+    public BroadcastResponse createBroadcast(String title, String message, Audience audience,
+                                             UUID sentById, UUID companyId, boolean sendEmail) {
         UUID targetCompanyId = SecurityUtils.isAdmin()
                 ? companyId
                 : SecurityUtils.currentPrincipal().companyId();
+        List<String> emails = List.of();
+        if (sendEmail) {
+            if (!emailService.isDeliveryEnabled()) {
+                throw new BadRequestException("Email delivery isn't configured on this server, so the broadcast can't be emailed.");
+            }
+            emails = recipientEmails(audience, targetCompanyId);
+            if (emails.size() > MAX_EMAIL_RECIPIENTS) {
+                throw new BadRequestException("This would email " + emails.size() + " people; the limit is "
+                        + MAX_EMAIL_RECIPIENTS + " per broadcast. Narrow the audience or pick one company.");
+            }
+        }
         Broadcast broadcast = Broadcast.builder()
                 .company(targetCompanyId != null ? companyService.requireById(targetCompanyId) : null)
                 .title(title.trim())
                 .message(message.trim())
                 .audience(audience)
+                .emailRequested(sendEmail)
                 .build();
         if (sentById != null) {
             userRepository.findById(sentById).ifPresent(broadcast::setSentBy);
         }
-        return toResponse(broadcastRepository.save(broadcast));
+        Broadcast saved = broadcastRepository.save(broadcast);
+        if (sendEmail) {
+            String sender = saved.getSentBy() != null ? saved.getSentBy().getFullName() : "your LearnIQ administrator";
+            List<String> to = emails;
+            Runnable dispatch = () -> broadcastMailer.deliver(saved.getId(), saved.getTitle(), saved.getMessage(), sender, to);
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                // Only email once the broadcast is really committed.
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                dispatch.run();
+                            }
+                        });
+            } else {
+                dispatch.run();
+            }
+        }
+        return toResponse(saved, reach(saved.getAudience(), companyIdOf(saved)));
     }
 
-    private static BroadcastResponse toResponse(Broadcast b) {
+    private static BroadcastResponse toResponse(Broadcast b, int recipients) {
         return new BroadcastResponse(
-                b.getId().toString(), b.getTitle(), b.getMessage(), b.getAudience(), b.getSentAt());
+                b.getId().toString(), b.getTitle(), b.getMessage(), b.getAudience(), b.getSentAt(),
+                b.getCompany() != null ? b.getCompany().getId().toString() : null,
+                b.getCompany() != null ? b.getCompany().getName() : null,
+                b.getSentBy() != null ? b.getSentBy().getFullName() : null,
+                recipients, b.isEmailRequested(), b.getEmailSent(), b.getEmailFailed());
     }
 }

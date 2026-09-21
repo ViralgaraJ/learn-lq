@@ -5,6 +5,7 @@ import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 import java.util.UUID;
@@ -18,4 +19,24 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     List<QuizAttempt> findByUserAndQuiz_Course(User user, Course course);
 
     List<QuizAttempt> findByQuiz(Quiz quiz);
+
+    boolean existsByQuiz_Course_Id(UUID courseId);
+
+    long countByQuiz_Id(UUID quizId);
+
+    /** Per quiz: [quizId, attempts, distinct employees, average score %] over employees' attempts. */
+    @Query("""
+            select a.quiz.id, count(a), count(distinct a.user.id), avg(a.scorePct) from QuizAttempt a
+            where a.user.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+            group by a.quiz.id
+            """)
+    List<Object[]> attemptStatsPerQuiz();
+
+    /** Per quiz: [quizId, distinct employees who have passed]. */
+    @Query("""
+            select a.quiz.id, count(distinct a.user.id) from QuizAttempt a
+            where a.passed = true and a.user.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+            group by a.quiz.id
+            """)
+    List<Object[]> passersPerQuiz();
 }

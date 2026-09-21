@@ -1,6 +1,6 @@
 package com.viralgaraj.lms.dto;
 
-/** Deadline-driven learner alerts (overdue / about-to-overdue lessons). */
+/** Deadline-driven employee alerts (overdue / about-to-overdue lessons). */
 public final class AlertDtos {
 
     private AlertDtos() {
@@ -13,7 +13,7 @@ public final class AlertDtos {
             String title,
             String body,
             String employeeId,
-            /** Set only for HR/Admin views (the learner's name); null for the learner's own feed. */
+            /** Set only for HR/Admin views (the employee's name); null for the employee's own feed. */
             String employeeName,
             String courseSlug,
             String courseTitle,

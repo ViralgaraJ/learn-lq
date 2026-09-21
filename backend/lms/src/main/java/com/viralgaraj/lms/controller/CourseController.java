@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.dto.CatalogDtos.CourseAdminRow;
 import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigDto;
 import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseInput;
@@ -25,6 +26,28 @@ public class CourseController {
     @GetMapping
     public List<CourseResponse> list() {
         return courseService.list();
+    }
+
+    /** Admin: every course (drafts included) with content and employee stats. */
+    @GetMapping("/admin/overview")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CourseAdminRow> adminOverview() {
+        return courseService.adminOverview();
+    }
+
+    /** Admin: publish or unpublish (draft) a course. */
+    @PutMapping("/{slug}/published")
+    @PreAuthorize("hasRole('ADMIN')")
+    public CourseResponse setPublished(@PathVariable String slug, @RequestParam boolean value) {
+        return courseService.setPublished(slug, value);
+    }
+
+    /** Admin: delete a course that no employee has started. */
+    @DeleteMapping("/{slug}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable String slug) {
+        courseService.delete(slug);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{slug}")

@@ -7,6 +7,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
+import { AnnouncementsFeed } from '@/components/dashboard/shared/AnnouncementsFeed';
 import { summarizeEmployee } from '@/data/employees';
 import {
   ALERT_META, buildHrNotifications, deadlineToAlert, relativeFromHours,
@@ -73,6 +74,8 @@ export function HRNotificationsClient() {
           </Button>
         }
       />
+
+      <AnnouncementsFeed />
 
       {/* Filter tabs + unread chip */}
       <div className="flex flex-wrap items-center gap-2">

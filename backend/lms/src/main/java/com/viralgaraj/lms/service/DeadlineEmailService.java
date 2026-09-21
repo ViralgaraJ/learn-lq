@@ -30,13 +30,13 @@ import java.util.UUID;
 /**
  * The daily job behind the automatic deadline emails:
  * <ul>
- *   <li>REMINDER — to a learner whose current lesson is due within the company's
+ *   <li>REMINDER — to a employee whose current lesson is due within the company's
  *       "days before" window;</li>
- *   <li>OVERDUE_EMPLOYEE — to a learner whose current lesson is past its deadline;</li>
- *   <li>OVERDUE_HR — one digest per HR user listing learners who have newly become overdue.</li>
+ *   <li>OVERDUE_EMPLOYEE — to a employee whose current lesson is past its deadline;</li>
+ *   <li>OVERDUE_HR — one digest per HR user listing employees who have newly become overdue.</li>
  * </ul>
  * Every delivered email is written to {@code email_notification_log}, keyed by
- * (type, learner, lesson, deadline, recipient), so re-running the job (or a
+ * (type, employee, lesson, deadline, recipient), so re-running the job (or a
  * restart) never sends the same email twice. A failed send is not logged, so the
  * next run retries it.
  */
@@ -72,7 +72,7 @@ public class DeadlineEmailService {
         List<Company> companies = onlyCompanyId != null
                 ? companyRepository.findById(onlyCompanyId).stream().toList()
                 : companyRepository.findAll().stream().filter(Company::isActive).toList();
-        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
 
         Counters c = new Counters();
         for (Company company : companies) {
@@ -101,31 +101,31 @@ public class DeadlineEmailService {
             return;
         }
 
-        List<User> learners = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(company.getId(), Role.EMPLOYEE)
+        List<User> employees = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(company.getId(), Role.EMPLOYEE)
                 .stream().filter(u -> u.getStatus() == UserStatus.ACTIVE).toList();
         List<OverdueItem> overdueItems = new ArrayList<>();
 
-        for (User learner : learners) {
+        for (User employee : employees) {
             List<AlertResponse> alerts = alertService.alertsForEmployee(
-                    learner, courses, today, settings.getReminderDaysBefore());
+                    employee, courses, today, settings.getReminderDaysBefore());
             for (AlertResponse a : alerts) {
                 LocalDate deadline = today.plusDays(a.daysUntilDeadline());
                 if ("overdue".equals(a.type())) {
                     if (settings.isOverdueEmployeeEnabled()) {
-                        Map<String, String> vars = learnerVars(company, learner, a, deadline);
+                        Map<String, String> vars = employeeVars(company, employee, a, deadline);
                         vars.put("daysOverdue", plural(Math.max(1, -a.daysUntilDeadline()), "day"));
-                        sendToLearner(DeadlineEmailType.OVERDUE_EMPLOYEE, settings, company, learner, a, deadline,
+                        sendToEmployee(DeadlineEmailType.OVERDUE_EMPLOYEE, settings, company, employee, a, deadline,
                                 vars, dryRun, c);
                     }
                     if (settings.isOverdueHrEnabled()) {
-                        overdueItems.add(new OverdueItem(learner, a, deadline));
+                        overdueItems.add(new OverdueItem(employee, a, deadline));
                     }
                 } else if (settings.isReminderEnabled()) {
-                    Map<String, String> vars = learnerVars(company, learner, a, deadline);
+                    Map<String, String> vars = employeeVars(company, employee, a, deadline);
                     vars.put("daysLeft", String.valueOf(a.daysUntilDeadline()));
                     vars.put("dueWhen", a.daysUntilDeadline() <= 0 ? "today"
                             : a.daysUntilDeadline() == 1 ? "tomorrow" : "in " + a.daysUntilDeadline() + " days");
-                    sendToLearner(DeadlineEmailType.REMINDER, settings, company, learner, a, deadline, vars, dryRun, c);
+                    sendToEmployee(DeadlineEmailType.REMINDER, settings, company, employee, a, deadline, vars, dryRun, c);
                 }
             }
         }
@@ -139,13 +139,13 @@ public class DeadlineEmailService {
         }
     }
 
-    // ── Learner emails ───────────────────────────────────────────────────────
+    // ── Employee emails ───────────────────────────────────────────────────────
 
-    private void sendToLearner(DeadlineEmailType type, CompanyEmailSettings settings, Company company, User learner,
+    private void sendToEmployee(DeadlineEmailType type, CompanyEmailSettings settings, Company company, User employee,
                                AlertResponse a, LocalDate deadline, Map<String, String> vars,
                                boolean dryRun, Counters c) {
-        String to = learner.getEmail();
-        if (alreadySent(type, learner.getId(), a.courseSlug(), a.sectionPosition(), deadline, to)) {
+        String to = employee.getEmail();
+        if (alreadySent(type, employee.getId(), a.courseSlug(), a.sectionPosition(), deadline, to)) {
             c.skippedDuplicates++;
             return;
         }
@@ -155,7 +155,7 @@ public class DeadlineEmailService {
                 c.failed++;
                 return;
             }
-            record(type, company, learner, to, a.courseSlug(), a.sectionPosition(), deadline);
+            record(type, company, employee, to, a.courseSlug(), a.sectionPosition(), deadline);
         }
         if (type == DeadlineEmailType.REMINDER) {
             c.reminders++;
@@ -164,9 +164,9 @@ public class DeadlineEmailService {
         }
     }
 
-    private Map<String, String> learnerVars(Company company, User learner, AlertResponse a, LocalDate deadline) {
+    private Map<String, String> employeeVars(Company company, User employee, AlertResponse a, LocalDate deadline) {
         Map<String, String> vars = new LinkedHashMap<>();
-        vars.put("employeeName", firstName(learner));
+        vars.put("employeeName", firstName(employee));
         vars.put("courseTitle", a.courseTitle());
         vars.put("lessonTitle", a.sectionTitle());
         vars.put("deadline", DATE.format(deadline));
@@ -181,7 +181,7 @@ public class DeadlineEmailService {
                               boolean dryRun, Counters c) {
         List<OverdueItem> fresh = new ArrayList<>();
         for (OverdueItem item : items) {
-            if (alreadySent(DeadlineEmailType.OVERDUE_HR, item.learner().getId(), item.alert().courseSlug(),
+            if (alreadySent(DeadlineEmailType.OVERDUE_HR, item.employee().getId(), item.alert().courseSlug(),
                     item.alert().sectionPosition(), item.deadline(), hr.getEmail())) {
                 c.skippedDuplicates++;
             } else {
@@ -205,7 +205,7 @@ public class DeadlineEmailService {
                 return;
             }
             for (OverdueItem item : fresh) {
-                record(DeadlineEmailType.OVERDUE_HR, company, item.learner(), hr.getEmail(),
+                record(DeadlineEmailType.OVERDUE_HR, company, item.employee(), hr.getEmail(),
                         item.alert().courseSlug(), item.alert().sectionPosition(), item.deadline());
             }
         }
@@ -219,7 +219,7 @@ public class DeadlineEmailService {
         for (int i = 0; i < shown; i++) {
             OverdueItem it = items.get(i);
             int days = Math.max(1, -it.alert().daysUntilDeadline());
-            sb.append("• ").append(it.learner().getFullName()).append(" — ")
+            sb.append("• ").append(it.employee().getFullName()).append(" — ")
                     .append(it.alert().courseTitle()).append(" · ").append(it.alert().sectionTitle())
                     .append(" (").append(plural(days, "day")).append(" overdue)\n");
         }
@@ -231,16 +231,16 @@ public class DeadlineEmailService {
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private boolean alreadySent(DeadlineEmailType type, UUID learnerId, String courseSlug, int position,
+    private boolean alreadySent(DeadlineEmailType type, UUID employeeId, String courseSlug, int position,
                                 LocalDate deadline, String recipient) {
         return logRepository.existsByTypeAndUserIdAndCourseSlugAndSectionPositionAndDeadlineAndRecipientIgnoreCase(
-                type.name(), learnerId, courseSlug, position, deadline, recipient);
+                type.name(), employeeId, courseSlug, position, deadline, recipient);
     }
 
-    private void record(DeadlineEmailType type, Company company, User learner, String recipient,
+    private void record(DeadlineEmailType type, Company company, User employee, String recipient,
                         String courseSlug, int position, LocalDate deadline) {
         logRepository.save(EmailNotificationLog.builder()
-                .type(type.name()).companyId(company.getId()).userId(learner.getId()).recipient(recipient)
+                .type(type.name()).companyId(company.getId()).userId(employee.getId()).recipient(recipient)
                 .courseSlug(courseSlug).sectionPosition(position).deadline(deadline).build());
     }
 
@@ -253,7 +253,7 @@ public class DeadlineEmailService {
         return n + " " + unit + (n == 1 ? "" : "s");
     }
 
-    private record OverdueItem(User learner, AlertResponse alert, LocalDate deadline) {
+    private record OverdueItem(User employee, AlertResponse alert, LocalDate deadline) {
     }
 
     private static final class Counters {

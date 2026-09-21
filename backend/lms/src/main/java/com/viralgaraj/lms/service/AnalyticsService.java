@@ -7,6 +7,7 @@ import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.dto.AnalyticsDtos.*;
+import com.viralgaraj.lms.repository.CompanyRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
 import com.viralgaraj.lms.repository.QuizRepository;
@@ -41,6 +42,7 @@ public class AnalyticsService {
     private static final DateTimeFormatter WEEK_LABEL = DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH);
 
     private final UserRepository userRepository;
+    private final CompanyRepository companyRepository;
     private final CourseRepository courseRepository;
     private final QuizRepository quizRepository;
     private final QuizAttemptRepository attemptRepository;
@@ -59,11 +61,24 @@ public class AnalyticsService {
         return new OrgKpi(total, avg, onPace, atRisk, completedAll, overdue);
     }
 
+    /** Admin-only: every company's headline numbers, for side-by-side benchmarking. */
+    @Transactional(readOnly = true)
+    public List<CompanyRow> byCompany() {
+        return companyRepository.findAll().stream()
+                .sorted(Comparator.comparing(c -> c.getName().toLowerCase(Locale.ROOT)))
+                .map(c -> {
+                    OrgKpi k = org(c.getId(), null);
+                    return new CompanyRow(c.getId().toString(), c.getName(), c.isActive(), k.totalEmployees(),
+                            k.avgProgress(), k.onPace(), k.atRisk(), k.completedAll(), k.overdueSections());
+                })
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<CourseAvgRow> byCourse(UUID companyId, String department) {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
         List<CourseAvgRow> rows = new ArrayList<>();
-        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+        for (Course c : Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc())) {
             // Average only over employees whose company curriculum includes the
             // course; a course nobody in scope takes is omitted, not shown as 0%.
             List<Integer> percents = summaries.stream()
@@ -83,7 +98,7 @@ public class AnalyticsService {
     public List<FunnelRow> funnel(UUID companyId, String department) {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
         List<FunnelRow> rows = new ArrayList<>();
-        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+        for (Course c : Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc())) {
             int completed = 0;
             int inProgress = 0;
             int notStarted = 0;
@@ -154,7 +169,7 @@ public class AnalyticsService {
     public List<OverdueRow> overdueByCourse(UUID companyId, String department) {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
         List<OverdueRow> rows = new ArrayList<>();
-        for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+        for (Course c : Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc())) {
             if (summaries.stream().noneMatch(s -> slot(s, c.getSlug()).isPresent())) {
                 continue; // course not in any in-scope company's curriculum
             }
@@ -245,7 +260,7 @@ public class AnalyticsService {
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
     private List<EmployeeSummaryView> summaries(UUID companyId, String department) {
-        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
         LocalDate today = LocalDate.now();
         return scopedEmployees(companyId, department).stream()
                 .map(u -> progressCalculationService.summarize(u, courses, today)).toList();

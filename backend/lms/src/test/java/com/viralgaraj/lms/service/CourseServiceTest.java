@@ -44,6 +44,10 @@ class CourseServiceTest {
     @Mock CompanyCatalogService companyCatalogService;
     @Mock CompanyCourseSectionRepository companyCourseSectionRepository;
     @Mock CompanyService companyService;
+    @Mock com.viralgaraj.lms.repository.VideoAssetRepository videoAssetRepository;
+    @Mock com.viralgaraj.lms.repository.QuizRepository quizRepository;
+    @Mock com.viralgaraj.lms.repository.VideoProgressRepository videoProgressRepository;
+    @Mock com.viralgaraj.lms.repository.QuizAttemptRepository quizAttemptRepository;
     @InjectMocks CourseService courseService;
 
     @BeforeEach
@@ -67,6 +71,92 @@ class CourseServiceTest {
         when(courseRepository.findAllByOrderByPhaseAsc())
                 .thenReturn(List.of(Fixtures.course("c1", 1, LocalDate.now(), 2)));
         assertThat(courseService.list()).singleElement().extracting(CourseResponse::slug).isEqualTo("c1");
+    }
+
+    @Test
+    void updateKeepsExistingLessonRowsSoVideosQuizzesAndProgressSurvive() {
+        Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 2);
+        com.viralgaraj.lms.domain.Section first = existing.getSections().get(0);
+        com.viralgaraj.lms.domain.Section second = existing.getSections().get(1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+
+        courseService.update("c1", new CourseInput("c1", 1, "Title", "sub", "1h", "Foundational", List.of(),
+                List.of(new SectionInput(1, "Renamed", "5 min"), new SectionInput(2, "Also", "6 min"), new SectionInput(3, "New", "7 min")),
+                new ScheduleDto(LocalDate.of(2026, 1, 1), 2, 7)));
+
+        assertThat(existing.getSections()).hasSize(3);
+        assertThat(existing.getSections()).contains(first, second); // same instances, not re-created
+        assertThat(first.getTitle()).isEqualTo("Renamed");
+    }
+
+    @Test
+    void updateRefusesToDropALessonThatHasContentAttached() {
+        Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 2);
+        com.viralgaraj.lms.domain.Section second = existing.getSections().get(1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+        when(quizRepository.existsBySection(second)).thenReturn(true);
+
+        assertThatThrownBy(() -> courseService.update("c1", new CourseInput("c1", 1, "Title", "sub", "1h", "Foundational",
+                List.of(), List.of(new SectionInput(1, "Only", "5 min")), new ScheduleDto(LocalDate.of(2026, 1, 1), 2, 7))))
+                .isInstanceOf(ConflictException.class);
+        assertThat(existing.getSections()).hasSize(2);
+    }
+
+    @Test
+    void draftCoursesAreHiddenFromEmployeesButVisibleToAdmins() {
+        Course draft = Fixtures.course("draft", 1, LocalDate.now(), 2);
+        draft.setPublished(false);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(draft));
+        when(courseRepository.findBySlug("draft")).thenReturn(Optional.of(draft));
+
+        TestSecurity.asEmployee(java.util.UUID.randomUUID(), java.util.UUID.randomUUID());
+        assertThat(courseService.list()).isEmpty();
+        assertThatThrownBy(() -> courseService.get("draft")).isInstanceOf(ResourceNotFoundException.class);
+
+        TestSecurity.asAdmin();
+        assertThat(courseService.list()).hasSize(1);
+        assertThat(courseService.get("draft").slug()).isEqualTo("draft");
+    }
+
+    @Test
+    void setPublishedTogglesTheFlag() {
+        Course c = Fixtures.course("c1", 1, LocalDate.now(), 1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(c));
+        courseService.setPublished("c1", false);
+        assertThat(c.isPublished()).isFalse();
+    }
+
+    @Test
+    void deleteRefusesWhenEmployeesHaveProgress() {
+        Course c = Fixtures.course("c1", 1, LocalDate.now(), 1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(c));
+        when(videoProgressRepository.existsBySection_Course_Id(c.getId())).thenReturn(true);
+        assertThatThrownBy(() -> courseService.delete("c1")).isInstanceOf(ConflictException.class);
+        verify(courseRepository, org.mockito.Mockito.never()).delete(any());
+    }
+
+    @Test
+    void deleteRemovesAnUntouchedCourse() {
+        Course c = Fixtures.course("c1", 1, LocalDate.now(), 1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(c));
+        courseService.delete("c1");
+        verify(courseRepository).delete(c);
+    }
+
+    @Test
+    void createRejectsUsedPhaseAndBadSlug() {
+        when(courseRepository.existsBySlug("c2")).thenReturn(false);
+        when(courseRepository.existsByPhase(1)).thenReturn(true);
+        assertThatThrownBy(() -> courseService.create(input("c2"))).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> courseService.create(input("Bad Slug!"))).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void updateRejectsPhaseOwnedByAnotherCourse() {
+        Course existing = Fixtures.course("c1", 2, LocalDate.of(2025, 1, 1), 1);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+        when(courseRepository.existsByPhaseAndSlugNot(1, "c1")).thenReturn(true);
+        assertThatThrownBy(() -> courseService.update("c1", input("c1"))).isInstanceOf(ConflictException.class);
     }
 
     @Test

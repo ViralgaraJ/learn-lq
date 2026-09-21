@@ -15,6 +15,19 @@ public final class AnalyticsDtos {
             int overdueSections) {
     }
 
+    /** Admin benchmarking row: one company's headline numbers. */
+    public record CompanyRow(
+            String id,
+            String name,
+            boolean active,
+            int employees,
+            int avgProgress,
+            int onPace,
+            int atRisk,
+            int completedAll,
+            int overdueSections) {
+    }
+
     public record CourseAvgRow(String slug, String title, String shortLabel, int avg) {
     }
 

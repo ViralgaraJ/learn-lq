@@ -1,5 +1,7 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailLogPage;
+import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailOverview;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailSettingsResponse;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.PreviewRequest;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.PreviewResponse;
@@ -7,6 +9,7 @@ import com.viralgaraj.lms.dto.EmailSettingsDtos.RunSummary;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.TestEmailResponse;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.UpdateEmailSettingsRequest;
 import com.viralgaraj.lms.service.DeadlineEmailService;
+import com.viralgaraj.lms.service.EmailActivityService;
 import com.viralgaraj.lms.service.EmailSettingsService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,9 +33,25 @@ public class EmailSettingsController {
 
     private final EmailSettingsService settingsService;
     private final DeadlineEmailService deadlineEmailService;
+    private final EmailActivityService activityService;
 
     @Value("${app.notifications.timezone:Asia/Colombo}")
     private String timezone;
+
+    /** Scheduler / SMTP status, volumes, and every company's automation state. */
+    @GetMapping("/overview")
+    public EmailOverview overview() {
+        return activityService.overview();
+    }
+
+    /** Sent-email audit trail, newest first. */
+    @GetMapping("/log")
+    public EmailLogPage log(@RequestParam(required = false) UUID companyId,
+                            @RequestParam(required = false) String type,
+                            @RequestParam(defaultValue = "0") int page,
+                            @RequestParam(defaultValue = "20") int size) {
+        return activityService.log(companyId, type, page, size);
+    }
 
     @GetMapping
     public EmailSettingsResponse get(@RequestParam(required = false) UUID companyId) {

@@ -39,9 +39,11 @@ export type CourseFormValues = z.infer<typeof schema>;
 interface CourseFormClientProps {
   mode: 'create' | 'edit';
   initial?: Course;
+  /** Platform defaults for a new course's release cadence (Settings page). */
+  scheduleDefaults?: { videosPerRelease: number; releaseIntervalDays: number };
 }
 
-export function CourseFormClient({ mode, initial }: CourseFormClientProps) {
+export function CourseFormClient({ mode, initial, scheduleDefaults }: CourseFormClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
 
@@ -67,8 +69,8 @@ export function CourseFormClient({ mode, initial }: CourseFormClientProps) {
         totalDuration: '',
         level: 'Foundational',
         startDate: new Date().toISOString().slice(0, 10),
-        videosPerRelease: 2,
-        releaseIntervalDays: 7,
+        videosPerRelease: scheduleDefaults?.videosPerRelease ?? 2,
+        releaseIntervalDays: scheduleDefaults?.releaseIntervalDays ?? 7,
         presenterIds: [],
         sections: [{ title: '', duration: '12 min' }],
       };

@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 class AnalyticsServiceTest {
 
     @Mock UserRepository userRepository;
+    @Mock com.viralgaraj.lms.repository.CompanyRepository companyRepository;
     @Mock CourseRepository courseRepository;
     @Mock QuizRepository quizRepository;
     @Mock QuizAttemptRepository attemptRepository;
@@ -82,6 +83,29 @@ class AnalyticsServiceTest {
         assertThat(kpi.onPace()).isEqualTo(1);
         assertThat(kpi.atRisk()).isEqualTo(1);
         assertThat(kpi.overdueSections()).isEqualTo(3);
+    }
+
+    @Test
+    void byCompanyReturnsOneRowPerCompanySortedByName() {
+        TestSecurity.asAdmin();
+        Company zed = Fixtures.company("Zed");
+        User ann = Fixtures.employee(acme, "Ann");
+        User zoe = Fixtures.employee(zed, "Zoe");
+        lenient().when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of());
+        when(companyRepository.findAll()).thenReturn(List.of(zed, acme));
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE)).thenReturn(List.of(ann));
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(zed.getId(), Role.EMPLOYEE)).thenReturn(List.of(zoe));
+        lenient().when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(ann), any(), any()))
+                .thenReturn(view(ann, "on-pace", 80, 0));
+        lenient().when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(zoe), any(), any()))
+                .thenReturn(view(zoe, "at-risk", 30, 4));
+
+        List<CompanyRow> rows = analyticsService.byCompany();
+
+        assertThat(rows).extracting(CompanyRow::name).containsExactly(acme.getName(), "Zed");
+        assertThat(rows.get(0).avgProgress()).isEqualTo(80);
+        assertThat(rows.get(1).atRisk()).isEqualTo(1);
+        assertThat(rows.get(1).overdueSections()).isEqualTo(4);
     }
 
     @Test

@@ -25,11 +25,48 @@ import static org.mockito.Mockito.when;
 class PresenterServiceTest {
 
     @Mock PresenterRepository presenterRepository;
+    @Mock com.viralgaraj.lms.repository.CourseRepository courseRepository;
     @InjectMocks PresenterService presenterService;
 
     private PresenterInput input(String slug) {
         return new PresenterInput(slug, "Dr. Nayo", "Coach", "  ", "Bio here",
                 List.of(new SocialDto("linkedin", "in/nayo", "https://x")));
+    }
+
+    @Test
+    void deleteAssignedPresenterNeedsConfirmationAndDetachesFromCourses() {
+        Presenter nayo = Presenter.builder().slug("nayo").name("Nayo").title("Coach").build();
+        com.viralgaraj.lms.domain.Course course = com.viralgaraj.lms.Fixtures.course("c1", 1, java.time.LocalDate.now(), 1);
+        course.getPresenters().add(nayo);
+        when(presenterRepository.findBySlug("nayo")).thenReturn(Optional.of(nayo));
+        when(courseRepository.findByPresenters_Slug("nayo")).thenReturn(List.of(course));
+
+        assertThatThrownBy(() -> presenterService.delete("nayo", false)).isInstanceOf(ConflictException.class);
+        org.mockito.Mockito.verify(presenterRepository, org.mockito.Mockito.never()).delete(any());
+
+        presenterService.delete("nayo", true);
+        assertThat(course.getPresenters()).isEmpty();
+        org.mockito.Mockito.verify(presenterRepository).delete(nayo);
+    }
+
+    @Test
+    void deleteUnassignedPresenterJustDeletes() {
+        Presenter p = Presenter.builder().slug("solo").name("Solo").title("T").build();
+        when(presenterRepository.findBySlug("solo")).thenReturn(Optional.of(p));
+        when(courseRepository.findByPresenters_Slug("solo")).thenReturn(List.of());
+        presenterService.delete("solo", false);
+        org.mockito.Mockito.verify(presenterRepository).delete(p);
+    }
+
+    @Test
+    void createRejectsUnsafeLinksPhotosAndBadIds() {
+        var bad = com.viralgaraj.lms.common.exception.BadRequestException.class;
+        assertThatThrownBy(() -> presenterService.create(new PresenterInput("nayo", "Dr. Nayo", "Coach", null, "Bio",
+                List.of(new SocialDto("website", "x", "javascript:alert(1)"))))).isInstanceOf(bad);
+        assertThatThrownBy(() -> presenterService.create(new PresenterInput("nayo", "Dr. Nayo", "Coach", "javascript:x", "Bio",
+                List.of()))).isInstanceOf(bad);
+        assertThatThrownBy(() -> presenterService.create(new PresenterInput("Bad Id", "Dr. Nayo", "Coach", null, "Bio",
+                List.of()))).isInstanceOf(bad);
     }
 
     @Test

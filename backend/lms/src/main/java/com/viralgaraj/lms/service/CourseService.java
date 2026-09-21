@@ -15,6 +15,12 @@ import com.viralgaraj.lms.dto.CatalogDtos.CourseResponse;
 import com.viralgaraj.lms.dto.CatalogDtos.SectionInput;
 import com.viralgaraj.lms.repository.CompanyCourseSectionRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
+import com.viralgaraj.lms.repository.VideoAssetRepository;
+import com.viralgaraj.lms.repository.VideoProgressRepository;
+import com.viralgaraj.lms.dto.CatalogDtos.CourseAdminRow;
+import com.viralgaraj.lms.domain.enums.VideoAssetStatus;
 import com.viralgaraj.lms.repository.PresenterRepository;
 import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +45,12 @@ public class CourseService {
     private final CompanyCatalogService companyCatalogService;
     private final CompanyCourseSectionRepository companyCourseSectionRepository;
     private final CompanyService companyService;
+    private final VideoAssetRepository videoAssetRepository;
+    private final QuizRepository quizRepository;
+    private final VideoProgressRepository videoProgressRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
+
+    private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
 
     /**
      * ADMIN (authoring) and unauthenticated callers see the raw, shared
@@ -48,7 +60,9 @@ public class CourseService {
     @Transactional(readOnly = true)
     public List<CourseResponse> list() {
         UUID companyId = SecurityUtils.currentCompanyIdOrNull();
+        boolean drafts = canSeeDrafts();
         return courseRepository.findAllByOrderByPhaseAsc().stream()
+                .filter(c -> drafts || c.isPublished())
                 .map(c -> toCompanyResponse(c, companyId))
                 .filter(Objects::nonNull)
                 .toList();
@@ -58,6 +72,9 @@ public class CourseService {
     public CourseResponse get(String slug) {
         Course course = courseRepository.findBySlug(slug)
                 .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+        if (!course.isPublished() && !canSeeDrafts()) {
+            throw ResourceNotFoundException.of("Course", slug);
+        }
         UUID companyId = SecurityUtils.currentCompanyIdOrNull();
         CourseResponse response = toCompanyResponse(course, companyId);
         if (response == null) {
@@ -65,6 +82,49 @@ public class CourseService {
             throw ResourceNotFoundException.of("Course", slug);
         }
         return response;
+    }
+
+    private static boolean canSeeDrafts() {
+        try {
+            return SecurityUtils.isAdmin();
+        } catch (org.springframework.security.access.AccessDeniedException ex) {
+            return false; // unauthenticated
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<CourseAdminRow> adminOverview() {
+        return courseRepository.findAllByOrderByPhaseAsc().stream().map(c -> {
+            int sections = c.getSections().size();
+            return new CourseAdminRow(
+                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getLevel().name(), c.getTotalDuration(),
+                    c.isPublished(), sections,
+                    (int) videoAssetRepository.countBySection_Course_IdAndStatus(c.getId(), VideoAssetStatus.READY),
+                    (int) quizRepository.countByCourse_Id(c.getId()),
+                    c.getPresenters().size(),
+                    c.getPresenters().stream().map(Presenter::getSlug).sorted().toList(),
+                    (int) videoProgressRepository.countEmployees(c.getId()),
+                    sections == 0 ? 0 : (int) videoProgressRepository.completedLessonCounts(c.getId()).stream().filter(n -> n >= sections).count(),
+                    c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays(), c.getUpdatedAt());
+        }).toList();
+    }
+
+    @Transactional
+    public CourseResponse setPublished(String slug, boolean published) {
+        Course course = requireBySlug(slug);
+        course.setPublished(published);
+        return CourseResponse.from(course);
+    }
+
+    @Transactional
+    public void delete(String slug) {
+        Course course = requireBySlug(slug);
+        if (videoProgressRepository.existsBySection_Course_Id(course.getId())
+                || quizAttemptRepository.existsByQuiz_Course_Id(course.getId())) {
+            throw new ConflictException("Employees have already started \"" + course.getTitle()
+                    + "\". Unpublish it instead to hide it without losing their progress.");
+        }
+        courseRepository.delete(course);
     }
 
     private CourseResponse toCompanyResponse(Course course, UUID companyId) {
@@ -123,8 +183,14 @@ public class CourseService {
 
     @Transactional
     public CourseResponse create(CourseInput input) {
+        if (!SLUG.matcher(input.slug()).matches() || input.slug().length() > 80) {
+            throw new BadRequestException("Slug must be lowercase letters, numbers and dashes (max 80 characters).");
+        }
         if (courseRepository.existsBySlug(input.slug())) {
             throw new ConflictException("Course already exists: " + input.slug());
+        }
+        if (courseRepository.existsByPhase(input.phase())) {
+            throw new ConflictException("Phase " + input.phase() + " is already used by another course.");
         }
         Course course = Course.builder()
                 .slug(input.slug())
@@ -146,6 +212,9 @@ public class CourseService {
     public CourseResponse update(String slug, CourseInput input) {
         Course course = courseRepository.findBySlug(slug)
                 .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+        if (courseRepository.existsByPhaseAndSlugNot(input.phase(), slug)) {
+            throw new ConflictException("Phase " + input.phase() + " is already used by another course.");
+        }
         course.setPhase(input.phase());
         course.setTitle(input.title());
         course.setSubtitle(input.subtitle());
@@ -156,13 +225,54 @@ public class CourseService {
         course.setReleaseIntervalDays(input.schedule().releaseIntervalDays());
         course.getPresenters().clear();
         applyPresenters(course, input.presenterIds());
-        // Rebuild sections from the input so admin edits (incl. youtubeId) persist.
-        // Flush the orphan removals BEFORE re-inserting, otherwise the new rows
-        // collide with the old ones on the (course_id, position) unique constraint.
-        course.getSections().clear();
+        mergeSections(course, input.sections());
         courseRepository.saveAndFlush(course);
-        applySections(course, input.sections());
         return CourseResponse.from(course);
+    }
+
+    /**
+     * Updates lessons in place, matched by position. Lessons must never be deleted and
+     * re-created: their videos, quizzes and every employee's progress hang off the lesson row
+     * (ON DELETE CASCADE), so a plain edit would silently wipe them. Only lessons dropped
+     * from the list are removed, and only when nothing is attached to them.
+     */
+    private void mergeSections(Course course, List<SectionInput> input) {
+        if (input == null) {
+            return;
+        }
+        Set<Integer> wanted = new java.util.HashSet<>();
+        for (SectionInput s : input) {
+            if (!wanted.add(s.id())) {
+                throw new BadRequestException("Lesson " + s.id() + " appears more than once.");
+            }
+        }
+        Map<Integer, Section> existing = course.getSections().stream()
+                .collect(Collectors.toMap(Section::getPosition, s -> s));
+        for (Section section : List.copyOf(course.getSections())) {
+            if (wanted.contains(section.getPosition())) {
+                continue;
+            }
+            if (videoAssetRepository.findBySection(section).isPresent()
+                    || quizRepository.existsBySection(section)
+                    || videoProgressRepository.existsBySection(section)) {
+                throw new ConflictException("Lesson " + section.getPosition() + " (\"" + section.getTitle()
+                        + "\") has a video, quiz or employee progress, so it can't be removed.");
+            }
+            course.getSections().remove(section);
+        }
+        for (SectionInput s : input) {
+            Section current = existing.get(s.id());
+            if (current != null) {
+                current.setTitle(s.title());
+                current.setDurationLabel(s.duration());
+            } else {
+                course.addSection(Section.builder()
+                        .position(s.id())
+                        .title(s.title())
+                        .durationLabel(s.duration())
+                        .build());
+            }
+        }
     }
 
     private void applyPresenters(Course course, List<String> presenterIds) {

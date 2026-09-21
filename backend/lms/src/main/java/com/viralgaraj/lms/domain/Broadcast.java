@@ -20,8 +20,9 @@ public class Broadcast {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "company_id", nullable = false)
+    /** Null = global (shown to every company). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
     private Company company;
 
     @Column(nullable = false)
@@ -38,6 +39,18 @@ public class Broadcast {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sent_by")
     private User sentBy;
+
+    @Column(name = "email_requested", nullable = false)
+    @Builder.Default
+    private boolean emailRequested = false;
+
+    @Column(name = "email_sent", nullable = false)
+    @Builder.Default
+    private int emailSent = 0;
+
+    @Column(name = "email_failed", nullable = false)
+    @Builder.Default
+    private int emailFailed = 0;
 
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt;

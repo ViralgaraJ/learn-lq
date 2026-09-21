@@ -58,6 +58,7 @@ public class AuthService {
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final EmailService emailService;
+    private final PlatformSettingsService platformSettingsService;
     private final CompanyRepository companyRepository;
     private final DepartmentRepository departmentRepository;
     private final EmployeeScheduleRepository scheduleRepository;
@@ -93,6 +94,9 @@ public class AuthService {
      */
     @Transactional
     public void register(RegisterRequest req) {
+        if (!platformSettingsService.selfRegistrationEnabled()) {
+            throw new com.viralgaraj.lms.common.exception.RegistrationDisabledException();
+        }
         String email = req.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("An account with this email already exists.");

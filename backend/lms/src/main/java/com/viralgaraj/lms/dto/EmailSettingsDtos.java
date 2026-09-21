@@ -6,6 +6,8 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 /** Payloads for a company's automatic deadline-email settings. */
@@ -63,6 +65,58 @@ public final class EmailSettingsDtos {
     }
 
     public record PreviewResponse(String subject, String html) {
+    }
+
+    /** One company's automation state and recent volume, for the overview table. */
+    public record CompanyEmailRow(
+            String companyId,
+            String companyName,
+            boolean active,
+            boolean reminderEnabled,
+            int reminderDaysBefore,
+            boolean overdueEmployeeEnabled,
+            boolean overdueHrEnabled,
+            /** True when any of the three emails uses custom wording. */
+            boolean customized,
+            int sent7d,
+            int sent30d,
+            Instant lastSentAt) {
+    }
+
+    /** Platform-wide health of the automatic deadline emails. */
+    public record EmailOverview(
+            /** Whether the daily job is scheduled (DEADLINE_EMAILS_ENABLED). */
+            boolean schedulerEnabled,
+            String cron,
+            String timezone,
+            /** Next scheduled run; null when the scheduler is off. */
+            Instant nextRunAt,
+            boolean deliveryEnabled,
+            int sentToday,
+            int sent7d,
+            int sent30d,
+            int reminders30d,
+            int overdue30d,
+            int digests30d,
+            List<CompanyEmailRow> companies) {
+    }
+
+    public record EmailLogRow(
+            String id,
+            /** REMINDER | OVERDUE_EMPLOYEE | OVERDUE_HR */
+            String type,
+            String companyId,
+            String companyName,
+            String employeeName,
+            String recipient,
+            String courseSlug,
+            String courseTitle,
+            int sectionPosition,
+            LocalDate deadline,
+            Instant sentAt) {
+    }
+
+    public record EmailLogPage(List<EmailLogRow> items, int page, int size, long total) {
     }
 
     public record TestEmailResponse(boolean sent, String message) {

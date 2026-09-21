@@ -1,0 +1,231 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AlertCircle, CheckCircle2, Clapperboard, Cpu, Database, HardDrive, ListChecks, Mail, Save, ShieldCheck, Timer,
+  UserPlus, XCircle,
+} from 'lucide-react';
+
+import { Button, Card, Field, Input, PageHeader } from '@/components/ui';
+import { ApiError, settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from '@/lib/services';
+import { cn, formatDate } from '@/lib/utils';
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function toInput(s: PlatformSettings): PlatformSettingsInput {
+  return {
+    defaultVideosPerRelease: s.defaultVideosPerRelease,
+    defaultReleaseIntervalDays: s.defaultReleaseIntervalDays,
+    defaultPassingScorePct: s.defaultPassingScorePct,
+    completionThresholdPct: s.completionThresholdPct,
+    selfRegistrationEnabled: s.selfRegistrationEnabled,
+  };
+}
+
+const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled'>, [number, number, string]> = {
+  defaultVideosPerRelease: [1, 10, 'Videos per release must be 1 to 10'],
+  defaultReleaseIntervalDays: [1, 60, 'Release interval must be 1 to 60 days'],
+  defaultPassingScorePct: [1, 100, 'Pass mark must be 1 to 100'],
+  completionThresholdPct: [50, 100, 'Completion threshold must be 50 to 100'],
+};
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={cn('relative h-6 w-11 shrink-0 rounded-full border transition-colors', checked ? 'border-cyan/40 bg-cyan/30' : 'border-border bg-cyan-dimmer')}
+    >
+      <span className={cn('absolute top-0.5 rounded-full bg-white shadow transition-all', checked ? 'left-[22px]' : 'left-0.5 opacity-70')} style={{ height: 18, width: 18 }} />
+    </button>
+  );
+}
+
+function SectionCard({ icon: Icon, tone, title, subtitle, children }: {
+  icon: typeof Clapperboard; tone: string; title: string; subtitle: string; children: React.ReactNode;
+}) {
+  return (
+    <Card padding="lg" className="space-y-5">
+      <div className="flex items-start gap-3.5">
+        <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-cin-lg', tone)}><Icon size={18} strokeWidth={2.2} /></span>
+        <div>
+          <h2 className="font-display text-[16px] font-extrabold text-text">{title}</h2>
+          <p className="mt-0.5 text-[12.5px] font-medium text-text2">{subtitle}</p>
+        </div>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+function uptime(sec: number): string {
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+
+function StatusRow({ ok, label, detail, warn }: { ok: boolean; label: string; detail: string; warn?: boolean }) {
+  const Icon = ok ? CheckCircle2 : XCircle;
+  return (
+    <li className="flex items-center gap-3 py-3">
+      <Icon size={17} className={ok ? 'text-teal' : warn ? 'text-amber' : 'text-rose'} />
+      <span className="flex-1 text-[13.5px] font-bold text-text">{label}</span>
+      <span className="text-[12.5px] font-semibold text-text3">{detail}</span>
+    </li>
+  );
+}
+
+export function SettingsClient({ initial, system }: { initial: PlatformSettings; system: SystemStatus }) {
+  const router = useRouter();
+  const [saved, setSaved] = useState(initial);
+  const [form, setForm] = useState<PlatformSettingsInput>(toInput(initial));
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const errors = (Object.keys(RANGES) as (keyof typeof RANGES)[]).reduce<Partial<Record<keyof typeof RANGES, string>>>((acc, k) => {
+    const [min, max, msg] = RANGES[k];
+    const v = form[k];
+    if (!Number.isInteger(v) || v < min || v > max) acc[k] = msg;
+    return acc;
+  }, {});
+  const invalid = Object.keys(errors).length > 0;
+  const dirty = JSON.stringify(form) !== JSON.stringify(toInput(saved));
+
+  const num = (k: keyof typeof RANGES) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    setForm({ ...form, [k]: raw === '' ? NaN : parseInt(raw, 10) });
+    setMessage(null);
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setMessage(null);
+    try {
+      const next = await settingsApi.update(form);
+      setSaved(next);
+      setForm(toInput(next));
+      setMessage({ ok: true, text: 'Settings saved.' });
+      router.refresh();
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof ApiError || e instanceof Error ? e.message : 'Could not save settings' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const v = form.defaultVideosPerRelease;
+  const d = form.defaultReleaseIntervalDays;
+
+  return (
+    <div className="max-w-4xl space-y-6 py-1">
+      <PageHeader
+        title="Settings"
+        subtitle="Platform-wide defaults and rules. Changes apply immediately and are stored in the database."
+        actions={
+          <div className="flex items-center gap-3">
+            {message && (
+              <span className={cn('inline-flex items-center gap-1.5 text-[12.5px] font-semibold', message.ok ? 'text-teal' : 'text-rose')}>
+                {message.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}{message.text}
+              </span>
+            )}
+            <Button onClick={save} loading={saving} disabled={!dirty || invalid || saving}><Save size={14} /> Save settings</Button>
+          </div>
+        }
+      />
+
+      <SectionCard icon={Clapperboard} tone="bg-cyan/10 text-cyan" title="New course defaults"
+        subtitle="Pre-filled when you create a course. Each course can still override them.">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Videos per release" hint="How many lessons unlock at once" error={errors.defaultVideosPerRelease}>
+            <Input type="number" min={1} max={10} invalid={!!errors.defaultVideosPerRelease}
+              value={Number.isNaN(v) ? '' : v} onChange={num('defaultVideosPerRelease')} />
+          </Field>
+          <Field label="Release interval (days)" hint="Time between releases" error={errors.defaultReleaseIntervalDays}>
+            <Input type="number" min={1} max={60} invalid={!!errors.defaultReleaseIntervalDays}
+              value={Number.isNaN(d) ? '' : d} onChange={num('defaultReleaseIntervalDays')} />
+          </Field>
+        </div>
+        {!errors.defaultVideosPerRelease && !errors.defaultReleaseIntervalDays && (
+          <div className="rounded-cin border border-border bg-cyan-dimmer p-4 text-[12.5px] font-semibold leading-relaxed text-text2">
+            New courses release <strong className="text-cyan">{plural(v, 'lesson')}</strong> every <strong className="text-cyan">{plural(d, 'day')}</strong>.
+            The deadline of each batch is the unlock date of the next one. Each employee’s start date is set by HR.
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard icon={ListChecks} tone="bg-amber/10 text-amber" title="Quiz defaults"
+        subtitle="Pre-filled when you create a quiz. Every quiz can set its own pass mark.">
+        <Field label="Default pass mark (%)" hint="Score at or above this passes" error={errors.defaultPassingScorePct} className="max-w-[260px]">
+          <Input type="number" min={1} max={100} invalid={!!errors.defaultPassingScorePct}
+            value={Number.isNaN(form.defaultPassingScorePct) ? '' : form.defaultPassingScorePct} onChange={num('defaultPassingScorePct')} />
+        </Field>
+      </SectionCard>
+
+      <SectionCard icon={Timer} tone="bg-teal/10 text-teal" title="Lesson completion"
+        subtitle="When a video counts as watched. Applies to every employee straight away.">
+        <Field label="Completion threshold (%)" hint="Share of the video that must be watched" error={errors.completionThresholdPct} className="max-w-[260px]">
+          <Input type="number" min={50} max={100} invalid={!!errors.completionThresholdPct}
+            value={Number.isNaN(form.completionThresholdPct) ? '' : form.completionThresholdPct} onChange={num('completionThresholdPct')} />
+        </Field>
+        <p className="text-[12.5px] font-medium leading-relaxed text-text3">
+          Lessons already completed stay completed. Lowering this only makes future completions easier; raising it doesn’t undo anyone’s progress.
+        </p>
+      </SectionCard>
+
+      <SectionCard icon={UserPlus} tone="bg-violet/10 text-violet" title="Registration"
+        subtitle="Whether people can request access themselves from the sign-up page.">
+        <div className="flex items-start gap-4 rounded-cin-lg border border-border px-4 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-bold text-text">Allow self-registration</div>
+            <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
+              {form.selfRegistrationEnabled
+                ? 'People with a registered company email can request access. HR or an admin still has to approve each request.'
+                : 'The sign-up page is closed. New accounts can only be created by invitation, CSV import or an administrator.'}
+            </p>
+          </div>
+          <Switch checked={form.selfRegistrationEnabled} onChange={(on) => { setForm({ ...form, selfRegistrationEnabled: on }); setMessage(null); }} label="Allow self-registration" />
+        </div>
+      </SectionCard>
+
+      <SectionCard icon={Cpu} tone="bg-rose/10 text-rose" title="System status"
+        subtitle="Live health of the services behind the platform (read-only).">
+        <ul className="divide-y divide-border">
+          <StatusRow ok={system.database} label="Database" detail={system.database ? 'Connected' : 'Unreachable'} />
+          <StatusRow ok={system.storage} label="Video storage" detail={system.storage ? 'Object storage ready' : 'Not configured'} />
+          <StatusRow ok={system.emailDelivery} warn label="Email delivery" detail={system.emailDelivery ? 'SMTP configured' : 'SMTP not configured'} />
+          <StatusRow ok={system.deadlineJob} warn label="Daily deadline emails" detail={system.deadlineJob ? `Scheduled (${system.timezone})` : 'Off. Enable DEADLINE_EMAILS_ENABLED'} />
+        </ul>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            ['Companies', system.companies, Database],
+            ['Users', system.users, ShieldCheck],
+            ['Courses', system.courses, HardDrive],
+            ['Uptime', uptime(system.uptimeSeconds), Timer],
+          ].map(([label, value, Icon]) => {
+            const I = Icon as typeof Database;
+            return (
+              <div key={label as string} className="rounded-cin border border-border bg-cyan-dimmer px-3.5 py-3">
+                <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-text3"><I size={12} />{label as string}</div>
+                <div className="text-[15px] font-extrabold tabular-nums text-text">{value as string | number}</div>
+              </div>
+            );
+          })}
+        </div>
+        <p className="flex items-center gap-2 text-[12px] font-medium text-text3">
+          <Mail size={13} /> Manage automatic emails on the <Link href="/dashboard/admin/email-settings" className="font-bold text-cyan hover:underline">Email alerts</Link> page.
+          Java {system.javaVersion}.
+        </p>
+      </SectionCard>
+
+      <p className="text-[12px] font-semibold text-text3">
+        Last changed {formatDate(saved.updatedAt)}{saved.updatedByName ? ` by ${saved.updatedByName}` : ''}.
+      </p>
+    </div>
+  );
+}

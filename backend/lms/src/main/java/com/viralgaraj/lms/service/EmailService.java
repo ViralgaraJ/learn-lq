@@ -141,8 +141,28 @@ public class EmailService {
         return send(to, subject, html, kind, null);
     }
 
+    /**
+     * Addresses that can never receive mail (RFC 2606 / 6761 reserved names). Sending to them
+     * only produces bounces from the real SMTP account, so they are treated like "mail disabled".
+     */
+    static boolean isUndeliverable(String to) {
+        if (to == null) {
+            return true;
+        }
+        int at = to.lastIndexOf('@');
+        String domain = (at < 0 ? to : to.substring(at + 1)).trim().toLowerCase();
+        return domain.isEmpty()
+                || domain.endsWith(".invalid") || domain.endsWith(".test") || domain.endsWith(".example")
+                || domain.endsWith(".localhost")
+                || domain.equals("example.com") || domain.equals("example.org") || domain.equals("example.net");
+    }
+
     private boolean send(String to, String subject, String html, String kind, String link) {
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
+        if (isUndeliverable(to)) {
+            log.info("[reserved address] {} email to {} not sent{}", kind, to, link != null ? ". Link: " + link : "");
+            return false;
+        }
         if (!enabled || sender == null) {
             if (link != null) {
                 log.info("[mail disabled] {} link for {}: {}", kind, to, link);

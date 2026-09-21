@@ -38,6 +38,7 @@ class QuizServiceTest {
     @Mock QuizRepository quizRepository;
     @Mock CourseRepository courseRepository;
     @Mock SectionRepository sectionRepository;
+    @Mock com.viralgaraj.lms.repository.QuizAttemptRepository quizAttemptRepository;
     @InjectMocks QuizService quizService;
 
     private Quiz buildQuiz(int passPct, QuizQuestionType type, List<QuizOption> options) {
@@ -170,6 +171,36 @@ class QuizServiceTest {
         when(quizRepository.findById(quiz.getId())).thenReturn(Optional.of(quiz));
         quizService.remove(quiz.getId());
         org.mockito.Mockito.verify(quizRepository).delete(quiz);
+    }
+
+    @Test
+    void removeWithAttemptsNeedsConfirmation() {
+        Quiz quiz = buildQuiz(60, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findById(quiz.getId())).thenReturn(Optional.of(quiz));
+        when(quizAttemptRepository.countByQuiz_Id(quiz.getId())).thenReturn(3L);
+
+        assertThatThrownBy(() -> quizService.remove(quiz.getId(), false))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.ConflictException.class);
+        org.mockito.Mockito.verify(quizRepository, org.mockito.Mockito.never()).delete(quiz);
+
+        quizService.remove(quiz.getId(), true);
+        org.mockito.Mockito.verify(quizRepository).delete(quiz);
+    }
+
+    @Test
+    void createRejectsQuestionsWithoutOrWithTooManyCorrectOptions() {
+        Course course = Fixtures.course("c", 1, java.time.LocalDate.now(), 2);
+        Section section = course.getSections().get(0);
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(section));
+
+        QuizInput none = new QuizInput("c", 1, "T", 60, List.of(
+                new QuestionInput("Q", "single", List.of(new OptionInput("A", false), new OptionInput("B", false)))));
+        assertThatThrownBy(() -> quizService.create(none)).isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+
+        QuizInput two = new QuizInput("c", 1, "T", 60, List.of(
+                new QuestionInput("Q", "single", List.of(new OptionInput("A", true), new OptionInput("B", true)))));
+        assertThatThrownBy(() -> quizService.create(two)).isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
     }
 
     @Test

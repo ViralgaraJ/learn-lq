@@ -449,18 +449,27 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
   const [status, setStatus] = useState<UserStatus>(user?.status ?? 'ACTIVE');
   const [department, setDepartment] = useState(user?.department ?? '');
   const [departments, setDepartments] = useState<string[]>([]);
+  const [companyId, setCompanyId] = useState(user?.companyId ?? '');
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [busy, setBusy] = useState<'save' | 'approve' | 'reject' | 'toggle' | 'invite' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => { companyApi.list().then(setCompanies).catch(() => setCompanies([])); }, []);
   useEffect(() => {
-    if (!user?.companyId) return;
-    departmentApi.list(user.companyId).then(setDepartments).catch(() => setDepartments([]));
-  }, [user?.companyId]);
+    if (!companyId) return;
+    departmentApi.list(companyId).then(setDepartments).catch(() => setDepartments([]));
+  }, [companyId]);
 
+  const movingCompany = !!user && companyId !== (user.companyId ?? '');
   const deptOptions = useMemo(
-    () => Array.from(new Set([...(user?.department ? [user.department] : []), ...departments])).sort(),
-    [departments, user?.department],
+    () => Array.from(new Set([...(user?.department && !movingCompany ? [user.department] : []), ...departments])).sort(),
+    [departments, user?.department, movingCompany],
   );
+
+  const pickCompany = (id: string) => {
+    setCompanyId(id);
+    setDepartment(''); // departments belong to a company
+  };
 
   if (!user) return <Drawer open={false} onClose={onClose} title="" children={null} />;
 
@@ -469,7 +478,7 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
   const nameOk = fullName.trim().length >= 2 && fullName.trim().length <= 100;
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const locked = isAdmin || isSelf;
-  const changed = fullName.trim() !== user.fullName || email.trim().toLowerCase() !== user.email.toLowerCase() || role !== user.role || status !== user.status || department !== (user.department ?? '');
+  const changed = movingCompany || fullName.trim() !== user.fullName || email.trim().toLowerCase() !== user.email.toLowerCase() || role !== user.role || status !== user.status || department !== (user.department ?? '');
 
   const act = async (kind: NonNullable<typeof busy>, task: () => Promise<string>) => {
     setBusy(kind);
@@ -489,6 +498,7 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
     const res = await userApi.update(user.id, {
       ...(fullName.trim() !== user.fullName ? { fullName: fullName.trim() } : {}),
       ...(email.trim().toLowerCase() !== user.email.toLowerCase() ? { email: email.trim() } : {}),
+      ...(movingCompany ? { companyId } : {}),
       ...(role !== user.role ? { role } : {}),
       ...(status !== user.status ? { status } : {}),
       ...(department !== (user.department ?? '') ? { department } : {}),
@@ -615,6 +625,19 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
                 {isAdmin && <option value="ADMIN">Admin</option>}
                 <option value="HR">HR Personnel</option>
                 <option value="EMPLOYEE">Employee</option>
+              </Select>
+            </Field>
+
+            <Field
+              label="Company"
+              hint={movingCompany
+                ? 'Moving resets their department and signs them out so they sign in under the new company.'
+                : locked ? 'This account’s company can’t be changed here.' : undefined}
+            >
+              <Select value={companyId} onChange={(e) => pickCompany(e.target.value)} disabled={locked}>
+                {companies.filter((c) => c.active !== false || c.id === user.companyId).map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
               </Select>
             </Field>
 

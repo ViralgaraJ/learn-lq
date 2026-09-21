@@ -48,6 +48,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, ex.getMessage(), "AWAITING_APPROVAL", null, req);
     }
 
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.RegistrationDisabledException.class)
+    public ResponseEntity<ApiErrorResponse> handleRegistrationDisabled(
+            com.viralgaraj.lms.common.exception.RegistrationDisabledException ex, HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage(), "REGISTRATION_DISABLED", null, req);
+    }
+
     @ExceptionHandler(TooManyRequestsException.class)
     public ResponseEntity<ApiErrorResponse> handleTooMany(TooManyRequestsException ex, HttpServletRequest req) {
         return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), "TOO_MANY_REQUESTS", null, req);

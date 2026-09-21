@@ -60,8 +60,7 @@ public class VideoService {
     private final VideoTranscodeService transcodeService;
     private final CompanyCatalogService companyCatalogService;
 
-    @Value("${app.video.completion-threshold-pct:95}")
-    private int completionThresholdPct;
+    private final PlatformSettingsService platformSettingsService;
 
     @Transactional(readOnly = true)
     public PlaybackGrant playback(UUID userId, String courseSlug, int sectionPosition) {
@@ -168,7 +167,7 @@ public class VideoService {
         vp.setWatchPercentage(pct);
 
         if (vp.getStatus() != ContentStatus.COMPLETED) {
-            boolean complete = duration.signum() > 0 && pct.compareTo(BigDecimal.valueOf(completionThresholdPct)) >= 0;
+            boolean complete = duration.signum() > 0 && pct.compareTo(BigDecimal.valueOf(platformSettingsService.completionThresholdPct())) >= 0;
             if (complete) {
                 vp.setStatus(ContentStatus.COMPLETED);
                 vp.setCompletedAt(Instant.now());

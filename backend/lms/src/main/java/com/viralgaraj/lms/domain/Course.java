@@ -24,6 +24,11 @@ import java.util.UUID;
 @Builder
 public class Course extends Auditable {
 
+    /** Drafts (unpublished) stay out of everything employees, HR, analytics and emails see. */
+    public static List<Course> publishedOnly(List<Course> courses) {
+        return courses.stream().filter(Course::isPublished).toList();
+    }
+
     // The course catalog is GLOBAL (shared by all companies) — no company FK.
 
     @Id

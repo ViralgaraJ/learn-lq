@@ -19,7 +19,7 @@ function summary(over: Partial<EmployeeSummary>): EmployeeSummary {
 }
 
 describe('buildHrNotifications', () => {
-  it('raises at-risk + overdue alerts for a struggling learner', () => {
+  it('raises at-risk + overdue alerts for a struggling employee', () => {
     const rows = buildHrNotifications([
       summary({ employee: makeEmployee({ fullName: 'Behind Bob' }), status: 'at-risk', totalOverdue: 4, overallPercent: 20 }),
     ]);
@@ -29,7 +29,7 @@ describe('buildHrNotifications', () => {
     expect(rows.some((r) => r.title.includes('Behind Bob'))).toBe(true);
   });
 
-  it('celebrates a completed learner', () => {
+  it('celebrates a completed employee', () => {
     const rows = buildHrNotifications([summary({ status: 'completed-all' })]);
     expect(rows.some((r) => r.type === 'completion')).toBe(true);
   });

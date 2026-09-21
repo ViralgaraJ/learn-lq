@@ -13,5 +13,11 @@ public interface CourseRepository extends JpaRepository<Course, UUID> {
 
     boolean existsBySlug(String slug);
 
+    boolean existsByPhase(int phase);
+
+    List<Course> findByPresenters_Slug(String presenterSlug);
+
+    boolean existsByPhaseAndSlugNot(int phase, String slug);
+
     List<Course> findAllByOrderByPhaseAsc();
 }

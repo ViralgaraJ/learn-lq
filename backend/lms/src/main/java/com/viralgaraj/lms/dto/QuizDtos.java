@@ -54,6 +54,24 @@ public final class QuizDtos {
         }
     }
 
+    /** Admin quiz-management row: quiz metadata plus where it sits and how employees are doing. */
+    public record QuizAdminRow(
+            String id,
+            String title,
+            String courseSlug,
+            String courseTitle,
+            boolean coursePublished,
+            int sectionId,
+            String lessonTitle,
+            int passingScorePct,
+            int questions,
+            int attempts,
+            int employees,
+            int passedEmployees,
+            int avgScorePct,
+            java.time.Instant updatedAt) {
+    }
+
     public record OptionInput(@NotBlank String text, boolean correct) {
     }
 

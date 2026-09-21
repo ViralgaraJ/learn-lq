@@ -4,6 +4,7 @@ import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 
 import { authOptions } from '@/lib/auth';
+import { serverGetOrNull } from '@/lib/server/api';
 import { LMSLogo } from '@/components/ui/LMSLogo';
 import { Card } from '@/components/ui';
 import { RegisterForm } from '@/components/auth/RegisterForm';
@@ -22,6 +23,9 @@ export default async function RegisterPage() {
     redirect(ROLE_REDIRECTS[session.user.role] ?? '/dashboard');
   }
 
+  const status = await serverGetOrNull<{ selfRegistrationEnabled: boolean }>('/auth/registration-status');
+  const open = status?.selfRegistrationEnabled !== false;
+
   return (
     <main className="relative z-10 flex min-h-screen items-center justify-center p-6 text-text">
       <Card glow padding="none" className="w-full max-w-[480px] animate-panel-in p-8 sm:p-10">
@@ -33,10 +37,14 @@ export default async function RegisterPage() {
           Create account
         </h1>
         <p className="mb-8 text-sm font-medium text-text2">
-          Enter your details and your administrator will approve your account
+          {open ? 'Enter your details and your administrator will approve your account' : 'Sign-up is currently closed'}
         </p>
 
-        <RegisterForm />
+        {open ? <RegisterForm /> : (
+          <div role="status" className="rounded-cin border border-amber/30 bg-amber/[0.06] p-4 text-[13px] font-semibold leading-relaxed text-amber">
+            Self-registration is turned off. Please ask your HR team or administrator to invite you.
+          </div>
+        )}
 
         <div className="my-6 flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider text-text3">
           <div className="h-px flex-1 bg-border" />

@@ -38,6 +38,7 @@ class UserServiceTest {
     @Mock DepartmentRepository departmentRepository;
     @Mock CompanyService companyService;
     @Mock AuthService authService;
+    @Mock com.viralgaraj.lms.repository.RefreshTokenRepository refreshTokenRepository;
     @InjectMocks UserService userService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -245,6 +246,59 @@ class UserServiceTest {
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         assertThatThrownBy(() -> userService.delete(admin.getId(), UUID.randomUUID())).isInstanceOf(BadRequestException.class);
         verify(userRepository, never()).delete(admin);
+    }
+
+    @Test
+    void movingAUserSwitchesCompanyClearsDepartmentAndRevokesSessions() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Mover");
+        user.setDepartment(Fixtures.department(acme, "Sales"));
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(companyService.requireById(beta.getId())).thenReturn(beta);
+
+        userService.update(user.getId(), new UpdateUserRequest(null, null, null, null, null, beta.getId()));
+
+        assertThat(user.getCompany()).isSameAs(beta);
+        assertThat(user.getDepartment()).isNull();
+        verify(refreshTokenRepository).revokeAllForUser(any(), any());
+    }
+
+    @Test
+    void movingWithADepartmentResolvesItInTheNewCompany() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Mover");
+        Department betaSales = Fixtures.department(beta, "Sales");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(companyService.requireById(beta.getId())).thenReturn(beta);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(beta, "Sales")).thenReturn(Optional.of(betaSales));
+
+        userService.update(user.getId(), new UpdateUserRequest(null, null, "Sales", null, null, beta.getId()));
+
+        assertThat(user.getDepartment()).isSameAs(betaSales);
+    }
+
+    @Test
+    void cannotMoveAdminsSelfRequestsOrIntoInactiveCompanies() {
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root");
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        assertThatThrownBy(() -> userService.update(admin.getId(), new UpdateUserRequest(null, null, null, null, null, beta.getId())))
+                .isInstanceOf(BadRequestException.class);
+        User self = Fixtures.user(acme, Role.HR, "Hana");
+        when(userRepository.findById(self.getId())).thenReturn(Optional.of(self));
+        assertThatThrownBy(() -> userService.update(self.getId(), new UpdateUserRequest(null, null, null, null, null, beta.getId()), self.getId()))
+                .isInstanceOf(BadRequestException.class);
+
+        User req = Fixtures.user(acme, Role.EMPLOYEE, "Requester");
+        req.setAwaitingApproval(true);
+        when(userRepository.findById(req.getId())).thenReturn(Optional.of(req));
+        assertThatThrownBy(() -> userService.update(req.getId(), new UpdateUserRequest(null, null, null, null, null, beta.getId())))
+                .isInstanceOf(BadRequestException.class);
+
+        User emp = Fixtures.user(acme, Role.EMPLOYEE, "Emp");
+        when(userRepository.findById(emp.getId())).thenReturn(Optional.of(emp));
+        beta.setActive(false);
+        when(companyService.requireById(beta.getId())).thenReturn(beta);
+        assertThatThrownBy(() -> userService.update(emp.getId(), new UpdateUserRequest(null, null, null, null, null, beta.getId())))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(emp.getCompany()).isSameAs(acme);
     }
 
     @Test

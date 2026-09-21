@@ -35,6 +35,14 @@ public class PresenterController {
         return ResponseEntity.status(HttpStatus.CREATED).body(presenterService.create(input));
     }
 
+    /** Admin: delete a presenter; if courses use them, {@code force} detaches them first. */
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable String id, @RequestParam(defaultValue = "false") boolean force) {
+        presenterService.delete(id, force);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public PresenterResponse update(@PathVariable String id, @Valid @RequestBody PresenterInput input) {

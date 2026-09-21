@@ -64,7 +64,7 @@ public class EmployeeService {
      */
     @Transactional(readOnly = true)
     public List<EmployeeResponse> list(UUID companyId) {
-        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
         LocalDate today = LocalDate.now();
         UUID scope = SecurityUtils.resolveCompanyScope(companyId);
         List<User> employees = scope == null
@@ -79,7 +79,7 @@ public class EmployeeService {
                 .orElseThrow(() -> ResourceNotFoundException.of("Employee", id));
         // A non-admin may only view employees in their own company.
         SecurityUtils.assertSameCompanyOrAdmin(user.getCompany() != null ? user.getCompany().getId() : null);
-        return toResponse(user, courseRepository.findAllByOrderByPhaseAsc(), LocalDate.now());
+        return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }
 
     @Transactional
@@ -118,7 +118,7 @@ public class EmployeeService {
                 .build());
         // New hire is PENDING with no password — email an invite to set one.
         authService.sendInvite(saved);
-        return toResponse(saved, courseRepository.findAllByOrderByPhaseAsc(), LocalDate.now());
+        return toResponse(saved, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }
 
     /**

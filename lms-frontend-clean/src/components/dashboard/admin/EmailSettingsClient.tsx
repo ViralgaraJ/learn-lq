@@ -3,9 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlarmClock, AlertOctagon, CheckCircle2, Clock, Eye, EyeOff, Mail, RotateCcw, Send, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
+import { ActivityLog, CompaniesOverview, RunControls, StatusStrip } from './EmailAlertsPanels';
 import { emailSettingsApi, type EmailKind, type EmailSettings, type EmailSettingsInput, type EmailTemplate } from '@/lib/services';
+import type { EmailLogPage, EmailOverview } from '@/lib/services/emailSettings';
 import { cn } from '@/lib/utils';
 
 interface Form {
@@ -247,7 +250,17 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
   );
 }
 
-export function EmailSettingsClient({ companies, initial }: { companies: { id: string; name: string }[]; initial: EmailSettings | null }) {
+type Tab = 'OVERVIEW' | 'TEMPLATES' | 'ACTIVITY';
+
+export function EmailSettingsClient({ companies, initial, overview, initialLog }: {
+  companies: { id: string; name: string }[];
+  initial: EmailSettings | null;
+  overview: EmailOverview;
+  initialLog: EmailLogPage;
+}) {
+  const router = useRouter();
+  const [tab, setTab] = useState<Tab>('OVERVIEW');
+  const [logKey, setLogKey] = useState(0);
   const [companyId, setCompanyId] = useState<string>(initial?.companyId ?? companies[0]?.id ?? '');
   const [saved, setSaved] = useState<EmailSettings | null>(initial);
   const [form, setForm] = useState<Form | null>(initial ? toForm(initial) : null);
@@ -308,68 +321,88 @@ export function EmailSettingsClient({ companies, initial }: { companies: { id: s
     }
   };
 
+  const openCompany = (id: string) => { switchCompany(id); setTab('TEMPLATES'); };
+
   return (
     <div className="space-y-6 py-1">
       <PageHeader
         title="Email alerts"
-        subtitle={`Automatic reminder and overdue emails. Checked every morning; each email is sent once per lesson deadline. Editing: ${saved.companyName}.`}
-        actions={
-          <div className="flex items-center gap-3">
-            <Select value={companyId} onChange={(e) => switchCompany(e.target.value)} className="w-52" aria-label="Company">
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
-            {message && (
-              <span className={cn('inline-flex items-center gap-1.5 text-[12.5px] font-semibold', message.ok ? 'text-teal' : 'text-rose')}>
-                {message.ok && <CheckCircle2 size={14} />}{message.text}
-              </span>
-            )}
-            <Button onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>
-          </div>
-        }
+        subtitle="Automatic deadline reminders for employees and HR: what runs, what each email says, and what has been sent."
+        actions={<RunControls deliveryEnabled={overview.deliveryEnabled} onRan={() => { setLogKey((k) => k + 1); router.refresh(); }} />}
       />
 
-      {!saved.deliveryEnabled && (
-        <div role="status" className="flex items-start gap-3 rounded-cin border border-amber/30 bg-amber/[0.06] px-4 py-3 text-[13px] font-semibold text-amber">
-          <TriangleAlert size={16} className="mt-0.5 shrink-0" />
-          <span>
-            Email delivery is switched off on this server, so nothing will be sent yet. Your settings are still saved and
-            will apply as soon as an administrator enables SMTP.
-          </span>
-        </div>
-      )}
+      <StatusStrip o={overview} />
 
-      <div className="flex items-center gap-2 text-[12.5px] font-medium text-text3">
-        <Mail size={14} /> Emails only go to active users in the selected company. The test email goes to your own address.
+      <div role="tablist" aria-label="Email alerts sections" className="flex gap-1.5">
+        {([['OVERVIEW', 'Overview'], ['TEMPLATES', 'Templates & settings'], ['ACTIVITY', 'Sent emails']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={cn(
+              'rounded-full border px-4 py-1.5 text-[13px] font-bold transition-colors',
+              tab === key ? 'border-border2 bg-cyan-dimmer text-cyan' : 'border-border text-text3 hover:border-border2 hover:text-text2',
+            )}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className={cn('space-y-6 transition-opacity', loading && 'pointer-events-none opacity-50')} aria-busy={loading}>
-      {CARDS.map((def) => (
-        <TemplateCard
-          key={`${companyId}-${def.kind}`}
-          companyId={companyId}
-          def={def}
-          template={saved[def.kind]}
-          value={form[def.kind]}
-          enabled={form[def.enabledKey]}
-          onEnabled={(v) => patch({ [def.enabledKey]: v } as Partial<Form>)}
-          onChange={(v) => patch({ [def.kind]: v } as Partial<Form>)}
-          days={form.reminderDaysBefore}
-          daysControl={def.kind === 'reminder' ? (
-            <Field label="Send reminder" htmlFor="reminder-days" className="max-w-[240px]">
-              <Select
-                id="reminder-days"
-                value={String(form.reminderDaysBefore)}
-                onChange={(e) => patch({ reminderDaysBefore: Number(e.target.value) })}
-              >
-                {[1, 2, 3, 4, 5, 7, 10, 14].map((d) => (
-                  <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before the deadline</option>
-                ))}
+      {tab === 'OVERVIEW' && <CompaniesOverview rows={overview.companies.filter((c) => c.active)} onOpen={openCompany} />}
+
+      {tab === 'ACTIVITY' && <ActivityLog initial={initialLog} companies={companies} refreshKey={logKey} />}
+
+      {tab === 'TEMPLATES' && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-[12.5px] font-medium text-text3">
+              <Mail size={14} /> Emails only go to active users in the selected company. The test email goes to your own address.
+            </div>
+            <div className="flex items-center gap-3">
+              <Select value={companyId} onChange={(e) => switchCompany(e.target.value)} className="w-52" aria-label="Company">
+                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
-            </Field>
-          ) : undefined}
-        />
-      ))}
-      </div>
+              {message && (
+                <span className={cn('inline-flex items-center gap-1.5 text-[12.5px] font-semibold', message.ok ? 'text-teal' : 'text-rose')}>
+                  {message.ok && <CheckCircle2 size={14} />}{message.text}
+                </span>
+              )}
+              <Button onClick={save} loading={saving} disabled={!dirty}>Save changes</Button>
+            </div>
+          </div>
+
+          <div className={cn('space-y-6 transition-opacity', loading && 'pointer-events-none opacity-50')} aria-busy={loading}>
+            {CARDS.map((def) => (
+              <TemplateCard
+                key={`${companyId}-${def.kind}`}
+                companyId={companyId}
+                def={def}
+                template={saved[def.kind]}
+                value={form[def.kind]}
+                enabled={form[def.enabledKey]}
+                onEnabled={(v) => patch({ [def.enabledKey]: v } as Partial<Form>)}
+                onChange={(v) => patch({ [def.kind]: v } as Partial<Form>)}
+                days={form.reminderDaysBefore}
+                daysControl={def.kind === 'reminder' ? (
+                  <Field label="Send reminder" htmlFor="reminder-days" className="max-w-[240px]">
+                    <Select
+                      id="reminder-days"
+                      value={String(form.reminderDaysBefore)}
+                      onChange={(e) => patch({ reminderDaysBefore: Number(e.target.value) })}
+                    >
+                      {[1, 2, 3, 4, 5, 7, 10, 14].map((d) => (
+                        <option key={d} value={d}>{d} day{d === 1 ? '' : 's'} before the deadline</option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : undefined}
+              />
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

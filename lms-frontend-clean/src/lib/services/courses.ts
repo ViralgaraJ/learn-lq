@@ -29,7 +29,35 @@ export interface CompanySectionConfig {
   displayPosition: number | null;
 }
 
+/** Admin course-management row (GET /courses/admin/overview): catalog fields plus content and employee stats. */
+export interface CourseAdminRow {
+  slug: string;
+  phase: number;
+  title: string;
+  subtitle: string | null;
+  level: 'Foundational' | 'Intermediate' | 'Advanced';
+  totalDuration: string | null;
+  published: boolean;
+  sections: number;
+  videosReady: number;
+  quizzes: number;
+  presenters: number;
+  /** Presenter slugs assigned to the course. */
+  presenterIds: string[];
+  /** Employees who started the course. */
+  employees: number;
+  /** Employees who completed every lesson. */
+  completed: number;
+  startDate: string;
+  videosPerRelease: number;
+  releaseIntervalDays: number;
+  updatedAt: string;
+}
+
 export interface CourseApi {
+  adminOverview(): Promise<CourseAdminRow[]>;
+  setPublished(slug: string, published: boolean): Promise<Course>;
+  remove(slug: string): Promise<void>;
   list(): Promise<Course[]>;
   get(slug: string): Promise<Course | null>;
   create(input: CourseInput): Promise<Course>;
@@ -39,6 +67,10 @@ export interface CourseApi {
 }
 
 export const courseApi: CourseApi = {
+  adminOverview: () => http<CourseAdminRow[]>('/courses/admin/overview'),
+  setPublished: (slug, published) =>
+    http<Course>(`/courses/${encodeURIComponent(slug)}/published?value=${published}`, { method: 'PUT' }),
+  remove: (slug) => http<void>(`/courses/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
   list: () => http<Course[]>('/courses'),
   async get(slug) {
     try {

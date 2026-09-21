@@ -32,6 +32,8 @@ class NotificationServiceTest {
     @Mock BroadcastRepository broadcastRepository;
     @Mock UserRepository userRepository;
     @Mock CompanyService companyService;
+    @Mock EmailService emailService;
+    @Mock BroadcastMailer broadcastMailer;
     @InjectMocks NotificationService notificationService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -53,6 +55,93 @@ class NotificationServiceTest {
         when(broadcastRepository.findAllByOrderBySentAtDesc()).thenReturn(List.of());
         notificationService.listBroadcasts(null);
         verify(broadcastRepository).findAllByOrderBySentAtDesc();
+    }
+
+    @Test
+    void employeesOnlySeeBroadcastsMeantForThem() {
+        TestSecurity.asEmployee(UUID.randomUUID(), acme.getId());
+        Broadcast all = saved(Broadcast.builder().title("All").message("m").audience(Audience.all).build());
+        Broadcast emp = saved(Broadcast.builder().title("Emp").message("m").audience(Audience.employees).build());
+        Broadcast hr = saved(Broadcast.builder().title("HR").message("m").audience(Audience.hr).build());
+        Broadcast admins = saved(Broadcast.builder().title("Admins").message("m").audience(Audience.admins).build());
+        when(broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(acme.getId()))
+                .thenReturn(List.of(all, emp, hr, admins));
+
+        assertThat(notificationService.listBroadcasts(null)).extracting(BroadcastResponse::title).containsExactly("All", "Emp");
+
+        TestSecurity.asHr(acme.getId());
+        assertThat(notificationService.listBroadcasts(null)).extracting(BroadcastResponse::title).containsExactly("All", "HR");
+    }
+
+    @Test
+    void adminSeesEverythingWithRecipientCounts() {
+        TestSecurity.asAdmin();
+        Broadcast hr = saved(Broadcast.builder().company(acme).title("HR").message("m").audience(Audience.hr).build());
+        when(broadcastRepository.findAllByOrderBySentAtDesc()).thenReturn(List.of(hr));
+        when(userRepository.countByCompany_IdAndRoleAndStatus(acme.getId(),
+                com.viralgaraj.lms.domain.enums.Role.HR, com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE)).thenReturn(2L);
+
+        List<BroadcastResponse> out = notificationService.listBroadcasts(null);
+
+        assertThat(out).singleElement().satisfies(b -> {
+            assertThat(b.recipients()).isEqualTo(2);
+            assertThat(b.companyName()).isEqualTo(acme.getName());
+        });
+    }
+
+    @Test
+    void updateAndDeleteBroadcast() {
+        TestSecurity.asAdmin();
+        Broadcast b = saved(Broadcast.builder().title("Old").message("m").audience(Audience.all).build());
+        when(broadcastRepository.findById(b.getId())).thenReturn(java.util.Optional.of(b));
+
+        BroadcastResponse out = notificationService.updateBroadcast(b.getId(), " New ", " body ", Audience.hr);
+        assertThat(out.title()).isEqualTo("New");
+        assertThat(b.getAudience()).isEqualTo(Audience.hr);
+
+        notificationService.deleteBroadcast(b.getId());
+        verify(broadcastRepository).delete(b);
+    }
+
+    @Test
+    void emailedBroadcastRequiresConfiguredSmtp() {
+        TestSecurity.asAdmin();
+        when(emailService.isDeliveryEnabled()).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        notificationService.createBroadcast("T", "m", Audience.all, null, null, true))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+        verifyNoInteractions(broadcastRepository, broadcastMailer);
+    }
+
+    @Test
+    void emailedBroadcastGoesToActiveRecipientsOfTheAudience() {
+        TestSecurity.asAdmin();
+        when(emailService.isDeliveryEnabled()).thenReturn(true);
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        var ann = Fixtures.employee(acme, "Ann");
+        var bob = Fixtures.employee(acme, "Bob");
+        when(userRepository.findByCompany_IdAndRoleAndStatus(acme.getId(),
+                com.viralgaraj.lms.domain.enums.Role.EMPLOYEE, com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE))
+                .thenReturn(List.of(ann, bob));
+        when(broadcastRepository.save(any())).thenAnswer(inv -> saved(inv.getArgument(0)));
+
+        BroadcastResponse out = notificationService.createBroadcast("Hello", "Body", Audience.employees, null, acme.getId(), true);
+
+        assertThat(out.emailRequested()).isTrue();
+        verify(broadcastMailer).deliver(any(), org.mockito.ArgumentMatchers.eq("Hello"), org.mockito.ArgumentMatchers.eq("Body"),
+                any(), org.mockito.ArgumentMatchers.eq(List.of(ann.getEmail(), bob.getEmail())));
+    }
+
+    @Test
+    void emailedBroadcastRefusesHugeAudiences() {
+        TestSecurity.asAdmin();
+        when(emailService.isDeliveryEnabled()).thenReturn(true);
+        List<com.viralgaraj.lms.domain.User> many = java.util.stream.IntStream.range(0, 201)
+                .mapToObj(i -> Fixtures.employee(acme, "U" + i)).toList();
+        when(userRepository.findByStatus(com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE)).thenReturn(many);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        notificationService.createBroadcast("T", "m", Audience.all, null, null, true))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
     }
 
     @Test

@@ -3,7 +3,7 @@
  * talks to Spring Boot through the same-origin BFF proxy (/api/backend); there
  * is no localStorage fallback. Server Components use '@/lib/server/api' instead.
  */
-export { quizApi, type QuizApi } from './quizzes';
+export { quizApi, type QuizApi, type QuizAdminRow } from './quizzes';
 export { accountApi, type AcceptInviteResult } from './account';
 export { companyApi, type CompanyApi, type NewCompanyInput, type UpdateCompanyInput } from './companies';
 export { analyticsApi, type AnalyticsScope } from './analytics';
@@ -14,7 +14,9 @@ export { employeeApi, type EmployeeApi, type NewEmployeeInput, type BulkImportRe
 export { emailSettingsApi, type EmailSettings, type EmailSettingsInput, type EmailKind, type EmailTemplate } from './emailSettings';
 export { accessRequestApi, type AccessRequest } from './accessRequests';
 export { notificationApi, type NotificationApi } from './notifications';
-export { courseApi, type CourseApi, type CompanySectionConfig } from './courses';
+export { type CompanyRow } from './analytics';
+export { settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from './settings';
+export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export { userApi, type UserApi, type NewUserInput, type UpdateUserInput } from './users';
 export { ApiError } from './http';

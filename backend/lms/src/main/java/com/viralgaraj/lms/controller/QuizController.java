@@ -43,6 +43,13 @@ public class QuizController {
         return quizService.list(includeCorrect);
     }
 
+    /** Admin: every quiz with its course, lesson and employee results. */
+    @GetMapping("/admin/overview")
+    @PreAuthorize("hasRole('ADMIN')")
+    public java.util.List<com.viralgaraj.lms.dto.QuizDtos.QuizAdminRow> adminOverview() {
+        return quizService.adminOverview();
+    }
+
     @GetMapping("/{id}")
     public QuizResponse get(@PathVariable UUID id, @AuthenticationPrincipal AuthPrincipal principal) {
         return quizService.get(id, isPrivileged(principal));
@@ -62,8 +69,8 @@ public class QuizController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> remove(@PathVariable UUID id) {
-        quizService.remove(id);
+    public ResponseEntity<Void> remove(@PathVariable UUID id, @RequestParam(defaultValue = "false") boolean force) {
+        quizService.remove(id, force);
         return ResponseEntity.noContent().build();
     }
 

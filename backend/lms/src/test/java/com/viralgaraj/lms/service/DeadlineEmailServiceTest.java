@@ -86,7 +86,7 @@ class DeadlineEmailServiceTest {
     }
 
     @Test
-    void reminderGoesToLearnerAndIsLogged() {
+    void reminderGoesToEmployeeAndIsLogged() {
         alerts(alert("due-soon", 2));
 
         RunSummary r = service.run(today, false, null);
@@ -102,7 +102,7 @@ class DeadlineEmailServiceTest {
     }
 
     @Test
-    void overdueEmailsLearnerAndHrGetsDigest() {
+    void overdueEmailsEmployeeAndHrGetsDigest() {
         alerts(alert("overdue", -3));
 
         RunSummary r = service.run(today, false, null);
@@ -186,7 +186,7 @@ class DeadlineEmailServiceTest {
     }
 
     @Test
-    void hrSwitchOffKeepsLearnerEmails() {
+    void hrSwitchOffKeepsEmployeeEmails() {
         settings.setOverdueHrEnabled(false);
         alerts(alert("overdue", -2));
 
@@ -198,7 +198,7 @@ class DeadlineEmailServiceTest {
     }
 
     @Test
-    void inactiveLearnersAreIgnored() {
+    void inactiveEmployeesAreIgnored() {
         mia.setStatus(com.viralgaraj.lms.domain.enums.UserStatus.INACTIVE);
 
         RunSummary r = service.run(today, false, null);

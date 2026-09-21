@@ -4,6 +4,7 @@ import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.UserStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,6 +21,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByEmailIgnoreCase(String email);
 
     long countByCompany_Id(UUID companyId);
+
+    List<User> findByStatus(UserStatus status);
+
+    List<User> findByRoleAndStatus(Role role, UserStatus status);
+
+    List<User> findByCompany_IdAndStatus(UUID companyId, UserStatus status);
+
+    List<User> findByCompany_IdAndRoleAndStatus(UUID companyId, Role role, UserStatus status);
+
+    long countByStatus(UserStatus status);
+
+    long countByRoleAndStatus(Role role, UserStatus status);
+
+    long countByCompany_IdAndStatus(UUID companyId, UserStatus status);
+
+    long countByCompany_IdAndRoleAndStatus(UUID companyId, Role role, UserStatus status);
 
     long countByDepartment_Id(UUID departmentId);
 

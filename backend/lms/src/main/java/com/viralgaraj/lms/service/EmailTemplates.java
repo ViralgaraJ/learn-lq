@@ -154,6 +154,14 @@ public final class EmailTemplates {
         return out.toString();
     }
 
+    /** An admin broadcast as an email: escaped title/message, line breaks kept, link back to the app. */
+    public static Rendered broadcast(String title, String message, String sender, String link) {
+        String body = "<h2 style=\"margin:0 0 12px;color:#1f2933\">" + escapeHtml(title) + "</h2>"
+                + "<p style=\"margin:0\">" + linkify(escapeHtml(message)).replace("\n", "<br>") + "</p>"
+                + "<p style=\"color:#697786;font-size:13px;margin-top:20px\">Sent by " + escapeHtml(sender) + "</p>";
+        return new Rendered("[LearnIQ] " + title.replaceAll("[\r\n]+", " "), layout(body, "Open LearnIQ", link));
+    }
+
     public static String escapeHtml(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#39;");

@@ -16,6 +16,8 @@ export interface UpdateUserInput {
   department?: string;
   fullName?: string;
   email?: string;
+  /** Moves the user to another company (department is reset unless sent too). */
+  companyId?: string;
 }
 
 /**

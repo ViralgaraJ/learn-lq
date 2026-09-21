@@ -56,6 +56,28 @@ public final class CatalogDtos {
         }
     }
 
+    /** Admin course-management row: catalog fields plus content and employee stats. */
+    public record CourseAdminRow(
+            String slug,
+            int phase,
+            String title,
+            String subtitle,
+            String level,
+            String totalDuration,
+            boolean published,
+            int sections,
+            int videosReady,
+            int quizzes,
+            int presenters,
+            List<String> presenterIds,
+            int employees,
+            int completed,
+            LocalDate startDate,
+            int videosPerRelease,
+            int releaseIntervalDays,
+            java.time.Instant updatedAt) {
+    }
+
     /** One lesson's inclusion/order for a specific company, for the admin curriculum editor. */
     public record CompanySectionConfigDto(int position, String title, boolean enabled, Integer displayPosition) {
     }

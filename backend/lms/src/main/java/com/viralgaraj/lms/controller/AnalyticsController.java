@@ -30,6 +30,13 @@ public class AnalyticsController {
         return analyticsService.org(companyId, department);
     }
 
+    /** Admin: per-company comparison. */
+    @GetMapping("/by-company")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CompanyRow> byCompany() {
+        return analyticsService.byCompany();
+    }
+
     @GetMapping("/by-course")
     public List<CourseAvgRow> byCourse(@RequestParam(required = false) UUID companyId,
                                        @RequestParam(required = false) String department) {

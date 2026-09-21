@@ -30,7 +30,7 @@ import java.util.stream.Collectors;
  * Derives deadline alerts for lessons that are overdue or about to be overdue,
  * from each employee's personal drip schedule (the same one that governs their
  * video unlocks). Delivered on read: an EMPLOYEE gets their own alerts; an HR
- * gets every learner in their company; ADMIN gets all (optionally one company).
+ * gets every employee in their company; ADMIN gets all (optionally one company).
  */
 @Service
 @RequiredArgsConstructor
@@ -49,7 +49,7 @@ public class AlertNotificationService {
     @Transactional(readOnly = true)
     public List<AlertResponse> alertsForCurrentUser(UUID companyId) {
         AuthPrincipal principal = SecurityUtils.currentPrincipal();
-        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
         LocalDate today = LocalDate.now();
         List<AlertResponse> out = new ArrayList<>();
 
@@ -74,7 +74,7 @@ public class AlertNotificationService {
     }
 
     /**
-     * One learner's overdue / due-soon alerts as of {@code today}, without needing
+     * One employee's overdue / due-soon alerts as of {@code today}, without needing
      * a logged-in caller — used by the daily deadline-email job, which applies each
      * company's own "days before" window instead of the global default.
      */

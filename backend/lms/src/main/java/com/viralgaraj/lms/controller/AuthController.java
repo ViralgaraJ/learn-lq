@@ -16,10 +16,17 @@ public class AuthController {
 
     private final AuthService authService;
     private final RegisterRateLimiter registerRateLimiter;
+    private final com.viralgaraj.lms.service.PlatformSettingsService platformSettingsService;
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
         return authService.login(req, http.getHeader("User-Agent"), http.getRemoteAddr());
+    }
+
+    /** Public: lets the sign-up page say up front whether self-registration is open. */
+    @GetMapping("/registration-status")
+    public java.util.Map<String, Boolean> registrationStatus() {
+        return java.util.Map.of("selfRegistrationEnabled", platformSettingsService.selfRegistrationEnabled());
     }
 
     @PostMapping("/register")
