@@ -26,6 +26,9 @@ async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
   // Forward Range so the video streaming proxy supports seeking.
   const range = req.headers.get('range');
   if (range) headers['range'] = range;
+  // Let the backend rate-limit by the real client, not by this proxy.
+  const forwardedFor = req.headers.get('x-forwarded-for');
+  if (forwardedFor) headers['x-forwarded-for'] = forwardedFor;
   const accessToken = token?.accessToken;
   if (accessToken) headers['authorization'] = `Bearer ${accessToken}`;
 

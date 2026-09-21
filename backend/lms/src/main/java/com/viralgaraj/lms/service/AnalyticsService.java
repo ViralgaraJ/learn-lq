@@ -64,10 +64,17 @@ public class AnalyticsService {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
         List<CourseAvgRow> rows = new ArrayList<>();
         for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
-            int avg = avg(summaries.stream()
-                    .map(s -> percentForCourse(s, c.getSlug()))
-                    .toList());
-            rows.add(new CourseAvgRow(c.getSlug(), c.getTitle(), avg));
+            // Average only over employees whose company curriculum includes the
+            // course; a course nobody in scope takes is omitted, not shown as 0%.
+            List<Integer> percents = summaries.stream()
+                    .map(s -> slot(s, c.getSlug()))
+                    .flatMap(Optional::stream)
+                    .map(CourseProgressView::percent)
+                    .toList();
+            if (percents.isEmpty()) {
+                continue;
+            }
+            rows.add(new CourseAvgRow(c.getSlug(), c.getTitle(), shortLabel(c), avg(percents)));
         }
         return rows;
     }
@@ -94,7 +101,10 @@ public class AnalyticsService {
                     inProgress++;
                 }
             }
-            rows.add(new FunnelRow(c.getSlug(), c.getTitle(), completed, inProgress, notStarted));
+            if (completed + inProgress + notStarted == 0) {
+                continue; // course not in any in-scope company's curriculum
+            }
+            rows.add(new FunnelRow(c.getSlug(), c.getTitle(), shortLabel(c), completed, inProgress, notStarted));
         }
         return rows;
     }
@@ -109,8 +119,8 @@ public class AnalyticsService {
     }
 
     @Transactional(readOnly = true)
-    public List<DeptRow> byDepartment(UUID companyId) {
-        List<EmployeeSummaryView> summaries = summaries(companyId, null);
+    public List<DeptRow> byDepartment(UUID companyId, String department) {
+        List<EmployeeSummaryView> summaries = summaries(companyId, department);
         Map<String, List<EmployeeSummaryView>> byDept = new LinkedHashMap<>();
         for (EmployeeSummaryView s : summaries) {
             String dept = s.employee().getDepartment() != null ? s.employee().getDepartment().getName() : "Unassigned";
@@ -145,10 +155,13 @@ public class AnalyticsService {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
         List<OverdueRow> rows = new ArrayList<>();
         for (Course c : courseRepository.findAllByOrderByPhaseAsc()) {
+            if (summaries.stream().noneMatch(s -> slot(s, c.getSlug()).isPresent())) {
+                continue; // course not in any in-scope company's curriculum
+            }
             int overdue = summaries.stream()
                     .mapToInt(s -> slot(s, c.getSlug()).map(CourseProgressView::overdueCount).orElse(0))
                     .sum();
-            rows.add(new OverdueRow(c.getSlug(), c.getTitle(), overdue));
+            rows.add(new OverdueRow(c.getSlug(), c.getTitle(), shortLabel(c), overdue));
         }
         return rows;
     }
@@ -158,9 +171,11 @@ public class AnalyticsService {
         int span = Math.max(1, weeks);
         ZoneId zone = ZoneId.systemDefault();
         LocalDate today = LocalDate.now(zone);
+        // Rolling 7-day buckets ending today (inclusive), oldest first: the last
+        // bucket is [today-6, today], not just today.
         List<LocalDate> weekStarts = new ArrayList<>();
         for (int i = span - 1; i >= 0; i--) {
-            weekStarts.add(today.minusWeeks(i));
+            weekStarts.add(today.minusDays(7L * i + 6));
         }
 
         Set<UUID> scopeIds = scopedEmployeeIds(companyId, department);
@@ -174,7 +189,7 @@ public class AnalyticsService {
         List<VelocityPoint> points = new ArrayList<>();
         for (int i = 0; i < weekStarts.size(); i++) {
             LocalDate start = weekStarts.get(i);
-            LocalDate end = (i + 1 < weekStarts.size()) ? weekStarts.get(i + 1) : start.plusWeeks(1);
+            LocalDate end = start.plusDays(7);
             int lessons = (int) completions.stream()
                     .map(inst -> inst.atZone(zone).toLocalDate())
                     .filter(d -> !d.isBefore(start) && d.isBefore(end))
@@ -196,6 +211,9 @@ public class AnalyticsService {
             Map<UUID, List<QuizAttempt>> byUser = attempts.stream()
                     .collect(Collectors.groupingBy(a -> a.getUser().getId()));
             int users = byUser.size();
+            if (users == 0) {
+                continue; // no attempts in this scope, nothing meaningful to chart
+            }
             long firstTryPasses = byUser.values().stream()
                     .filter(list -> list.stream()
                             .min(Comparator.comparingInt(QuizAttempt::getAttemptNumber))
@@ -207,6 +225,21 @@ public class AnalyticsService {
             rows.add(new QuizStatRow(quiz.getTitle(), passRate, avgAttempts));
         }
         return rows;
+    }
+
+    @Transactional(readOnly = true)
+    public List<AtRiskRow> atRisk(UUID companyId, String department, int limit) {
+        return summaries(companyId, department).stream()
+                .filter(s -> s.status().equals("at-risk"))
+                .sorted(Comparator.comparingInt(EmployeeSummaryView::totalOverdue).reversed())
+                .limit(Math.max(1, limit))
+                .map(s -> new AtRiskRow(
+                        s.employee().getId().toString(),
+                        s.employee().getFullName(),
+                        s.employee().getDepartment() != null ? s.employee().getDepartment().getName() : "Unassigned",
+                        s.totalOverdue(),
+                        s.overallPercent()))
+                .toList();
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
@@ -244,8 +277,8 @@ public class AnalyticsService {
         return s.perCourse().stream().filter(p -> p.courseSlug().equals(slug)).findFirst();
     }
 
-    private int percentForCourse(EmployeeSummaryView s, String slug) {
-        return slot(s, slug).map(CourseProgressView::percent).orElse(0);
+    private static String shortLabel(Course c) {
+        return "P" + c.getPhase();
     }
 
     private int count(List<EmployeeSummaryView> summaries, String status) {

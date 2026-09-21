@@ -19,9 +19,9 @@ public final class AuthDtos {
     }
 
     public record RegisterRequest(
-            @NotBlank String fullName,
-            @Email @NotBlank String email,
-            String department) {
+            @NotBlank @Size(max = 100) String fullName,
+            @Email @NotBlank @Size(max = 254) String email,
+            @Size(max = 100) String department) {
     }
 
     public record OAuthCallbackRequest(

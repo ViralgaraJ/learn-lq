@@ -125,11 +125,126 @@ class UserServiceTest {
     }
 
     @Test
+    void updateCannotBypassAPendingAccessRequest() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Requester");
+        user.setStatus(UserStatus.PENDING);
+        user.setAwaitingApproval(true);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userService.update(user.getId(), new UpdateUserRequest(null, "ACTIVE", null)))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+    }
+
+    @Test
+    void reactivatingAPasswordlessUserSendsAnInviteInsteadOfActivating() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Rejected Person");
+        user.setStatus(UserStatus.INACTIVE);
+        user.setPasswordHash(null);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        userService.update(user.getId(), new UpdateUserRequest(null, "ACTIVE", null));
+
+        assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+        verify(authService).sendInvite(user);
+    }
+
+    @Test
+    void reactivatingAUserWithAPasswordActivatesDirectly() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Returning");
+        user.setStatus(UserStatus.INACTIVE);
+        user.setPasswordHash("hash");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        userService.update(user.getId(), new UpdateUserRequest(null, "ACTIVE", null));
+
+        assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        verify(authService, never()).sendInvite(any());
+    }
+
+    @Test
+    void pendingAccountCannotBeActivatedManually() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Invited Ivy");
+        user.setStatus(UserStatus.PENDING);
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+
+        assertThatThrownBy(() -> userService.update(user.getId(), new UpdateUserRequest(null, "ACTIVE", null)))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(user.getStatus()).isEqualTo(UserStatus.PENDING);
+        verify(authService, never()).sendInvite(any());
+    }
+
+    @Test
     void updateRejectsInvalidStatus() {
         User user = Fixtures.user(acme, Role.EMPLOYEE, "Bob");
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
         assertThatThrownBy(() -> userService.update(user.getId(), new UpdateUserRequest(null, "ASLEEP", null)))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void updateRenamesAndChangesEmail() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Bob");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailIgnoreCase("bobby@x.com")).thenReturn(false);
+
+        userService.update(user.getId(), new UpdateUserRequest(null, null, null, "  Bobby Tables ", "Bobby@X.com"));
+
+        assertThat(user.getFullName()).isEqualTo("Bobby Tables");
+        assertThat(user.getEmail()).isEqualTo("bobby@x.com");
+    }
+
+    @Test
+    void updateRejectsEmailOwnedByAnotherUser() {
+        User user = Fixtures.user(acme, Role.EMPLOYEE, "Bob");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailIgnoreCase("taken@x.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> userService.update(user.getId(), new UpdateUserRequest(null, null, null, null, "taken@x.com")))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void adminAccountsCannotBeChangedAndAdminsCannotChangeThemselves() {
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root");
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        assertThatThrownBy(() -> userService.update(admin.getId(), new UpdateUserRequest(null, "INACTIVE", null)))
+                .isInstanceOf(BadRequestException.class);
+
+        User hr = Fixtures.user(acme, Role.HR, "Hana");
+        when(userRepository.findById(hr.getId())).thenReturn(Optional.of(hr));
+        assertThatThrownBy(() -> userService.update(hr.getId(), new UpdateUserRequest(null, "INACTIVE", null), hr.getId()))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void resendInviteOnlyForInvitedAccountsWithoutPassword() {
+        User invited = Fixtures.user(acme, Role.EMPLOYEE, "Ivy");
+        invited.setStatus(UserStatus.PENDING);
+        invited.setPasswordHash(null);
+        when(userRepository.findById(invited.getId())).thenReturn(Optional.of(invited));
+        userService.resendInvite(invited.getId());
+        verify(authService).sendInvite(invited);
+
+        User active = Fixtures.user(acme, Role.EMPLOYEE, "Al");
+        active.setStatus(UserStatus.ACTIVE);
+        when(userRepository.findById(active.getId())).thenReturn(Optional.of(active));
+        assertThatThrownBy(() -> userService.resendInvite(active.getId())).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void deleteRemovesEmployeeButNotSelfOrAdmin() {
+        User emp = Fixtures.user(acme, Role.EMPLOYEE, "Eve");
+        when(userRepository.findById(emp.getId())).thenReturn(Optional.of(emp));
+        userService.delete(emp.getId(), UUID.randomUUID());
+        verify(userRepository).delete(emp);
+
+        assertThatThrownBy(() -> userService.delete(emp.getId(), emp.getId())).isInstanceOf(BadRequestException.class);
+
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root");
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+        assertThatThrownBy(() -> userService.delete(admin.getId(), UUID.randomUUID())).isInstanceOf(BadRequestException.class);
+        verify(userRepository, never()).delete(admin);
     }
 
     @Test

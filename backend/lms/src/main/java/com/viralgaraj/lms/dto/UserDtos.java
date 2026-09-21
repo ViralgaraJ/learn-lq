@@ -3,6 +3,7 @@ package com.viralgaraj.lms.dto;
 import com.viralgaraj.lms.domain.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 
@@ -25,7 +26,8 @@ public final class UserDtos {
             String department,
             Instant lastLogin,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            boolean awaitingApproval) {
 
         public static UserResponse from(User u) {
             return new UserResponse(
@@ -40,7 +42,8 @@ public final class UserDtos {
                     u.getDepartment() != null ? u.getDepartment().getName() : null,
                     u.getLastLoginAt(),
                     u.getCreatedAt(),
-                    u.getUpdatedAt());
+                    u.getUpdatedAt(),
+                    u.isAwaitingApproval());
         }
     }
 
@@ -53,9 +56,16 @@ public final class UserDtos {
             java.util.UUID companyId) {
     }
 
+    /** Every field is optional; only the ones sent are changed. */
     public record UpdateUserRequest(
             String role,
             String status,
-            String department) {
+            String department,
+            @Size(min = 2, max = 100) String fullName,
+            @Email @Size(max = 255) String email) {
+
+        public UpdateUserRequest(String role, String status, String department) {
+            this(role, status, department, null, null);
+        }
     }
 }

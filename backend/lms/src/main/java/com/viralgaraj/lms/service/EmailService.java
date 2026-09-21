@@ -59,6 +59,48 @@ public class EmailService {
         send(user.getEmail(), "You're invited to LearnIQ — set your password", html, "invite", link);
     }
 
+    /** A self-registered request was approved: same set-password link as an invite. */
+    public void sendApproval(User user, String rawToken) {
+        String link = frontendUrl + "/auth/accept-invite?token=" + rawToken;
+        String html = """
+                <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
+                  <h2 style="color:#0b7285">You're approved, %s 🎉</h2>
+                  <p>Your request to join LearnIQ was approved. Set your password to sign in:</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                      Set your password
+                    </a>
+                  </p>
+                  <p style="color:#697786;font-size:13px">This link expires in 7 days. If the button doesn't work, paste this URL into your browser:</p>
+                  <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
+                </div>
+                """.formatted(EmailTemplates.escapeHtml(firstName(user)), link, link);
+        send(user.getEmail(), "Your LearnIQ access was approved — set your password", html, "approval", link);
+    }
+
+    /** Tell an approver (company HR or platform admin) that someone is waiting for a decision. */
+    public void sendAccessRequestNotice(User approver, User requester) {
+        String page = approver.getRole() == com.viralgaraj.lms.domain.enums.Role.ADMIN ? "admin" : "hr";
+        String link = frontendUrl + (approver.getRole() == com.viralgaraj.lms.domain.enums.Role.ADMIN
+                ? "/dashboard/admin/users?filter=requests"
+                : "/dashboard/hr/access-requests");
+        String company = requester.getCompany() != null ? requester.getCompany().getName() : "your company";
+        String html = """
+                <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
+                  <h2 style="color:#0b7285">New access request</h2>
+                  <p>Hi %s, <b>%s</b> (%s) has asked to join <b>%s</b> on LearnIQ and is waiting for approval.</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                      Review request
+                    </a>
+                  </p>
+                </div>
+                """.formatted(EmailTemplates.escapeHtml(firstName(approver)),
+                EmailTemplates.escapeHtml(requester.getFullName()), EmailTemplates.escapeHtml(requester.getEmail()),
+                EmailTemplates.escapeHtml(company), link);
+        send(approver.getEmail(), "New access request: " + requester.getFullName(), html, "access request", null);
+    }
+
     /** Send a password-reset link to a user who requested one. */
     public void sendPasswordReset(User user, String rawToken) {
         String link = frontendUrl + "/auth/reset-password?token=" + rawToken;
@@ -79,11 +121,35 @@ public class EmailService {
         send(user.getEmail(), "Reset your LearnIQ password", html, "password reset", link);
     }
 
-    private void send(String to, String subject, String html, String kind, String link) {
+    /** True when a send would actually go out over SMTP (mail enabled and a sender configured). */
+    public boolean isDeliveryEnabled() {
+        return enabled && mailSenderProvider.getIfAvailable() != null;
+    }
+
+    /** Base URL of the frontend, without a trailing slash. */
+    public String frontendUrl() {
+        return frontendUrl;
+    }
+
+    /**
+     * Send an already-rendered HTML email (used by the deadline emails).
+     *
+     * @return true only if the message was handed to the SMTP server; false when
+     *         delivery is disabled or failed, so callers can retry later
+     */
+    public boolean sendHtml(String to, String subject, String html, String kind) {
+        return send(to, subject, html, kind, null);
+    }
+
+    private boolean send(String to, String subject, String html, String kind, String link) {
         JavaMailSender sender = mailSenderProvider.getIfAvailable();
         if (!enabled || sender == null) {
-            log.info("[mail disabled] {} link for {}: {}", kind, to, link);
-            return;
+            if (link != null) {
+                log.info("[mail disabled] {} link for {}: {}", kind, to, link);
+            } else {
+                log.info("[mail disabled] {} email to {} not sent", kind, to);
+            }
+            return false;
         }
         try {
             MimeMessage message = sender.createMimeMessage();
@@ -94,10 +160,13 @@ public class EmailService {
             helper.setText(html, true);
             sender.send(message);
             log.info("Sent {} email to {}", kind, to);
+            return true;
         } catch (Exception ex) {
             // Never propagate: a mail failure must not roll back the surrounding
             // transaction (e.g. user creation). Log the link so recovery is possible.
-            log.error("Failed to send {} email to {} ({}). Link: {}", kind, to, ex.getMessage(), link);
+            log.error("Failed to send {} email to {} ({}).{}", kind, to, ex.getMessage(),
+                    link != null ? " Link: " + link : "");
+            return false;
         }
     }
 

@@ -58,11 +58,17 @@ export function UserMenu({ name, email, role }: UserMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-50 mt-2 w-[244px] rounded-cin-lg border border-border bg-panel2 p-2 shadow-glow-vc backdrop-blur-xl animate-panel-in"
+          className="absolute right-0 top-full z-50 mt-2 w-[260px] origin-top-right overflow-hidden rounded-cin-lg border border-border2 bg-[#0A1020] p-2 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(56,182,255,0.06)] animate-panel-in"
         >
-          <div className="mb-1 rounded-cin border border-border bg-cyan-dimmer px-3 py-2.5">
-            <div className="truncate text-[13px] font-extrabold text-text">{name}</div>
-            {email && <div className="mt-0.5 truncate text-[11.5px] font-semibold text-text3">{email}</div>}
+          <div className="mb-1.5 flex items-center gap-3 rounded-cin border border-border bg-cyan-dimmer px-3 py-3">
+            <Avatar name={name} size="md" />
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-extrabold text-text">{name}</div>
+              {email && <div className="mt-0.5 truncate text-[11.5px] font-semibold text-text2">{email}</div>}
+              <div className="mt-1 inline-block rounded-full bg-cyan-dim px-2 py-px text-[10px] font-extrabold uppercase tracking-wide text-cyan">
+                {role}
+              </div>
+            </div>
           </div>
 
           <Link
@@ -75,11 +81,13 @@ export function UserMenu({ name, email, role }: UserMenuProps) {
             My Profile
           </Link>
 
+          <div className="my-1 h-px bg-border" />
+
           <button
             type="button"
             role="menuitem"
             onClick={() => signOut({ callbackUrl: '/auth/login' })}
-            className="mt-0.5 flex w-full items-center gap-3 rounded-cin px-3 py-2.5 text-[13px] font-bold text-rose/70 transition-colors hover:bg-rose/[0.06] hover:text-rose"
+            className="flex w-full items-center gap-3 rounded-cin px-3 py-2.5 text-[13px] font-bold text-rose/80 transition-colors hover:bg-rose/[0.06] hover:text-rose"
           >
             <LogOut size={16} />
             Sign Out

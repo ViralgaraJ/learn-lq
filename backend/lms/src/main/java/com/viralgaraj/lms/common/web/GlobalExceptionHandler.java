@@ -1,8 +1,10 @@
 package com.viralgaraj.lms.common.web;
 
+import com.viralgaraj.lms.common.exception.AwaitingApprovalException;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.common.exception.TooManyRequestsException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -39,6 +41,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex, HttpServletRequest req) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), "CONFLICT", null, req);
+    }
+
+    @ExceptionHandler(AwaitingApprovalException.class)
+    public ResponseEntity<ApiErrorResponse> handleAwaitingApproval(AwaitingApprovalException ex, HttpServletRequest req) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage(), "AWAITING_APPROVAL", null, req);
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ApiErrorResponse> handleTooMany(TooManyRequestsException ex, HttpServletRequest req) {
+        return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), "TOO_MANY_REQUESTS", null, req);
     }
 
     @ExceptionHandler(UnauthorizedException.class)

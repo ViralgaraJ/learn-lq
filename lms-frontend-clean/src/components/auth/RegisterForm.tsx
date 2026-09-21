@@ -34,6 +34,11 @@ export function RegisterForm() {
       setStatus('error');
       return;
     }
+    if (form.fullName.trim().length > 100 || form.department.trim().length > 100) {
+      setErrorMsg('Name and department must be 100 characters or fewer.');
+      setStatus('error');
+      return;
+    }
     if (!form.email.trim() || !EMAIL_RE.test(form.email)) {
       setErrorMsg('Please enter a valid work email address.');
       setStatus('error');
@@ -43,7 +48,7 @@ export function RegisterForm() {
     setStatus('loading');
 
     try {
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/register`, {
+      const res = await fetch('/api/backend/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -61,13 +66,15 @@ export function RegisterForm() {
           data?.message ??
             (res.status === 409
               ? 'An account with this email already exists.'
-              : 'Registration failed. Please contact your administrator.'),
+              : res.status === 429
+                ? 'Too many requests. Please try again in a few minutes.'
+                : 'Registration failed. Please contact your administrator.'),
         );
         setStatus('error');
       }
     } catch {
-      // Dev fallback: backend might not be running
-      setStatus('success');
+      setErrorMsg("We couldn't reach the server. Check your connection and try again.");
+      setStatus('error');
     }
   };
 
@@ -81,8 +88,8 @@ export function RegisterForm() {
         </div>
         <p className="font-display text-base font-extrabold text-text">Registration request submitted</p>
         <p className="text-sm leading-relaxed text-text2">
-          Your request has been sent to your administrator. Once approved, you can sign in using your
-          Google or Microsoft work account.
+          Your request has been sent to your HR team and administrator. Once it&apos;s approved you&apos;ll get an
+          email with a link to set your password, then you can sign in.
         </p>
       </div>
     );
@@ -99,7 +106,7 @@ export function RegisterForm() {
 
       <Field label="Full Name">
         <Input icon={User} type="text" name="fullName" value={form.fullName} onChange={handleChange}
-          placeholder="Jane Smith" autoComplete="name" required />
+          placeholder="Jane Smith" autoComplete="name" maxLength={100} required />
       </Field>
 
       <Field label="Work Email">
@@ -109,7 +116,7 @@ export function RegisterForm() {
 
       <Field label="Department (optional)">
         <Input icon={Building2} type="text" name="department" value={form.department} onChange={handleChange}
-          placeholder="e.g. Engineering" />
+          placeholder="e.g. Engineering" maxLength={100} />
       </Field>
 
       <Button type="submit" size="lg" loading={status === 'loading'} className="mt-2 w-full">

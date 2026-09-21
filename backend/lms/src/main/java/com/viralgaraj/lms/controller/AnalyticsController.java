@@ -49,8 +49,9 @@ public class AnalyticsController {
     }
 
     @GetMapping("/by-department")
-    public List<DeptRow> byDepartment(@RequestParam(required = false) UUID companyId) {
-        return analyticsService.byDepartment(companyId);
+    public List<DeptRow> byDepartment(@RequestParam(required = false) UUID companyId,
+                                      @RequestParam(required = false) String department) {
+        return analyticsService.byDepartment(companyId, department);
     }
 
     @GetMapping("/distribution")
@@ -76,5 +77,12 @@ public class AnalyticsController {
     public List<QuizStatRow> quizStats(@RequestParam(required = false) UUID companyId,
                                        @RequestParam(required = false) String department) {
         return analyticsService.quizStats(companyId, department);
+    }
+
+    @GetMapping("/at-risk")
+    public List<AtRiskRow> atRisk(@RequestParam(required = false) UUID companyId,
+                                  @RequestParam(required = false) String department,
+                                  @RequestParam(defaultValue = "6") int limit) {
+        return analyticsService.atRisk(companyId, department, limit);
     }
 }

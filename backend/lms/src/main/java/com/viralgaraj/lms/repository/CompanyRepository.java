@@ -12,5 +12,7 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
 
     boolean existsByNameIgnoreCase(String name);
 
+    Optional<Company> findByNameIgnoreCase(String name);
+
     Optional<Company> findByDomainIgnoreCase(String domain);
 }

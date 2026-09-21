@@ -6,13 +6,13 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
-  Settings, ShieldCheck, TrendingUp, Users,
+  Mail, Settings, ShieldCheck, TrendingUp, UserPlus, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import { courseApi } from '@/lib/services';
+import { accessRequestApi, courseApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -20,6 +20,8 @@ interface NavItem {
   href: string;
   icon: LucideIcon;
   label: string;
+  /** Small count bubble (e.g. pending access requests). */
+  badge?: number;
 }
 
 interface NavGroup {
@@ -55,6 +57,7 @@ const ADMIN_NAV: NavGroup[] = [
   { section: 'System', items: [
     { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
     { href: '/dashboard/admin/notifications', icon: Bell, label: 'Notifications' },
+    { href: '/dashboard/admin/email-settings', icon: Mail, label: 'Email Alerts' },
     { href: '/dashboard/admin/settings', icon: Settings, label: 'Settings' },
   ] },
 ];
@@ -63,6 +66,7 @@ const HR_NAV: NavGroup[] = [
   { section: 'Overview', items: [{ href: '/dashboard/hr', icon: LayoutDashboard, label: 'Dashboard' }] },
   { section: 'Team', items: [
     { href: '/dashboard/hr/employees', icon: Users, label: 'Employees' },
+    { href: '/dashboard/hr/access-requests', icon: UserPlus, label: 'Access Requests' },
     { href: '/dashboard/hr/courses', icon: BookOpen, label: 'Courses' },
     { href: '/dashboard/hr/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
   ] },
@@ -113,7 +117,21 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
     return () => { active = false; };
   }, [role]);
 
-  const groups = navForRole(role, courses);
+  // Pending "Request Access" count for the badge (admin + HR); refreshed on navigation.
+  const [pending, setPending] = useState(0);
+  useEffect(() => {
+    if (role !== 'ADMIN' && role !== 'HR') return;
+    let active = true;
+    accessRequestApi.count().then((n) => { if (active) setPending(n); }).catch(() => {});
+    return () => { active = false; };
+  }, [role, pathname]);
+
+  const groups = navForRole(role, courses).map((g) => ({
+    ...g,
+    items: g.items.map((i) => (
+      i.href.endsWith('/access-requests') || i.href === '/dashboard/admin/users' ? { ...i, badge: pending } : i
+    )),
+  }));
 
   return (
     <aside className="relative flex h-full w-[252px] min-w-[252px] flex-col overflow-hidden bg-panel2 backdrop-blur-xl border-r border-border">
@@ -215,6 +233,11 @@ function NavLink({ item, isActive, onNavigate }: { item: NavItem; isActive: bool
         <Icon size={14} strokeWidth={2.2} />
       </span>
       <span className="truncate">{item.label}</span>
+      {!!item.badge && (
+        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1.5 text-[10.5px] font-extrabold text-black">
+          {item.badge > 99 ? '99+' : item.badge}
+        </span>
+      )}
     </Link>
   );
 }

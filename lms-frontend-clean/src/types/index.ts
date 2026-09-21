@@ -17,6 +17,8 @@ export interface User {
   status: UserStatus;
   oauthProvider?: OAuthProvider;
   department?: string;
+  /** A self-registered request still waiting for an admin / HR decision. */
+  awaitingApproval?: boolean;
   lastLogin?: string;
   createdAt: string;
   updatedAt: string;

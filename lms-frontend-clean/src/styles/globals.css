@@ -90,6 +90,23 @@
 
   /* Form controls */
   select, input, textarea, button { font-family: inherit; }
+
+  /* Native dropdown popups ignore the translucent control background and fall
+     back to the OS light theme, making the light --text invisible. Force a
+     dark scheme and give options a solid background. */
+  select,
+  input[type="date"],
+  input[type="time"],
+  input[type="datetime-local"] { color-scheme: dark; }
+  select option,
+  select optgroup {
+    background-color: #0A1020; /* --bg3 */
+    color: #E6F2FF;
+  }
+  select option:checked {
+    background-color: #1a5fb4;
+    color: #fff;
+  }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────

@@ -1,107 +1,605 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Building, Plus, X } from 'lucide-react';
+import { useMemo, useState, useTransition } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  AlertCircle, AlertTriangle, Building2, CheckCircle2, ChevronRight, Clock, Globe, Image as ImageIcon, Plus,
+  Power, Search, Trash2, UserCheck, Users,
+} from 'lucide-react';
 
-import { Badge, Button, Card, Field, IconButton, Input, PageHeader, StatCard } from '@/components/ui';
-import { companyApi } from '@/lib/services';
-import type { Company } from '@/types';
+import {
+  Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, type BadgeTone,
+} from '@/components/ui';
+import { ApiError, companyApi } from '@/lib/services';
+import { cn, formatDate } from '@/lib/utils';
 
-export function CompaniesClient() {
-  const [companies, setCompanies] = useState<Company[] | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+export interface CompanyRow {
+  id: string;
+  name: string;
+  domain: string | null;
+  logoUrl: string | null;
+  active: boolean;
+  createdAt: string;
+  users: number;
+  hr: number;
+  employees: number;
+  awaiting: number;
+  avgProgress: number;
+  atRisk: number;
+  overdueSections: number;
+}
 
-  const load = () => companyApi.list().then(setCompanies).catch(() => setCompanies([]));
-  useEffect(() => { load(); }, []);
+export interface PersonRow {
+  id: string;
+  companyId: string;
+  fullName: string;
+  email: string;
+  role: 'ADMIN' | 'HR' | 'EMPLOYEE';
+  status: 'ACTIVE' | 'INACTIVE' | 'PENDING';
+  awaitingApproval?: boolean;
+  lastLogin?: string | null;
+}
 
-  const active = (companies ?? []).filter((c) => c.active).length;
+type Tab = 'ALL' | 'ACTIVE' | 'INACTIVE';
+type Sort = 'NAME' | 'NEWEST' | 'EMPLOYEES';
+
+const DOMAIN_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const STATUS_TONE: Record<PersonRow['status'], BadgeTone> = { ACTIVE: 'teal', PENDING: 'amber', INACTIVE: 'neutral' };
+
+/** Same clean-up the backend applies, so the form can show errors before a round trip. */
+function normalizeDomain(raw: string): string {
+  let d = raw.trim().toLowerCase().replace(/^https?:\/\//, '');
+  const at = d.lastIndexOf('@');
+  if (at >= 0) d = d.slice(at + 1);
+  return d.replace(/[/?#].*$/, '');
+}
+
+function validate(name: string, domain: string, logo: string): Record<string, string> {
+  const errors: Record<string, string> = {};
+  if (name.trim().length < 2 || name.trim().length > 100) errors.name = 'Enter a name between 2 and 100 characters.';
+  const d = normalizeDomain(domain);
+  if (d && !DOMAIN_RE.test(d)) errors.domain = 'Enter a valid domain such as acme.com.';
+  if (logo.trim() && !/^https?:\/\/\S+$/i.test(logo.trim())) errors.logo = 'Logo must be an http(s) URL.';
+  return errors;
+}
+
+function lastSeen(iso?: string | null): string {
+  if (!iso) return 'Never signed in';
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins || 1}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.round(hrs / 24);
+  return days < 30 ? `${days}d ago` : formatDate(iso);
+}
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+// ─── Logo tile ───────────────────────────────────────────────────────────────
+
+function Logo({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  if (url && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={url}
+        alt=""
+        width={size}
+        height={size}
+        onError={() => setFailed(true)}
+        className="shrink-0 rounded-cin-lg border border-border bg-white object-contain p-1"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return <Avatar name={name} size={size > 40 ? 'lg' : 'md'} tone="violet" />;
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+
+export function CompaniesClient({ companies, people }: { companies: CompanyRow[]; people: PersonRow[] }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+
+  const [search, setSearch] = useState('');
+  const [tab, setTab] = useState<Tab>('ALL');
+  const [sort, setSort] = useState<Sort>('NAME');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const selected = companies.find((c) => c.id === selectedId) ?? null;
+
+  const refresh = (message: string) => {
+    setNotice(message);
+    startTransition(() => router.refresh());
+  };
+
+  const counts = useMemo(() => ({
+    ALL: companies.length,
+    ACTIVE: companies.filter((c) => c.active).length,
+    INACTIVE: companies.filter((c) => !c.active).length,
+  }), [companies]);
+
+  const totalUsers = companies.reduce((n, c) => n + c.users, 0);
+  const totalEmployees = companies.reduce((n, c) => n + c.employees, 0);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return companies
+      .filter((c) => (tab === 'ALL' || (tab === 'ACTIVE') === c.active)
+        && (!q || c.name.toLowerCase().includes(q) || (c.domain ?? '').toLowerCase().includes(q)))
+      .sort((a, b) => sort === 'NAME' ? a.name.localeCompare(b.name)
+        : sort === 'NEWEST' ? new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          : b.employees - a.employees || a.name.localeCompare(b.name));
+  }, [companies, search, tab, sort]);
+
+  const tabs: { key: Tab; label: string }[] = [
+    { key: 'ALL', label: 'All' }, { key: 'ACTIVE', label: 'Active' }, { key: 'INACTIVE', label: 'Inactive' },
+  ];
 
   return (
     <div className="space-y-6 py-1">
       <PageHeader
         title="Companies"
-        subtitle="Each company is an isolated tenant with its own HR, employees, and stats. The course catalog is shared."
-        actions={<Button size="lg" onClick={() => setModalOpen(true)}><Plus size={15} /> Add company</Button>}
+        subtitle="Each company is an isolated tenant with its own HR, employees and progress. The course catalog is shared."
+        actions={<Button size="lg" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add company</Button>}
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard icon={Building} value={companies?.length ?? 0} label="Companies" tone="cyan" />
-        <StatCard icon={Building} value={active} label="Active" tone="teal" />
+      {notice && (
+        <div role="status" className="flex items-center gap-3 rounded-cin-lg border border-teal/30 bg-teal/10 px-4 py-3 text-sm font-semibold text-teal">
+          <CheckCircle2 size={16} className="shrink-0" />
+          <p className="flex-1">{notice}</p>
+          <button onClick={() => setNotice(null)} className="text-teal/70 hover:text-teal" aria-label="Dismiss">✕</button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard icon={Building2} tone="cyan" value={counts.ALL} label="Companies" hint={`${counts.ACTIVE} active`} />
+        <StatCard icon={Power} tone={counts.INACTIVE ? 'amber' : 'teal'} value={counts.INACTIVE} label="Inactive"
+          hint={counts.INACTIVE ? 'Users can’t sign in' : 'All companies active'} />
+        <StatCard icon={Users} tone="violet" value={totalUsers} label="Total users" hint="HR and employees" />
+        <StatCard icon={UserCheck} tone="teal" value={totalEmployees} label="Employees" hint="Across all companies" />
       </div>
 
-      <Card padding="none">
-        <div className="hidden grid-cols-[2fr_1.5fr_1fr_1fr] gap-4 border-b border-border px-5 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-text3 md:grid">
-          <span>Company</span><span>Domain</span><span>Status</span><span>Created</span>
-        </div>
-        {companies === null ? (
-          <p className="px-5 py-6 text-center text-sm font-semibold text-text2">Loading…</p>
-        ) : companies.length === 0 ? (
-          <p className="px-5 py-10 text-center text-sm font-semibold text-text2">No companies yet. Add your first one.</p>
-        ) : (
-          <ul>
-            {companies.map((c, idx) => (
-              <li key={c.id} className={idx < companies.length - 1 ? 'border-b border-border' : ''}>
-                <div className="grid grid-cols-1 items-center gap-2 px-5 py-3.5 md:grid-cols-[2fr_1.5fr_1fr_1fr] md:gap-4">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan"><Building size={16} /></span>
-                    <span className="font-display text-[14px] font-bold text-text">{c.name}</span>
-                  </div>
-                  <span className="text-[13px] font-medium text-text2">{c.domain ?? '—'}</span>
-                  <span><Badge tone={c.active ? 'teal' : 'rose'}>{c.active ? 'Active' : 'Inactive'}</Badge></span>
-                  <span className="text-[12.5px] font-medium text-text3">{new Date(c.createdAt).toLocaleDateString()}</span>
-                </div>
-              </li>
+      {/* Toolbar */}
+      <Card padding="md">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex-1">
+            <Input icon={Search} placeholder="Search by company name or domain…" value={search}
+              onChange={(e) => setSearch(e.target.value)} aria-label="Search companies" />
+          </div>
+          <div role="tablist" aria-label="Filter by status" className="flex gap-1.5">
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                role="tab"
+                aria-selected={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={cn(
+                  'inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-colors',
+                  tab === t.key ? 'border-border2 bg-cyan-dim text-cyan' : 'border-border text-text3 hover:border-border2 hover:text-text2',
+                )}
+              >
+                {t.label}
+                <span className="rounded-full bg-cyan/10 px-1.5 text-[11px] font-extrabold text-text3">{counts[t.key]}</span>
+              </button>
             ))}
-          </ul>
+          </div>
+          <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="lg:w-48" aria-label="Sort companies">
+            <option value="NAME">Sort: Name</option>
+            <option value="NEWEST">Sort: Newest</option>
+            <option value="EMPLOYEES">Sort: Most employees</option>
+          </Select>
+        </div>
+      </Card>
+
+      {/* Table */}
+      <Card padding="none" className="overflow-hidden">
+        {companies.length === 0 ? (
+          <div className="px-5 py-14 text-center">
+            <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><Building2 size={22} /></span>
+            <p className="font-display text-[15px] font-extrabold text-text">No companies yet</p>
+            <p className="mt-1 text-[12.5px] font-medium text-text3">Add your first company to start onboarding HR and employees.</p>
+            <Button className="mt-4" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add company</Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse">
+              <thead>
+                <tr className="border-b border-border bg-cyan/[0.02]">
+                  {[
+                    ['Company', ''], ['Status', ''], ['HR', 'text-right'], ['Employees', 'text-right'],
+                    ['Progress', ''], ['At risk', 'text-right'], ['Created', ''], ['', ''],
+                  ].map(([h, align], i) => (
+                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', align)}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {visible.length === 0 ? (
+                  <tr><td colSpan={8} className="px-5 py-12 text-center text-sm font-semibold text-text3">No companies match these filters.</td></tr>
+                ) : visible.map((c) => (
+                  <tr
+                    key={c.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedId(c.id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(c.id); }}
+                    className={cn(
+                      'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer',
+                      'focus-visible:bg-cyan-dimmer focus-visible:outline-none',
+                      !c.active && 'opacity-70',
+                    )}
+                  >
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center gap-3">
+                        <Logo name={c.name} url={c.logoUrl} size={36} />
+                        <div className="min-w-0">
+                          <div className="truncate text-[13.5px] font-bold text-text">{c.name}</div>
+                          <div className="truncate text-[11.5px] font-semibold text-text3">{c.domain ?? 'No domain set'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-3.5">
+                      <Badge tone={c.active ? 'teal' : 'neutral'} dot>{c.active ? 'Active' : 'Inactive'}</Badge>
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums">
+                      {c.hr === 0 ? <span className="text-amber">None</span> : <span className="text-text">{c.hr}</span>}
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">
+                      {c.employees}
+                      {c.awaiting > 0 && <span className="ml-2 rounded-full bg-amber px-1.5 py-0.5 text-[10px] font-extrabold text-black" title="Access requests waiting">+{c.awaiting}</span>}
+                    </td>
+                    <td className="px-5 py-3.5">
+                      {c.employees === 0 ? (
+                        <span className="text-[12px] font-semibold text-text3">—</span>
+                      ) : (
+                        <div className="flex w-36 items-center gap-2.5">
+                          <ProgressBar value={c.avgProgress} className="flex-1" />
+                          <span className="w-9 text-right text-[12px] font-bold tabular-nums text-text2">{c.avgProgress}%</span>
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-right">
+                      {c.atRisk > 0 ? <Badge tone="rose">{c.atRisk}</Badge> : <span className="text-[12px] font-semibold text-text3">{c.employees > 0 ? '0' : '—'}</span>}
+                    </td>
+                    <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{formatDate(c.createdAt)}</td>
+                    <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {companies.length > 0 && (
+          <div className="border-t border-border px-5 py-3 text-[12px] font-bold text-text3">
+            Showing {visible.length} of {companies.length} {companies.length === 1 ? 'company' : 'companies'}
+          </div>
         )}
       </Card>
 
-      {modalOpen && (
-        <AddCompanyModal onClose={() => setModalOpen(false)} onCreated={() => { setModalOpen(false); load(); }} />
-      )}
+      <CompanyDrawer
+        key={selected?.id ?? 'none'}
+        company={selected}
+        people={people}
+        onClose={() => setSelectedId(null)}
+        onChanged={refresh}
+      />
+
+      <CreateCompanyDrawer
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(name) => { setCreateOpen(false); refresh(`${name} was created. Add its HR from User Management.`); }}
+      />
     </div>
   );
 }
 
-function AddCompanyModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+// ─── Shared form fields ──────────────────────────────────────────────────────
+
+function CompanyFields({ name, domain, logo, setName, setDomain, setLogo, errors }: {
+  name: string; domain: string; logo: string;
+  setName: (v: string) => void; setDomain: (v: string) => void; setLogo: (v: string) => void;
+  errors: Record<string, string>;
+}) {
+  return (
+    <div className="space-y-4">
+      <Field label="Company name" error={errors.name}>
+        <Input value={name} maxLength={100} placeholder="Acme Corporation" invalid={!!errors.name}
+          onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field
+        label="Email domain"
+        error={errors.domain}
+        hint="People who register with this email domain are matched to the company. Must be unique."
+      >
+        <Input icon={Globe} value={domain} placeholder="acme.com" invalid={!!errors.domain}
+          onChange={(e) => setDomain(e.target.value)} />
+      </Field>
+      <Field label="Logo URL (optional)" error={errors.logo}>
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <Input icon={ImageIcon} value={logo} placeholder="https://…/logo.png" invalid={!!errors.logo}
+              onChange={(e) => setLogo(e.target.value)} />
+          </div>
+          {logo.trim() && !errors.logo && <Logo key={logo} name={name || '?'} url={logo.trim()} size={40} />}
+        </div>
+      </Field>
+    </div>
+  );
+}
+
+function Alert({ children }: { children: React.ReactNode }) {
+  return (
+    <div role="alert" className="flex gap-2.5 rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">
+      <AlertCircle size={15} className="mt-0.5 shrink-0" />{children}
+    </div>
+  );
+}
+
+// ─── Create ──────────────────────────────────────────────────────────────────
+
+function CreateCompanyDrawer({ open, onClose, onCreated }: {
+  open: boolean; onClose: () => void; onCreated: (name: string) => void;
+}) {
   const [name, setName] = useState('');
   const [domain, setDomain] = useState('');
+  const [logo, setLogo] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const reset = () => { setName(''); setDomain(''); setLogo(''); setErrors({}); setError(null); };
+  const close = () => { reset(); onClose(); };
+
   const submit = async () => {
-    if (!name.trim()) return setError('Enter a company name.');
-    setError(null);
+    const v = validate(name, domain, logo);
+    setErrors(v);
+    if (Object.keys(v).length) return;
     setSaving(true);
+    setError(null);
     try {
-      await companyApi.create({ name: name.trim(), domain: domain.trim() || undefined });
-      onCreated();
+      await companyApi.create({
+        name: name.trim(),
+        domain: normalizeDomain(domain) || undefined,
+        logoUrl: logo.trim() || undefined,
+      });
+      const created = name.trim();
+      reset();
+      onCreated(created);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create the company.');
+      setError(e instanceof ApiError ? e.message : 'Could not create the company. Please try again.');
+    } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
-      <Card glow padding="none" className="w-full max-w-[440px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-border px-6 py-5">
-          <div>
-            <h3 className="font-display text-lg font-extrabold text-text">Add company</h3>
-            <p className="mt-0.5 text-[12.5px] font-medium text-text2">A new isolated tenant. Add an HR for it from User Management.</p>
-          </div>
-          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
+    <Drawer
+      open={open}
+      onClose={close}
+      title="Add a company"
+      subtitle="Create a new tenant. You can add HR and employees next."
+      leading={<span className="flex h-11 w-11 items-center justify-center rounded-cin-lg bg-cyan/10 text-cyan"><Building2 size={20} /></span>}
+      footer={
+        <div className="flex gap-2.5">
+          <Button variant="secondary" className="w-full" onClick={close}>Cancel</Button>
+          <Button className="w-full" loading={saving} disabled={saving} onClick={submit}>Create company</Button>
         </div>
-        <div className="space-y-4 px-6 py-5">
-          {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
-          <Field label="Company name"><Input placeholder="Acme Corp" value={name} onChange={(e) => setName(e.target.value)} /></Field>
-          <Field label="Email domain (optional)"><Input placeholder="acme.com" value={domain} onChange={(e) => setDomain(e.target.value)} /></Field>
-        </div>
-        <div className="flex justify-end gap-3 border-t border-border px-6 py-4">
-          <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={submit} disabled={saving}>{saving ? 'Creating…' : 'Create company'}</Button>
-        </div>
-      </Card>
+      }
+    >
+      <div className="space-y-5">
+        {error && <Alert>{error}</Alert>}
+        <CompanyFields name={name} domain={domain} logo={logo} setName={setName} setDomain={setDomain} setLogo={setLogo} errors={errors} />
+      </div>
+    </Drawer>
+  );
+}
+
+// ─── Details / edit / status / delete ────────────────────────────────────────
+
+function Tile({ label, children, tone }: { label: string; children: React.ReactNode; tone?: 'rose' }) {
+  return (
+    <div className="rounded-cin border border-border bg-cyan-dimmer px-3.5 py-3">
+      <div className="text-[10.5px] font-extrabold uppercase tracking-wider text-text3">{label}</div>
+      <div className={cn('mt-1 font-display text-[20px] font-extrabold leading-none', tone === 'rose' ? 'text-rose' : 'text-text')}>{children}</div>
     </div>
+  );
+}
+
+function CompanyDrawer({ company, people, onClose, onChanged }: {
+  company: CompanyRow | null;
+  people: PersonRow[];
+  onClose: () => void;
+  onChanged: (message: string) => void;
+}) {
+  const [name, setName] = useState(company?.name ?? '');
+  const [domain, setDomain] = useState(company?.domain ?? '');
+  const [logo, setLogo] = useState(company?.logoUrl ?? '');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'save' | 'status' | 'delete' | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [typed, setTyped] = useState('');
+
+  if (!company) return <Drawer open={false} onClose={onClose} title="" children={null} />;
+
+  const hrPeople = people.filter((p) => p.companyId === company.id && p.role === 'HR');
+  const changed = name.trim() !== company.name
+    || normalizeDomain(domain) !== (company.domain ?? '')
+    || logo.trim() !== (company.logoUrl ?? '');
+
+  const run = async (kind: NonNullable<typeof busy>, task: () => Promise<string>) => {
+    setBusy(kind);
+    setError(null);
+    try {
+      const message = await task();
+      onClose();
+      onChanged(message);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : e instanceof Error ? e.message : 'Something went wrong');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = () => {
+    const v = validate(name, domain, logo);
+    setErrors(v);
+    if (Object.keys(v).length) return;
+    return run('save', async () => {
+      await companyApi.update(company.id, {
+        name: name.trim(),
+        domain: normalizeDomain(domain),   // '' clears it
+        logoUrl: logo.trim(),
+      });
+      return `${name.trim()} updated.`;
+    });
+  };
+
+  const toggleActive = () => run('status', async () => {
+    await companyApi.update(company.id, { active: !company.active });
+    return company.active
+      ? `${company.name} deactivated. Its users can no longer sign in.`
+      : `${company.name} reactivated.`;
+  });
+
+  const remove = () => run('delete', async () => {
+    await companyApi.remove(company.id);
+    return `${company.name} was deleted.`;
+  });
+
+  const deleteBlocked = company.users > 0;
+
+  return (
+    <Drawer
+      open
+      onClose={onClose}
+      leading={<Logo name={company.name} url={company.logoUrl} />}
+      title={company.name}
+      subtitle={
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{company.domain ?? 'No domain set'}</span>
+          <Badge tone={company.active ? 'teal' : 'neutral'} dot>{company.active ? 'Active' : 'Inactive'}</Badge>
+        </span>
+      }
+      footer={
+        <div className="flex gap-2.5">
+          <Button variant="secondary" className="w-full" onClick={onClose}>Close</Button>
+          <Button className="w-full" loading={busy === 'save'} disabled={!changed || busy !== null} onClick={save}>Save changes</Button>
+        </div>
+      }
+    >
+      <div className="space-y-7">
+        {error && <Alert>{error}</Alert>}
+
+        {/* Overview */}
+        <section>
+          <h3 className="mb-3 text-[12px] font-extrabold uppercase tracking-wider text-text2">Overview</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <Tile label="Users">{company.users}</Tile>
+            <Tile label="Employees">{company.employees}</Tile>
+            <Tile label="Avg progress">{company.employees ? `${company.avgProgress}%` : '—'}</Tile>
+            <Tile label="At risk" tone={company.atRisk ? 'rose' : undefined}>{company.atRisk}</Tile>
+          </div>
+          <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-text3">
+            <Clock size={12} /> Created {formatDate(company.createdAt)}
+            {company.overdueSections > 0 && <span className="text-rose">· {plural(company.overdueSections, 'overdue section')}</span>}
+          </p>
+        </section>
+
+        {/* HR contacts */}
+        <section>
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">HR contacts</h3>
+            <Link href="/dashboard/admin/users" className="text-[12px] font-extrabold text-cyan hover:underline">Manage users</Link>
+          </div>
+          {hrPeople.length === 0 ? (
+            <div className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
+              No HR user yet. Add one from User Management so this company can manage its employees.
+            </div>
+          ) : (
+            <ul className="overflow-hidden rounded-cin border border-border">
+              {hrPeople.map((p, i) => (
+                <li key={p.id} className={cn('flex items-center gap-3 px-3.5 py-3', i < hrPeople.length - 1 && 'border-b border-border')}>
+                  <Avatar name={p.fullName} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[13px] font-bold text-text">{p.fullName}</div>
+                    <div className="truncate text-[11.5px] font-semibold text-text3">{p.email} · {lastSeen(p.lastLogin)}</div>
+                  </div>
+                  <Badge tone={STATUS_TONE[p.status]}>{p.status.toLowerCase()}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Edit */}
+        <section>
+          <h3 className="mb-3 text-[12px] font-extrabold uppercase tracking-wider text-text2">Company details</h3>
+          <CompanyFields name={name} domain={domain} logo={logo} setName={setName} setDomain={setDomain} setLogo={setLogo} errors={errors} />
+        </section>
+
+        {/* Status */}
+        <section className="rounded-cin-lg border border-border p-4">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">
+            {company.active ? 'Deactivate company' : 'Reactivate company'}
+          </h3>
+          <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+            {company.active
+              ? 'Blocks every HR and employee of this company from signing in. Nothing is deleted, and you can reactivate at any time.'
+              : 'Lets this company’s HR and employees sign in again.'}
+          </p>
+          <Button
+            size="sm"
+            variant={company.active ? 'danger' : 'secondary'}
+            className="mt-3"
+            loading={busy === 'status'}
+            disabled={busy !== null}
+            onClick={toggleActive}
+          >
+            <Power size={14} /> {company.active ? 'Deactivate' : 'Reactivate'}
+          </Button>
+        </section>
+
+        {/* Delete */}
+        <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.04] p-4">
+          <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wider text-rose">
+            <AlertTriangle size={13} /> Delete company
+          </h3>
+          {deleteBlocked ? (
+            <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+              A company can only be deleted when it has no users. This one has {plural(company.users, 'user')}. Remove
+              them first, or deactivate the company instead.
+            </p>
+          ) : !confirmDelete ? (
+            <>
+              <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+                Permanently removes this company and its settings. This can’t be undone.
+              </p>
+              <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={14} /> Delete company
+              </Button>
+            </>
+          ) : (
+            <div className="mt-2 space-y-3">
+              <p className="text-[12.5px] font-medium text-text2">
+                Type <strong className="text-text">{company.name}</strong> to confirm.
+              </p>
+              <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={company.name} aria-label="Type the company name to confirm" />
+              <div className="flex gap-2">
+                <Button size="sm" variant="secondary" onClick={() => { setConfirmDelete(false); setTyped(''); }}>Cancel</Button>
+                <Button size="sm" variant="danger" loading={busy === 'delete'}
+                  disabled={typed.trim().toLowerCase() !== company.name.toLowerCase() || busy !== null} onClick={remove}>
+                  <Trash2 size={14} /> Delete permanently
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </Drawer>
   );
 }

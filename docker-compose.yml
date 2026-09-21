@@ -9,29 +9,29 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5544:5432"          # host 5544 -> container 5432 (avoids local 5432/5433 clashes)
+      - "5544:5432" # host 5544 -> container 5432 (avoids local 5432/5433 clashes)
     volumes:
       - lms-pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d lms"]
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d lms" ]
       interval: 10s
       timeout: 5s
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     container_name: lms-minio
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
-      - "9000:9000"          # S3 API
-      - "9001:9001"          # web console
+      - "9000:9000" # S3 API
+      - "9001:9001" # web console
     volumes:
       - lms-minio:/data
     healthcheck:
-      test: ["CMD-SHELL", "mc ready local || exit 1"]
+      test: [ "CMD-SHELL", "mc ready local || exit 1" ]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -53,6 +53,9 @@ services:
       # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged.
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       MAIL_ENABLED: ${MAIL_ENABLED:-false}
+      # Daily overdue/reminder emails to employees + HR. Off by default because the
+      # demo seed users have real-looking addresses; set true once real users exist.
+      DEADLINE_EMAILS_ENABLED: ${DEADLINE_EMAILS_ENABLED:-false}
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}
@@ -68,7 +71,7 @@ services:
       S3_BUCKET: lms-videos
       S3_PATH_STYLE: "true"
     ports:
-      - "8081:8080"          # host 8081 -> container 8080 (local 8080 is taken)
+      - "8081:8080" # host 8081 -> container 8080 (local 8080 is taken)
     depends_on:
       db:
         condition: service_healthy

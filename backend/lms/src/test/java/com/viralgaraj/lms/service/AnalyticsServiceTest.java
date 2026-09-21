@@ -133,7 +133,7 @@ class AnalyticsServiceTest {
         b.setDepartment(Department.builder().company(acme).name("Eng").build());
         stubSummaries(List.of(view(a, "on-pace", 40, 0), view(b, "at-risk", 60, 1)));
 
-        List<DeptRow> rows = analyticsService.byDepartment(null);
+        List<DeptRow> rows = analyticsService.byDepartment(null, null);
         assertThat(rows).singleElement().satisfies(r -> {
             assertThat(r.department()).isEqualTo("Eng");
             assertThat(r.avg()).isEqualTo(50);
@@ -192,5 +192,62 @@ class AnalyticsServiceTest {
             assertThat(r.passRate()).isEqualTo(67);        // 2 of 3 passed on first try
             assertThat(r.avgAttempts()).isEqualTo(1.3);    // 4 attempts / 3 users
         });
+    }
+
+    @Test
+    void byCourseAndOverdueOmitCoursesNoInScopeEmployeeTakes() {
+        TestSecurity.asAdmin();
+        Course taken = Fixtures.course("taken", 1, null, 2);
+        Course notTaken = Fixtures.course("not-taken", 2, null, 2);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(taken, notTaken));
+        User a = Fixtures.employee(acme, "Ann");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
+        when(progressCalculationService.summarize(any(), any(), any()))
+                .thenReturn(view(a, "on-pace", 50, 0, cpv("taken", 50, 0, "on-pace")));
+
+        assertThat(analyticsService.byCourse(null, null)).extracting(CourseAvgRow::slug).containsExactly("taken");
+        assertThat(analyticsService.funnel(null, null)).extracting(FunnelRow::slug).containsExactly("taken");
+        assertThat(analyticsService.overdueByCourse(null, null)).extracting(OverdueRow::slug).containsExactly("taken");
+    }
+
+    @Test
+    void velocityLastBucketCoversPreviousSixDaysToo() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        Section s = Fixtures.course("c", 1, null, 1).getSections().get(0);
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
+        when(videoProgressRepository.findAll()).thenReturn(List.of(
+                Fixtures.completedVideo(a, s, Instant.now().minus(java.time.Duration.ofDays(4)))));
+
+        List<VelocityPoint> points = analyticsService.velocity(null, null, 8);
+        assertThat(points.get(7).lessons()).isEqualTo(1);
+        assertThat(points.stream().mapToInt(VelocityPoint::lessons).sum()).isEqualTo(1);
+    }
+
+    @Test
+    void quizStatsOmitsQuizzesWithoutAttemptsInScope() {
+        TestSecurity.asAdmin();
+        User e1 = Fixtures.employee(acme, "E1");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(e1));
+        Course course = Fixtures.course("c", 1, null, 1);
+        Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Quiz", 60,
+                com.viralgaraj.lms.domain.enums.QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findAll()).thenReturn(List.of(quiz));
+        when(attemptRepository.findByQuiz(quiz)).thenReturn(List.of());
+
+        assertThat(analyticsService.quizStats(null, null)).isEmpty();
+    }
+
+    @Test
+    void atRiskListsWorstFirstAndOnlyAtRisk() {
+        TestSecurity.asAdmin();
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        User c = Fixtures.employee(acme, "Cy");
+        stubSummaries(List.of(view(a, "at-risk", 30, 2), view(b, "at-risk", 20, 5), view(c, "on-pace", 90, 0)));
+
+        List<AtRiskRow> rows = analyticsService.atRisk(null, null, 6);
+        assertThat(rows).extracting(AtRiskRow::name).containsExactly(b.getFullName(), a.getFullName());
+        assertThat(rows.get(0).overdue()).isEqualTo(5);
     }
 }

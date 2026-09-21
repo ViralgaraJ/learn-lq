@@ -60,6 +60,11 @@ public class User extends Auditable {
     @Column(name = "joined_at", nullable = false)
     private LocalDate joinedAt;
 
+    /** True for a self-registered request that an admin/HR has not approved or rejected yet. */
+    @Column(name = "awaiting_approval", nullable = false)
+    @Builder.Default
+    private boolean awaitingApproval = false;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 }

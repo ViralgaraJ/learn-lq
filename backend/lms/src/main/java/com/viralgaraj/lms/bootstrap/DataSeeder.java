@@ -492,7 +492,7 @@ public class DataSeeder implements ApplicationRunner {
                         "Anyone still in the Self-Awareness Foundation course should aim to wrap up by June 30 to stay on schedule.",
                         Audience.employees, "2026-06-15T14:30:00.000Z"),
                 new B("HR: new at-risk escalation workflow",
-                        "At-risk learners now surface in your Notifications feed. Please follow up within 48 hours of an alert.",
+                        "At-risk employees now surface in your Notifications feed. Please follow up within 48 hours of an alert.",
                         Audience.hr, "2026-06-10T11:15:00.000Z"));
 
         for (B b : broadcasts) {

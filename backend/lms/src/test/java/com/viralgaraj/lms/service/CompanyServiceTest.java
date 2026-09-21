@@ -28,6 +28,7 @@ import static org.mockito.Mockito.when;
 class CompanyServiceTest {
 
     @Mock CompanyRepository companyRepository;
+    @Mock com.viralgaraj.lms.repository.UserRepository userRepository;
     @InjectMocks CompanyService companyService;
 
     private Company withId(Company c) {
@@ -88,6 +89,102 @@ class CompanyServiceTest {
         when(companyRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
         assertThat(companyService.create(new CreateCompanyRequest("Acme", "acme.com", null)).domain())
                 .isEqualTo("acme.com");
+    }
+
+    @Test
+    void createNormalizesPastedDomainAndRejectsInvalidOnes() {
+        when(companyRepository.existsByNameIgnoreCase(any())).thenReturn(false);
+        when(companyRepository.save(any())).thenAnswer(inv -> withId(inv.getArgument(0)));
+
+        assertThat(companyService.create(new CreateCompanyRequest("A1", "HTTPS://Acme.COM/path", null)).domain())
+                .isEqualTo("acme.com");
+        assertThat(companyService.create(new CreateCompanyRequest("A2", "hr@acme.com", null)).domain())
+                .isEqualTo("acme.com");
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("A3", "not a domain", null)))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("A4", "localhost", null)))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+    }
+
+    @Test
+    void createRejectsDomainOwnedByAnotherCompany() {
+        Company other = withId(Fixtures.company("Other"));
+        when(companyRepository.existsByNameIgnoreCase(any())).thenReturn(false);
+        when(companyRepository.findByDomainIgnoreCase("acme.com")).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("Acme", "acme.com", null)))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void createRejectsBadNameAndLogo() {
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("A", null, null)))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+        when(companyRepository.existsByNameIgnoreCase(any())).thenReturn(false);
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("Acme", null, "javascript:alert(1)")))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+    }
+
+    @Test
+    void updateRejectsRenameOntoAnotherCompanyButAllowsKeepingOwnName() {
+        Company acme = withId(Fixtures.company("Acme"));
+        Company beta = withId(Fixtures.company("Beta"));
+        when(companyRepository.findById(acme.getId())).thenReturn(Optional.of(acme));
+        when(companyRepository.findByNameIgnoreCase("Beta")).thenReturn(Optional.of(beta));
+        when(companyRepository.findByNameIgnoreCase("ACME")).thenReturn(Optional.of(acme));
+
+        assertThatThrownBy(() -> companyService.update(acme.getId(), new UpdateCompanyRequest("Beta", null, null, null)))
+                .isInstanceOf(ConflictException.class);
+        companyService.update(acme.getId(), new UpdateCompanyRequest("ACME", null, null, null));
+        assertThat(acme.getName()).isEqualTo("ACME");
+    }
+
+    @Test
+    void updateRejectsDomainTakenByAnotherCompany() {
+        Company acme = withId(Fixtures.company("Acme"));
+        Company beta = withId(Fixtures.company("Beta"));
+        when(companyRepository.findById(acme.getId())).thenReturn(Optional.of(acme));
+        when(companyRepository.findByDomainIgnoreCase("beta.com")).thenReturn(Optional.of(beta));
+
+        assertThatThrownBy(() -> companyService.update(acme.getId(), new UpdateCompanyRequest(null, "beta.com", null, null)))
+                .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void deleteRemovesAnEmptyCompany() {
+        Company empty = withId(Fixtures.company("Empty"));
+        com.viralgaraj.lms.TestSecurity.asAdmin();
+        when(companyRepository.findById(empty.getId())).thenReturn(Optional.of(empty));
+        when(userRepository.countByCompany_Id(empty.getId())).thenReturn(0L);
+
+        companyService.delete(empty.getId());
+
+        org.mockito.Mockito.verify(companyRepository).delete(empty);
+        com.viralgaraj.lms.TestSecurity.clear();
+    }
+
+    @Test
+    void deleteIsRefusedWhenCompanyHasUsers() {
+        Company busy = withId(Fixtures.company("Busy"));
+        com.viralgaraj.lms.TestSecurity.asAdmin();
+        when(companyRepository.findById(busy.getId())).thenReturn(Optional.of(busy));
+        when(userRepository.countByCompany_Id(busy.getId())).thenReturn(3L);
+
+        assertThatThrownBy(() -> companyService.delete(busy.getId())).isInstanceOf(ConflictException.class)
+                .hasMessageContaining("3 users");
+        org.mockito.Mockito.verify(companyRepository, org.mockito.Mockito.never()).delete(any());
+        com.viralgaraj.lms.TestSecurity.clear();
+    }
+
+    @Test
+    void deleteIsRefusedForTheCallersOwnCompany() {
+        Company mine = withId(Fixtures.company("Mine"));
+        com.viralgaraj.lms.TestSecurity.as(com.viralgaraj.lms.domain.enums.Role.ADMIN, UUID.randomUUID(), mine.getId());
+        when(companyRepository.findById(mine.getId())).thenReturn(Optional.of(mine));
+
+        assertThatThrownBy(() -> companyService.delete(mine.getId()))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.BadRequestException.class);
+        com.viralgaraj.lms.TestSecurity.clear();
     }
 
     @Test

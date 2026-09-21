@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -267,5 +269,101 @@ class AuthServiceTest {
     void logoutIgnoresBlankToken() {
         authService.logout("  ");
         verify(refreshTokenRepository, never()).findByTokenHash(any());
+    }
+
+    // ── Deactivated companies ────────────────────────────────────────────────
+
+    @Test
+    void loginIsBlockedWhenTheCompanyIsDeactivated() {
+        User u = activeUser("hash");
+        u.getCompany().setActive(false);
+        when(userRepository.findByEmailIgnoreCase(u.getEmail())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest(u.getEmail(), "pw"), "ua", "ip"))
+                .isInstanceOf(UnauthorizedException.class).hasMessageContaining("deactivated");
+    }
+
+    @Test
+    void platformAdminCanStillLoginWhenTheirCompanyIsDeactivated() {
+        User admin = activeUser("hash");
+        admin.setRole(Role.ADMIN);
+        admin.getCompany().setActive(false);
+        when(userRepository.findByEmailIgnoreCase(admin.getEmail())).thenReturn(Optional.of(admin));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+
+        assertThat(authService.login(new LoginRequest(admin.getEmail(), "pw"), "ua", "ip")).isNotNull();
+    }
+
+    @Test
+    void oauthAndRefreshAreBlockedWhenTheCompanyIsDeactivated() {
+        User u = activeUser("hash");
+        u.getCompany().setActive(false);
+        when(userRepository.findByEmailIgnoreCase(u.getEmail())).thenReturn(Optional.of(u));
+
+        assertThatThrownBy(() -> authService.oauthCallback(
+                new com.viralgaraj.lms.dto.AuthDtos.OAuthCallbackRequest(u.getEmail(), "n", null, "google", "g"), "ua", "ip"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    // ── Access-request approval flow ─────────────────────────────────────────
+
+    @Test
+    void registerFlagsRequestAndNotifiesCompanyHrAndAdmins() {
+        User hr = Fixtures.user(acme, Role.HR, "Hana Boss");
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root Admin");
+        User inactiveHr = Fixtures.user(acme, Role.HR, "Old Hr");
+        inactiveHr.setStatus(UserStatus.INACTIVE);
+        when(userRepository.existsByEmailIgnoreCase("new.hire@acme.com")).thenReturn(false);
+        when(companyRepository.findByDomainIgnoreCase("acme.com")).thenReturn(Optional.of(acme));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.HR))
+                .thenReturn(java.util.List.of(hr, inactiveHr));
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN)).thenReturn(java.util.List.of(admin));
+
+        authService.register(new RegisterRequest("New Hire", "new.hire@acme.com", null));
+
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(saved.capture());
+        assertThat(saved.getValue().isAwaitingApproval()).isTrue();
+        verify(emailService).sendAccessRequestNotice(hr, saved.getValue());
+        verify(emailService).sendAccessRequestNotice(admin, saved.getValue());
+        verify(emailService, never()).sendAccessRequestNotice(eq(inactiveHr), any());
+    }
+
+    @Test
+    void oauthCannotSkipApprovalForSelfRegisteredRequest() {
+        User pending = Fixtures.user(acme, Role.EMPLOYEE, "New Hire");
+        pending.setStatus(UserStatus.PENDING);
+        pending.setAwaitingApproval(true);
+        when(userRepository.findByEmailIgnoreCase(pending.getEmail())).thenReturn(Optional.of(pending));
+
+        assertThatThrownBy(() -> authService.oauthCallback(
+                new com.viralgaraj.lms.dto.AuthDtos.OAuthCallbackRequest(pending.getEmail(), "New Hire", null, "google", "g-1"), "ua", "ip"))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.AwaitingApprovalException.class);
+        assertThat(pending.getStatus()).isEqualTo(UserStatus.PENDING);
+    }
+
+    @Test
+    void oauthStillActivatesAnInvitedPendingAccount() {
+        User invited = Fixtures.user(acme, Role.EMPLOYEE, "Invited Person");
+        invited.setStatus(UserStatus.PENDING);
+        when(userRepository.findByEmailIgnoreCase(invited.getEmail())).thenReturn(Optional.of(invited));
+        when(oauthAccountRepository.existsByUserAndProvider(invited, "google")).thenReturn(true);
+
+        authService.oauthCallback(new com.viralgaraj.lms.dto.AuthDtos.OAuthCallbackRequest(invited.getEmail(), "Invited", null, "google", "g-1"), "ua", "ip");
+
+        assertThat(invited.getStatus()).isEqualTo(UserStatus.ACTIVE);
+    }
+
+    @Test
+    void sendApprovalStoresTokenAndEmailsApprovalWording() {
+        User user = Fixtures.employee(acme, "New Hire");
+
+        authService.sendApproval(user);
+
+        verify(authTokenRepository).save(any());
+        verify(emailService).sendApproval(eq(user), anyString());
+        verify(emailService, never()).sendInvite(any(), any());
     }
 }

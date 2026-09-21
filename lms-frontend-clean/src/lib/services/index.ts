@@ -9,8 +9,10 @@ export { companyApi, type CompanyApi, type NewCompanyInput, type UpdateCompanyIn
 export { analyticsApi, type AnalyticsScope } from './analytics';
 export { scheduleApi, readProgramStartDate, type ScheduleApi } from './schedules';
 export { progressApi, type ProgressApi } from './progress';
-export { departmentApi, readDepartments, type DepartmentApi } from './departments';
+export { departmentApi, departmentAdminApi, readDepartments, type DepartmentApi, type DepartmentDetail } from './departments';
 export { employeeApi, type EmployeeApi, type NewEmployeeInput, type BulkImportResult, type BulkImportRowResult } from './employees';
+export { emailSettingsApi, type EmailSettings, type EmailSettingsInput, type EmailKind, type EmailTemplate } from './emailSettings';
+export { accessRequestApi, type AccessRequest } from './accessRequests';
 export { notificationApi, type NotificationApi } from './notifications';
 export { courseApi, type CourseApi, type CompanySectionConfig } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';

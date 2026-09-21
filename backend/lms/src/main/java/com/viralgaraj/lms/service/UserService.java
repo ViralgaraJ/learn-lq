@@ -68,18 +68,90 @@ public class UserService {
 
     @Transactional
     public UserResponse update(UUID id, UpdateUserRequest req) {
+        return update(id, req, null);
+    }
+
+    /** {@code actorId} is the admin making the change (null when unknown); admins can't lock themselves out. */
+    @Transactional
+    public UserResponse update(UUID id, UpdateUserRequest req, UUID actorId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("User", id));
+        if (user.getRole() == Role.ADMIN && (req.role() != null || req.status() != null || req.email() != null)) {
+            throw new BadRequestException("Admin accounts can't be changed here.");
+        }
+        if (id.equals(actorId) && (req.role() != null || req.status() != null)) {
+            throw new BadRequestException("You can't change your own role or status.");
+        }
+        if (req.fullName() != null) {
+            String name = req.fullName().trim();
+            if (name.length() < 2 || name.length() > 100) {
+                throw new BadRequestException("Name must be 2 to 100 characters.");
+            }
+            user.setFullName(name);
+        }
+        if (req.email() != null) {
+            String email = req.email().trim().toLowerCase();
+            if (email.isEmpty()) {
+                throw new BadRequestException("Email can't be empty.");
+            }
+            if (!email.equalsIgnoreCase(user.getEmail())) {
+                if (userRepository.existsByEmailIgnoreCase(email)) {
+                    throw new ConflictException("A user with this email already exists: " + email);
+                }
+                user.setEmail(email);
+            }
+        }
+        if (user.isAwaitingApproval() && (req.role() != null || req.status() != null)) {
+            throw new BadRequestException("This is a pending access request. Approve or reject it first.");
+        }
         if (req.role() != null) {
             user.setRole(parseRole(req.role()));
         }
         if (req.status() != null) {
-            user.setStatus(parseStatus(req.status()));
+            UserStatus next = parseStatus(req.status());
+            if (next == UserStatus.ACTIVE && user.getStatus() == UserStatus.PENDING) {
+                // Pending accounts activate themselves when the user sets a password (or signs in via OAuth).
+                throw new BadRequestException("Pending accounts become active when the user sets their password.");
+            }
+            if (next == UserStatus.ACTIVE && user.getStatus() != UserStatus.ACTIVE && user.getPasswordHash() == null) {
+                // Nobody can sign in with a password yet (e.g. a rejected request being
+                // reinstated): send a set-password invite; they become ACTIVE once they use it.
+                user.setStatus(UserStatus.PENDING);
+                authService.sendInvite(user);
+            } else {
+                user.setStatus(next);
+            }
         }
         if (req.department() != null) {
             user.setDepartment(resolveDepartment(user.getCompany(), req.department()));
         }
         return UserResponse.from(user);
+    }
+
+    @Transactional
+    public void resendInvite(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", id));
+        if (user.isAwaitingApproval()) {
+            throw new BadRequestException("This is a pending access request. Approve it to send the invitation.");
+        }
+        if (user.getStatus() != UserStatus.PENDING || user.getPasswordHash() != null) {
+            throw new BadRequestException("Only invited accounts that haven't set a password can be re-invited.");
+        }
+        authService.sendInvite(user);
+    }
+
+    @Transactional
+    public void delete(UUID id, UUID actorId) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", id));
+        if (id.equals(actorId)) {
+            throw new BadRequestException("You can't delete your own account.");
+        }
+        if (user.getRole() == Role.ADMIN) {
+            throw new BadRequestException("Admin accounts can't be deleted.");
+        }
+        userRepository.delete(user);
     }
 
     private Department resolveDepartment(Company company, String name) {

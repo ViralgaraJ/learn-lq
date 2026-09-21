@@ -13,9 +13,11 @@ interface ChartCardProps {
   height?: number;
   children: React.ReactElement;
   className?: string;
+  /** When true, shows a "no data" placeholder instead of the chart. */
+  empty?: boolean;
 }
 
-export function ChartCard({ title, subtitle, demo, height = 260, children, className }: ChartCardProps) {
+export function ChartCard({ title, subtitle, demo, height = 260, children, className, empty }: ChartCardProps) {
   return (
     <Card padding="lg" className={className}>
       <div className="mb-4 flex items-start justify-between gap-3">
@@ -25,9 +27,18 @@ export function ChartCard({ title, subtitle, demo, height = 260, children, class
         </div>
         {demo && <Badge tone="amber">Demo data</Badge>}
       </div>
-      <ResponsiveContainer width="100%" height={height}>
-        {children}
-      </ResponsiveContainer>
+      {empty ? (
+        <div
+          style={{ height }}
+          className="flex items-center justify-center rounded-cin border border-dashed border-border text-[12.5px] font-semibold text-text3"
+        >
+          No data for this selection
+        </div>
+      ) : (
+        <ResponsiveContainer width="100%" height={height}>
+          {children}
+        </ResponsiveContainer>
+      )}
     </Card>
   );
 }

@@ -66,7 +66,7 @@ export function HRNotificationsClient() {
     <div className="space-y-6 py-1">
       <PageHeader
         title="Notifications"
-        subtitle="Alerts for the HR team — overdue learners, completions, and escalations."
+        subtitle="Alerts for the HR team — overdue employees, completions, and escalations."
         actions={
           <Button variant="secondary" size="sm" onClick={markAllRead} disabled={unreadCount === 0}>
             <CheckCheck size={14} /> Mark all read

@@ -1,0 +1,177 @@
+package com.viralgaraj.lms.service;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Default wording for the deadline emails and the renderer that fills in
+ * {@code {{placeholders}}}.
+ *
+ * <p>HR edits plain text, never HTML. Values are HTML-escaped before they are
+ * substituted, line breaks become {@code <br>}, bare URLs become links, and the
+ * result is placed inside a fixed LearnIQ layout — so a custom template cannot
+ * inject markup or scripts into an email sent under the platform's name.
+ */
+public final class EmailTemplates {
+
+    private EmailTemplates() {
+    }
+
+    public static final int MAX_SUBJECT = 200;
+    public static final int MAX_BODY = 5000;
+
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{\\{\\s*(\\w+)\\s*}}");
+    private static final Pattern URL = Pattern.compile("https?://[^\\s<]+");
+
+    // ── Defaults ─────────────────────────────────────────────────────────────
+
+    public static String defaultSubject(DeadlineEmailType type) {
+        return switch (type) {
+            case REMINDER -> "Reminder: {{lessonTitle}} is due {{dueWhen}}";
+            case OVERDUE_EMPLOYEE -> "Action needed: {{lessonTitle}} is overdue";
+            case OVERDUE_HR -> "{{overdueCount}} newly overdue at {{companyName}}";
+        };
+    }
+
+    public static String defaultBody(DeadlineEmailType type) {
+        return switch (type) {
+            case REMINDER -> """
+                    Hi {{employeeName}},
+
+                    A quick reminder that "{{lessonTitle}}" in {{courseTitle}} is due {{dueWhen}} ({{deadline}}).
+
+                    Please take a few minutes to complete it so you stay on track.
+
+                    Thanks,
+                    {{companyName}} Learning Team""";
+            case OVERDUE_EMPLOYEE -> """
+                    Hi {{employeeName}},
+
+                    "{{lessonTitle}}" in {{courseTitle}} was due on {{deadline}} and is now {{daysOverdue}} overdue.
+
+                    Please complete it as soon as you can. If you're stuck, reach out to your HR contact.
+
+                    Thanks,
+                    {{companyName}} Learning Team""";
+            case OVERDUE_HR -> """
+                    Hi {{hrName}},
+
+                    These employees have newly become overdue:
+
+                    {{overdueList}}
+
+                    You can review everyone's progress from the HR dashboard.
+
+                    LearnIQ""";
+        };
+    }
+
+    /** Placeholders each email type understands (shown to HR as insertable chips). */
+    public static java.util.List<String> placeholders(DeadlineEmailType type) {
+        return switch (type) {
+            case REMINDER -> java.util.List.of("employeeName", "courseTitle", "lessonTitle", "deadline",
+                    "dueWhen", "daysLeft", "companyName", "dashboardLink");
+            case OVERDUE_EMPLOYEE -> java.util.List.of("employeeName", "courseTitle", "lessonTitle", "deadline",
+                    "daysOverdue", "companyName", "dashboardLink");
+            case OVERDUE_HR -> java.util.List.of("hrName", "companyName", "overdueCount", "overdueList",
+                    "dashboardLink");
+        };
+    }
+
+    /** Realistic sample values for previews and test emails. */
+    public static Map<String, String> sampleVariables(DeadlineEmailType type, String companyName, String dashboardLink) {
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("companyName", companyName);
+        v.put("dashboardLink", dashboardLink);
+        switch (type) {
+            case REMINDER -> {
+                v.put("employeeName", "Alex");
+                v.put("courseTitle", "Cybersecurity Essentials");
+                v.put("lessonTitle", "Spotting phishing emails");
+                v.put("deadline", "Fri, 26 Sep 2026");
+                v.put("dueWhen", "in 2 days");
+                v.put("daysLeft", "2");
+            }
+            case OVERDUE_EMPLOYEE -> {
+                v.put("employeeName", "Alex");
+                v.put("courseTitle", "Cybersecurity Essentials");
+                v.put("lessonTitle", "Spotting phishing emails");
+                v.put("deadline", "Wed, 24 Sep 2026");
+                v.put("daysOverdue", "2 days");
+            }
+            case OVERDUE_HR -> {
+                v.put("hrName", "Sam");
+                v.put("overdueCount", "2");
+                v.put("overdueList", "• Alex Perera — Cybersecurity Essentials · Spotting phishing emails (2 days overdue)\n"
+                        + "• Nadee Silva — Data Privacy · Handling personal data (1 day overdue)");
+            }
+        }
+        return v;
+    }
+
+    // ── Rendering ────────────────────────────────────────────────────────────
+
+    public record Rendered(String subject, String html) {
+    }
+
+    /** Fill in a template and wrap it in the LearnIQ layout. {@code ctaLabel} null = no button. */
+    public static Rendered render(String subjectTemplate, String bodyTemplate, Map<String, String> vars,
+                                  String ctaLabel, String ctaUrl) {
+        String subject = substitute(subjectTemplate, vars, false).replaceAll("[\\r\\n]+", " ").trim();
+        if (subject.length() > MAX_SUBJECT) {
+            subject = subject.substring(0, MAX_SUBJECT);
+        }
+        String body = substitute(bodyTemplate, vars, true);
+        String html = linkify(body).replace("\r\n", "\n").replace("\n", "<br>");
+        return new Rendered(subject, layout(html, ctaLabel, ctaUrl));
+    }
+
+    private static String substitute(String template, Map<String, String> vars, boolean escape) {
+        String source = escape ? escapeHtml(template) : template;
+        Matcher m = PLACEHOLDER.matcher(source);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String value = vars.get(m.group(1));
+            // Unknown placeholders stay visible so HR notices a typo in the preview.
+            String replacement = value == null ? m.group() : (escape ? escapeHtml(value) : value);
+            m.appendReplacement(out, Matcher.quoteReplacement(replacement));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    private static String linkify(String escapedHtml) {
+        Matcher m = URL.matcher(escapedHtml);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String url = m.group();
+            m.appendReplacement(out, Matcher.quoteReplacement(
+                    "<a href=\"" + url + "\" style=\"color:#0b7285\">" + url + "</a>"));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    public static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private static String layout(String bodyHtml, String ctaLabel, String ctaUrl) {
+        String button = ctaLabel == null ? "" : """
+                <p style="margin:28px 0">
+                  <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">%s</a>
+                </p>
+                """.formatted(escapeHtml(ctaUrl), escapeHtml(ctaLabel));
+        return """
+                <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2933;line-height:1.55">
+                  <div style="font-size:18px;font-weight:700;color:#0b7285;margin-bottom:18px">LearnIQ</div>
+                  <div style="font-size:14.5px">%s</div>
+                  %s
+                  <p style="color:#697786;font-size:12px;margin-top:32px">You're receiving this automatic message from LearnIQ.</p>
+                </div>
+                """.formatted(bodyHtml, button);
+    }
+}

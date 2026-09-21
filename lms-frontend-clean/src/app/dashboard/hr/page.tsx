@@ -31,7 +31,7 @@ export default async function HRDashboardPage() {
     <div className="space-y-6 py-1">
       <PageHeader
         title="HR Dashboard"
-        subtitle="Track team progress, upcoming releases, and at-risk learners across the curriculum."
+        subtitle="Track team progress, upcoming releases, and at-risk employees across the curriculum."
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -41,10 +41,10 @@ export default async function HRDashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* At-risk learners */}
+        {/* At-risk employees */}
         <Card padding="none">
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
-            <h2 className="font-display text-[15px] font-extrabold text-text">At-risk learners</h2>
+            <h2 className="font-display text-[15px] font-extrabold text-text">At-risk employees</h2>
             <Link href="/dashboard/hr/employees" className="inline-flex items-center gap-1 text-[12px] font-extrabold text-cyan hover:underline">
               View all <ArrowUpRight size={11} />
             </Link>

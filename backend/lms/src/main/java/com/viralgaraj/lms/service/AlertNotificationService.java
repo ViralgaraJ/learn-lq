@@ -56,7 +56,7 @@ public class AlertNotificationService {
         if (principal.role() == Role.EMPLOYEE) {
             User me = userRepository.findById(principal.userId())
                     .orElseThrow(() -> ResourceNotFoundException.of("User", principal.userId()));
-            out.addAll(employeeAlerts(me, courses, today, false));
+            out.addAll(employeeAlerts(me, courses, today, false, dueSoonDays));
         } else {
             // HR is confined to its own company; ADMIN sees all (or one company).
             UUID scope = SecurityUtils.resolveCompanyScope(companyId);
@@ -64,7 +64,7 @@ public class AlertNotificationService {
                     ? userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)
                     : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
             for (User e : employees) {
-                out.addAll(employeeAlerts(e, courses, today, true));
+                out.addAll(employeeAlerts(e, courses, today, true, dueSoonDays));
             }
         }
 
@@ -73,7 +73,18 @@ public class AlertNotificationService {
         return out;
     }
 
-    private List<AlertResponse> employeeAlerts(User employee, List<Course> courses, LocalDate today, boolean includeName) {
+    /**
+     * One learner's overdue / due-soon alerts as of {@code today}, without needing
+     * a logged-in caller — used by the daily deadline-email job, which applies each
+     * company's own "days before" window instead of the global default.
+     */
+    @Transactional(readOnly = true)
+    public List<AlertResponse> alertsForEmployee(User employee, List<Course> courses, LocalDate today, int dueSoonWindowDays) {
+        return employeeAlerts(employee, courses, today, false, dueSoonWindowDays);
+    }
+
+    private List<AlertResponse> employeeAlerts(User employee, List<Course> courses, LocalDate today,
+                                               boolean includeName, int dueSoonWindowDays) {
         LocalDate programStart = progressCalculationService.programStartDate(employee);
         Set<UUID> completed = videoProgressRepository.findByUser(employee).stream()
                 .filter(VideoProgress::isCompleted)
@@ -110,7 +121,7 @@ public class AlertNotificationService {
 
             if (status == SectionStatus.OVERDUE) {
                 out.add(build("overdue", employee, course, sec, daysUntil, includeName));
-            } else if (status == SectionStatus.ACTIVE && daysUntil <= dueSoonDays) {
+            } else if (status == SectionStatus.ACTIVE && daysUntil <= dueSoonWindowDays) {
                 out.add(build("due-soon", employee, course, sec, daysUntil, includeName));
             }
         }

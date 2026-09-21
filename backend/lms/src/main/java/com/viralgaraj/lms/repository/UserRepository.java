@@ -1,9 +1,13 @@
 package com.viralgaraj.lms.repository;
 
 import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,9 +19,36 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    long countByCompany_Id(UUID companyId);
+
+    long countByDepartment_Id(UUID departmentId);
+
+    /** Rows of {@code [departmentId, memberCount, employeeCount]} for every department that has members. */
+    @Query("""
+            select u.department.id, count(u),
+                   sum(case when u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE then 1 else 0 end)
+            from User u
+            where u.department is not null
+            group by u.department.id
+            """)
+    List<Object[]> countMembersByDepartment();
+
+    @Modifying
+    @Query("update User u set u.department = :to where u.department.id = :from")
+    int moveDepartmentMembers(@Param("from") UUID from, @Param("to") Department to);
+
+    @Modifying
+    @Query("update User u set u.department = null where u.department.id = :from")
+    int unassignDepartmentMembers(@Param("from") UUID from);
+
     List<User> findByRoleOrderByFullNameAsc(Role role);
 
     List<User> findByCompanyAndRoleOrderByFullNameAsc(Company company, Role role);
 
     List<User> findByCompany_IdAndRoleOrderByFullNameAsc(UUID companyId, Role role);
+
+    /** Open self-registration requests, oldest first. */
+    List<User> findByAwaitingApprovalTrueOrderByCreatedAtAsc();
+
+    List<User> findByCompany_IdAndAwaitingApprovalTrueOrderByCreatedAtAsc(UUID companyId);
 }

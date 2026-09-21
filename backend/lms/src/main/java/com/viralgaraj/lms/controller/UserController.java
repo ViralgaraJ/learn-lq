@@ -3,6 +3,7 @@ package com.viralgaraj.lms.controller;
 import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
+import com.viralgaraj.lms.security.SecurityUtils;
 import com.viralgaraj.lms.service.UserService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,20 @@ public class UserController {
 
     @PutMapping("/{id}")
     public UserResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateUserRequest req) {
-        return userService.update(id, req);
+        return userService.update(id, req, SecurityUtils.currentPrincipal().userId());
+    }
+
+    /** Emails a fresh set-password link to an invited (PENDING) account. */
+    @PostMapping("/{id}/resend-invite")
+    public ResponseEntity<Void> resendInvite(@PathVariable UUID id) {
+        userService.resendInvite(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Permanently removes an account and its learning data. */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        userService.delete(id, SecurityUtils.currentPrincipal().userId());
+        return ResponseEntity.noContent().build();
     }
 }

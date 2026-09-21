@@ -35,7 +35,7 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
     .map(labelFor);
 
   return (
-    <header className="flex h-[62px] flex-shrink-0 items-center gap-2.5 border-b border-border bg-void/75 px-4 backdrop-blur-lg sm:px-5">
+    <header className="relative z-40 flex h-[62px] flex-shrink-0 items-center gap-2.5 border-b border-border bg-void/75 px-4 backdrop-blur-lg sm:px-5">
       {/* Mobile menu */}
       <IconButton aria-label="Open navigation" onClick={onMenuClick} className="lg:hidden">
         <Menu size={18} />

@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
@@ -7,6 +8,8 @@ import com.viralgaraj.lms.dto.CompanyDtos.CompanyResponse;
 import com.viralgaraj.lms.dto.CompanyDtos.CreateCompanyRequest;
 import com.viralgaraj.lms.dto.CompanyDtos.UpdateCompanyRequest;
 import com.viralgaraj.lms.repository.CompanyRepository;
+import com.viralgaraj.lms.repository.UserRepository;
+import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,12 +17,18 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class CompanyService {
 
+    private static final Pattern DOMAIN = Pattern.compile("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$");
+    private static final Pattern URL = Pattern.compile("^https?://\\S+$", Pattern.CASE_INSENSITIVE);
+    private static final int MAX_NAME = 100;
+
     private final CompanyRepository companyRepository;
+    private final UserRepository userRepository;
 
     /** Seeder helper: the first company created (the Platform tenant). */
     @Transactional(readOnly = true)
@@ -44,14 +53,16 @@ public class CompanyService {
 
     @Transactional
     public CompanyResponse create(CreateCompanyRequest req) {
-        String name = req.name().trim();
+        String name = validName(req.name());
         if (companyRepository.existsByNameIgnoreCase(name)) {
             throw new ConflictException("A company with this name already exists: " + name);
         }
+        String domain = normalizeDomain(req.domain());
+        assertDomainFree(domain, null);
         Company company = companyRepository.save(Company.builder()
                 .name(name)
-                .domain(req.domain() != null && !req.domain().isBlank() ? req.domain().trim() : null)
-                .logoUrl(req.logoUrl())
+                .domain(domain)
+                .logoUrl(normalizeLogo(req.logoUrl()))
                 .active(true)
                 .build());
         return CompanyResponse.from(company);
@@ -61,17 +72,96 @@ public class CompanyService {
     public CompanyResponse update(UUID id, UpdateCompanyRequest req) {
         Company company = requireById(id);
         if (req.name() != null && !req.name().isBlank()) {
-            company.setName(req.name().trim());
+            String name = validName(req.name());
+            companyRepository.findByNameIgnoreCase(name)
+                    .filter(other -> !other.getId().equals(id))
+                    .ifPresent(other -> {
+                        throw new ConflictException("A company with this name already exists: " + name);
+                    });
+            company.setName(name);
         }
         if (req.domain() != null) {
-            company.setDomain(req.domain().isBlank() ? null : req.domain().trim());
+            String domain = normalizeDomain(req.domain());
+            assertDomainFree(domain, id);
+            company.setDomain(domain);
         }
         if (req.logoUrl() != null) {
-            company.setLogoUrl(req.logoUrl());
+            company.setLogoUrl(normalizeLogo(req.logoUrl()));
         }
         if (req.active() != null) {
             company.setActive(req.active());
         }
         return CompanyResponse.from(company);
+    }
+
+    /**
+     * Permanently delete a company. Only an empty company can go: deleting one
+     * with users would cascade away their accounts and progress, so those must be
+     * removed or moved first (or the company deactivated instead).
+     */
+    @Transactional
+    public void delete(UUID id) {
+        Company company = requireById(id);
+        UUID own = SecurityUtils.currentPrincipal().companyId();
+        if (id.equals(own)) {
+            throw new BadRequestException("You can't delete the company your own account belongs to.");
+        }
+        long users = userRepository.countByCompany_Id(id);
+        if (users > 0) {
+            throw new ConflictException(company.getName() + " still has " + users + " user" + (users == 1 ? "" : "s")
+                    + ". Remove them first, or deactivate the company instead.");
+        }
+        companyRepository.delete(company);
+    }
+
+    // ── Validation ───────────────────────────────────────────────────────────
+
+    private static String validName(String raw) {
+        String name = raw == null ? "" : raw.trim();
+        if (name.length() < 2 || name.length() > MAX_NAME) {
+            throw new BadRequestException("Company name must be between 2 and " + MAX_NAME + " characters.");
+        }
+        return name;
+    }
+
+    /** Lower-cases and strips a pasted URL/email down to the bare domain; blank = none. */
+    static String normalizeDomain(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String d = raw.trim().toLowerCase();
+        d = d.replaceFirst("^https?://", "");
+        int at = d.lastIndexOf('@');
+        if (at >= 0) {
+            d = d.substring(at + 1);
+        }
+        d = d.replaceFirst("[/?#].*$", "");
+        if (!DOMAIN.matcher(d).matches()) {
+            throw new BadRequestException("Enter a valid domain such as acme.com.");
+        }
+        return d;
+    }
+
+    /** A domain identifies the company during self-registration, so it must be unique. */
+    private void assertDomainFree(String domain, UUID selfId) {
+        if (domain == null) {
+            return;
+        }
+        companyRepository.findByDomainIgnoreCase(domain)
+                .filter(other -> !other.getId().equals(selfId))
+                .ifPresent(other -> {
+                    throw new ConflictException("The domain " + domain + " already belongs to " + other.getName() + ".");
+                });
+    }
+
+    private static String normalizeLogo(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String url = raw.trim();
+        if (url.length() > 500 || !URL.matcher(url).matches()) {
+            throw new BadRequestException("Logo must be an http(s) URL.");
+        }
+        return url;
     }
 }

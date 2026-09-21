@@ -10,6 +10,35 @@ function all(): string[] {
   return readJSON<string[]>(KEY, SEED);
 }
 
+/** One department with its headcount (admin management view, backend /departments/details). */
+export interface DepartmentDetail {
+  id: string;
+  name: string;
+  companyId: string;
+  companyName: string;
+  /** Everyone assigned to it (any role). */
+  members: number;
+  /** Just the employees among them. */
+  employees: number;
+  createdAt: string;
+}
+
+/** Admin-only management calls, addressed by department id. */
+export const departmentAdminApi = {
+  details: (companyId?: string) =>
+    http<DepartmentDetail[]>(`/departments/details${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
+  rename: (id: string, name: string) =>
+    http<DepartmentDetail>(`/departments/id/${id}`, { method: 'PUT', body: JSON.stringify({ name }) }),
+  /** Members must be moved (`moveTo`) or explicitly left unassigned; the backend refuses otherwise. */
+  remove: (id: string, opts: { moveTo?: string; unassign?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.moveTo) q.set('moveTo', opts.moveTo);
+    if (opts.unassign) q.set('unassign', 'true');
+    const qs = q.toString();
+    return http<void>(`/departments/id/${id}${qs ? `?${qs}` : ''}`, { method: 'DELETE' });
+  },
+};
+
 /** `companyId` is Admin-only (target company); HR/employees are scoped by their token. */
 export interface DepartmentApi {
   list(companyId?: string): Promise<string[]>;

@@ -15,10 +15,10 @@ public final class AnalyticsDtos {
             int overdueSections) {
     }
 
-    public record CourseAvgRow(String slug, String title, int avg) {
+    public record CourseAvgRow(String slug, String title, String shortLabel, int avg) {
     }
 
-    public record FunnelRow(String slug, String title, int completed, int inProgress, int notStarted) {
+    public record FunnelRow(String slug, String title, String shortLabel, int completed, int inProgress, int notStarted) {
     }
 
     public record StatusSlice(String key, String name, int value) {
@@ -30,12 +30,15 @@ public final class AnalyticsDtos {
     public record BucketRow(String bucket, int count) {
     }
 
-    public record OverdueRow(String slug, String title, int overdue) {
+    public record OverdueRow(String slug, String title, String shortLabel, int overdue) {
     }
 
     public record VelocityPoint(String week, int lessons) {
     }
 
     public record QuizStatRow(String quiz, int passRate, double avgAttempts) {
+    }
+
+    public record AtRiskRow(String id, String name, String department, int overdue, int percent) {
     }
 }

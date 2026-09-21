@@ -75,6 +75,12 @@ app:
   notifications:
     # A lesson counts as "about to be overdue" within this many days of its deadline.
     due-soon-days: ${DUE_SOON_DAYS:3}
+    # Daily job that emails due-soon reminders, overdue notices and the HR digest.
+    # Off by default: demo seed data uses real-looking addresses, so turn this on
+    # only once real users are loaded (and SMTP is configured).
+    deadline-emails-enabled: ${DEADLINE_EMAILS_ENABLED:false}
+    email-cron: ${DEADLINE_EMAIL_CRON:0 0 8 * * *}
+    timezone: ${APP_TIMEZONE:Asia/Colombo}
   jwt:
     # Override in every real environment. Must be >= 32 bytes for HS256.
     secret: ${JWT_SECRET:dev-only-secret-change-me-please-32bytes-minimum!!}

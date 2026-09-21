@@ -20,7 +20,7 @@ export function CourseVideosClient({ courseSlug, sections }: { courseSlug: strin
         </h2>
         <p className="mt-0.5 max-w-2xl text-[13px] font-medium text-text2">
           Upload an MP4 per lesson. It&apos;s transcoded to HLS, stored privately, and streamed securely —
-          no download, no fast-forward. Lessons without an uploaded video show an empty state to learners.
+          no download, no fast-forward. Lessons without an uploaded video show an empty state to employees.
         </p>
       </div>
       <Card padding="none">

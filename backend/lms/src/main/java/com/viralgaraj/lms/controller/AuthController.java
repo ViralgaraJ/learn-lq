@@ -2,6 +2,7 @@ package com.viralgaraj.lms.controller;
 
 import com.viralgaraj.lms.dto.AuthDtos.*;
 import com.viralgaraj.lms.service.AuthService;
+import com.viralgaraj.lms.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final RegisterRateLimiter registerRateLimiter;
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
@@ -21,9 +23,19 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest req) {
+    public ResponseEntity<Void> register(@Valid @RequestBody RegisterRequest req, HttpServletRequest http) {
+        registerRateLimiter.check(clientKey(http));
         authService.register(req);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Client IP, honouring X-Forwarded-For when the frontend proxy sets it. */
+    private static String clientKey(HttpServletRequest http) {
+        String forwarded = http.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return http.getRemoteAddr();
     }
 
     @PostMapping("/oauth-callback")

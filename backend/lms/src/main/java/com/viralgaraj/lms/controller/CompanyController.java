@@ -33,6 +33,12 @@ public class CompanyController {
         return ResponseEntity.status(HttpStatus.CREATED).body(companyService.create(req));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        companyService.delete(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}")
     public CompanyResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateCompanyRequest req) {
         return companyService.update(id, req);

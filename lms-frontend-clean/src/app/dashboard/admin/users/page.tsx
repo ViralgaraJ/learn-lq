@@ -3,6 +3,6 @@ import { UserManagementClient } from '@/components/dashboard/admin/UserManagemen
 
 export const metadata: Metadata = { title: 'User Management' };
 
-export default function UserManagementPage() {
-  return <UserManagementClient />;
+export default function UserManagementPage({ searchParams }: { searchParams: { filter?: string } }) {
+  return <UserManagementClient initialFilter={searchParams.filter === 'requests' ? 'REQUESTS' : undefined} />;
 }

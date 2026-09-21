@@ -5,21 +5,28 @@ import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
+import com.viralgaraj.lms.dto.DepartmentDtos.DepartmentDetail;
 import com.viralgaraj.lms.repository.DepartmentRepository;
+import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class DepartmentService {
 
+    private static final int MAX_NAME = 60;
+
     private final DepartmentRepository departmentRepository;
     private final CompanyService companyService;
+    private final UserRepository userRepository;
 
     /**
      * Department names for a company. HR/EMPLOYEE are forced to their own
@@ -37,10 +44,72 @@ public class DepartmentService {
                 .stream().map(Department::getName).toList();
     }
 
+    /** Every department with its headcount. ADMIN sees all companies (or the one passed in). */
+    @Transactional(readOnly = true)
+    public List<DepartmentDetail> details(UUID companyId) {
+        UUID scope = SecurityUtils.resolveCompanyScope(companyId);
+        List<Department> departments = scope == null
+                ? departmentRepository.findAll()
+                : departmentRepository.findByCompanyOrderByNameAsc(companyService.requireById(scope));
+        Map<UUID, long[]> counts = new HashMap<>();
+        for (Object[] row : userRepository.countMembersByDepartment()) {
+            counts.put((UUID) row[0], new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()});
+        }
+        return departments.stream()
+                .sorted(java.util.Comparator.comparing((Department d) -> d.getCompany().getName(), String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(Department::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(d -> {
+                    long[] c = counts.getOrDefault(d.getId(), new long[]{0, 0});
+                    return new DepartmentDetail(d.getId().toString(), d.getName(), d.getCompany().getId().toString(),
+                            d.getCompany().getName(), (int) c[0], (int) c[1], d.getCreatedAt());
+                })
+                .toList();
+    }
+
+    @Transactional
+    public DepartmentDetail rename(UUID id, String name) {
+        Department department = requireDepartment(id);
+        String trimmed = validName(name);
+        departmentRepository.findByCompanyAndNameIgnoreCase(department.getCompany(), trimmed)
+                .filter(other -> !other.getId().equals(id))
+                .ifPresent(other -> {
+                    throw new ConflictException("Department already exists: " + trimmed);
+                });
+        department.setName(trimmed);
+        return detail(department);
+    }
+
+    /**
+     * Delete by id. A department with people in it is only removed once they have
+     * somewhere to go: {@code moveToId} (another department of the same company)
+     * or {@code unassign=true} to leave them without a department. Otherwise the
+     * delete is refused so nobody is silently orphaned.
+     */
+    @Transactional
+    public void deleteById(UUID id, UUID moveToId, boolean unassign) {
+        Department department = requireDepartment(id);
+        long members = userRepository.countByDepartment_Id(id);
+        if (members > 0) {
+            if (moveToId != null) {
+                Department target = requireDepartment(moveToId);
+                if (target.getId().equals(id) || !target.getCompany().getId().equals(department.getCompany().getId())) {
+                    throw new BadRequestException("Choose another department in the same company.");
+                }
+                userRepository.moveDepartmentMembers(id, target);
+            } else if (unassign) {
+                userRepository.unassignDepartmentMembers(id);
+            } else {
+                throw new ConflictException(department.getName() + " has " + members + " member"
+                        + (members == 1 ? "" : "s") + ". Move them to another department or leave them unassigned.");
+            }
+        }
+        departmentRepository.delete(department);
+    }
+
     @Transactional
     public List<String> create(String name, UUID companyId) {
         Company company = resolveCompany(companyId);
-        String trimmed = name.trim();
+        String trimmed = validName(name);
         if (departmentRepository.existsByCompanyAndNameIgnoreCase(company, trimmed)) {
             throw new ConflictException("Department already exists: " + trimmed);
         }
@@ -53,8 +122,33 @@ public class DepartmentService {
         Company company = resolveCompany(companyId);
         Department department = departmentRepository.findByCompanyAndNameIgnoreCase(company, name)
                 .orElseThrow(() -> ResourceNotFoundException.of("Department", name));
+        long members = userRepository.countByDepartment_Id(department.getId());
+        if (members > 0) {
+            throw new ConflictException(department.getName() + " still has " + members
+                    + " member" + (members == 1 ? "" : "s") + ". Move them to another department first.");
+        }
         departmentRepository.delete(department);
         return list(company.getId());
+    }
+
+    private Department requireDepartment(UUID id) {
+        Department department = departmentRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Department", id));
+        SecurityUtils.assertSameCompanyOrAdmin(department.getCompany().getId());
+        return department;
+    }
+
+    private DepartmentDetail detail(Department d) {
+        return new DepartmentDetail(d.getId().toString(), d.getName(), d.getCompany().getId().toString(),
+                d.getCompany().getName(), 0, 0, d.getCreatedAt());
+    }
+
+    private static String validName(String raw) {
+        String name = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
+        if (name.length() < 2 || name.length() > MAX_NAME) {
+            throw new BadRequestException("Department name must be between 2 and " + MAX_NAME + " characters.");
+        }
+        return name;
     }
 
     /** ADMIN targets the supplied company; everyone else uses their own. */

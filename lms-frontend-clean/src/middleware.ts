@@ -1,4 +1,6 @@
 import { withAuth } from 'next-auth/middleware';
+import { encode } from 'next-auth/jwt';
+import type { JWT } from 'next-auth/jwt';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import type { UserRole } from '@/types';
@@ -17,10 +19,152 @@ const ROLE_HOME: Record<UserRole, string> = {
   EMPLOYEE: '/dashboard/employee',
 };
 
+// ─── Backend token refresh ───────────────────────────────────────────────────
+//
+// The backend access token lives ~1h but the NextAuth session lasts 30 days.
+// Refreshing it inside NextAuth's jwt() callback is not enough: server
+// components and route handlers can't persist the rotated token back to the
+// cookie, so the browser keeps an expired token (every BFF call → 403) and the
+// already-used refresh token. Middleware is the one place that can both refresh
+// AND write the cookie, and it runs before pages and the BFF proxy, so both
+// see the fresh token on the same request.
+
+const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+const REFRESH_MARGIN_MS = 60_000;
+const CHUNK_SIZE = 3800;
+const SECURE = (process.env.NEXTAUTH_URL ?? '').startsWith('https://');
+const COOKIE = `${SECURE ? '__Secure-' : ''}next-auth.session-token`;
+
+function backendUrl(): string {
+  return process.env.BACKEND_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081';
+}
+
+type RefreshOutcome =
+  | { kind: 'ok'; token: JWT; cookies: { name: string; value: string }[] }
+  | { kind: 'rejected' }   // refresh token no longer valid: the user must sign in again
+  | { kind: 'unavailable' }; // backend unreachable / transient: keep the current session
+
+// Refresh tokens rotate, so parallel requests carrying the same (old) token must
+// share one refresh. Results are kept briefly for requests that still hold the
+// old cookie while the browser is storing the new one.
+const inflight = new Map<string, { at: number; promise: Promise<RefreshOutcome> }>();
+
+function needsRefresh(token: JWT | null): token is JWT {
+  return (
+    !!token?.refreshToken &&
+    typeof token.accessTokenExpires === 'number' &&
+    Date.now() >= token.accessTokenExpires - REFRESH_MARGIN_MS
+  );
+}
+
+async function doRefresh(token: JWT): Promise<RefreshOutcome> {
+  try {
+    const res = await fetch(`${backendUrl()}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: token.refreshToken }),
+      cache: 'no-store',
+    });
+    if (res.status === 400 || res.status === 401 || res.status === 403) return { kind: 'rejected' };
+    if (!res.ok) return { kind: 'unavailable' };
+    const data = await res.json();
+    const next: JWT = {
+      ...token,
+      accessToken: data.accessToken,
+      refreshToken: data.refreshToken ?? token.refreshToken,
+      accessTokenExpires: Date.now() + (data.expiresIn ?? 3600) * 1000,
+      error: undefined,
+    };
+    const encoded = await encode({ token: next, secret: process.env.NEXTAUTH_SECRET!, maxAge: SESSION_MAX_AGE });
+    const cookies: { name: string; value: string }[] = [];
+    if (encoded.length <= CHUNK_SIZE) {
+      cookies.push({ name: COOKIE, value: encoded });
+    } else {
+      for (let i = 0; i * CHUNK_SIZE < encoded.length; i++) {
+        cookies.push({ name: `${COOKIE}.${i}`, value: encoded.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE) });
+      }
+    }
+    return { kind: 'ok', token: next, cookies };
+  } catch {
+    return { kind: 'unavailable' };
+  }
+}
+
+function refreshSession(token: JWT): Promise<RefreshOutcome> {
+  const key = String(token.refreshToken);
+  const now = Date.now();
+  inflight.forEach((v, k) => { if (now - v.at > 120_000) inflight.delete(k); });
+  const existing = inflight.get(key);
+  if (existing) return existing.promise;
+  const promise = doRefresh(token);
+  inflight.set(key, { at: now, promise });
+  // Don't cache failures: a later request should be free to retry.
+  promise.then((r) => { if (r.kind !== 'ok') inflight.delete(key); });
+  return promise;
+}
+
+/** The request's Cookie header with the session cookie(s) swapped for the refreshed ones. */
+function cookieHeaderWith(req: NextRequest, fresh: { name: string; value: string }[]): string {
+  const kept = req.cookies.getAll().filter((c) => c.name !== COOKIE && !c.name.startsWith(`${COOKIE}.`));
+  return [...kept, ...fresh].map((c) => `${c.name}=${c.value}`).join('; ');
+}
+
+function writeSessionCookies(req: NextRequest, res: NextResponse, fresh: { name: string; value: string }[]) {
+  const opts = { httpOnly: true, sameSite: 'lax' as const, path: '/', secure: SECURE, maxAge: SESSION_MAX_AGE };
+  const names = new Set(fresh.map((c) => c.name));
+  fresh.forEach((c) => res.cookies.set(c.name, c.value, opts));
+  // Drop leftover chunks from a previous (larger) cookie.
+  req.cookies.getAll()
+    .filter((c) => (c.name === COOKIE || c.name.startsWith(`${COOKIE}.`)) && !names.has(c.name))
+    .forEach((c) => res.cookies.set(c.name, '', { ...opts, maxAge: 0 }));
+}
+
+function clearSession(req: NextRequest, res: NextResponse) {
+  req.cookies.getAll()
+    .filter((c) => c.name === COOKIE || c.name.startsWith(`${COOKIE}.`))
+    .forEach((c) => res.cookies.set(c.name, '', { path: '/', maxAge: 0 }));
+}
+
+// ─── Middleware ──────────────────────────────────────────────────────────────
+
 export default withAuth(
-  function middleware(req: NextRequest & { nextauth: { token: any } }) {
+  async function middleware(req: NextRequest & { nextauth: { token: any } }) {
     const { pathname } = req.nextUrl;
-    const token = req.nextauth.token;
+    const isApi = pathname.startsWith('/api/backend');
+    let token = req.nextauth.token as JWT | null;
+
+    // Keep the backend token fresh (and persisted) before anything downstream runs.
+    let fresh: { name: string; value: string }[] | null = null;
+    if (needsRefresh(token)) {
+      const outcome = await refreshSession(token);
+      if (outcome.kind === 'ok') {
+        token = outcome.token;
+        fresh = outcome.cookies;
+      } else if (outcome.kind === 'rejected' && !isApi) {
+        // Refresh token expired/revoked: send the user to sign in instead of showing 403s.
+        const res = NextResponse.redirect(new URL('/auth/login?expired=1', req.url));
+        clearSession(req, res);
+        return res;
+      }
+    }
+
+    const proceed = (res?: NextResponse): NextResponse => {
+      let out = res;
+      if (!out) {
+        if (fresh) {
+          const headers = new Headers(req.headers);
+          headers.set('cookie', cookieHeaderWith(req, fresh));
+          out = NextResponse.next({ request: { headers } });
+        } else {
+          out = NextResponse.next();
+        }
+      }
+      if (fresh) writeSessionCookies(req, out, fresh);
+      return out;
+    };
+
+    // The BFF proxy authorises per request itself (some backend routes are public).
+    if (isApi) return proceed();
 
     if (!token) return NextResponse.redirect(new URL('/auth/login', req.url));
 
@@ -28,7 +172,7 @@ export default withAuth(
 
     // Root redirect
     if (pathname === '/' || pathname === '/dashboard') {
-      return NextResponse.redirect(new URL(ROLE_HOME[role] ?? '/auth/login', req.url));
+      return proceed(NextResponse.redirect(new URL(ROLE_HOME[role] ?? '/auth/login', req.url)));
     }
 
     // Role-based access control
@@ -37,15 +181,15 @@ export default withAuth(
       const isAllowed = allowed.some((p) => pathname.startsWith(p));
 
       if (!isAllowed) {
-        return NextResponse.redirect(new URL(ROLE_HOME[role], req.url));
+        return proceed(NextResponse.redirect(new URL(ROLE_HOME[role], req.url)));
       }
     }
 
-    return NextResponse.next();
+    return proceed();
   },
   {
     callbacks: {
-      authorized: ({ token }) => !!token,
+      authorized: ({ token, req }) => req.nextUrl.pathname.startsWith('/api/backend') || !!token,
     },
   }
 );
@@ -53,6 +197,7 @@ export default withAuth(
 export const config = {
   matcher: [
     '/dashboard/:path*',
+    '/api/backend/:path*',
     '/((?!auth|api|_next/static|_next/image|favicon.ico|public).*)',
   ],
 };

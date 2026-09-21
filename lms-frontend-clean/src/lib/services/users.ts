@@ -14,6 +14,8 @@ export interface UpdateUserInput {
   role?: UserRole;
   status?: UserStatus;
   department?: string;
+  fullName?: string;
+  email?: string;
 }
 
 /**
@@ -24,10 +26,16 @@ export interface UserApi {
   list(companyId?: string): Promise<User[]>;
   create(input: NewUserInput): Promise<User>;
   update(id: string, input: UpdateUserInput): Promise<User>;
+  /** Emails a fresh set-password link to an invited account. */
+  resendInvite(id: string): Promise<void>;
+  /** Permanently deletes the account and its learning data. */
+  remove(id: string): Promise<void>;
 }
 
 export const userApi: UserApi = {
   list: (companyId) => http<User[]>(`/users${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
   create: (input) => http<User>('/users', { method: 'POST', body: JSON.stringify(input) }),
   update: (id, input) => http<User>(`/users/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  resendInvite: (id) => http<void>(`/users/${id}/resend-invite`, { method: 'POST' }),
+  remove: (id) => http<void>(`/users/${id}`, { method: 'DELETE' }),
 };

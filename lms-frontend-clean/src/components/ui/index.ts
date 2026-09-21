@@ -17,3 +17,4 @@ export { IconButton, type IconButtonProps } from './IconButton';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { SectionStatusBadge, type SectionStatusBadgeProps } from './SectionStatusBadge';
+export { Drawer, type DrawerProps } from './Drawer';

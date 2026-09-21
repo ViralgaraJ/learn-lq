@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.common.exception.AwaitingApprovalException;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
@@ -40,6 +41,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -75,6 +77,8 @@ public class AuthService {
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password");
         }
+        // Checked after the password so an outsider can't probe which companies are deactivated.
+        assertCompanyActive(user);
         user.setLastLoginAt(Instant.now());
         return issueTokens(user, userAgent, ip);
     }
@@ -83,8 +87,9 @@ public class AuthService {
      * Self-serve "Request Access": the requester's email domain is matched
      * against a registered company's {@code domain} so the account lands in
      * the right tenant without asking them to pick one. Creates a PENDING
-     * user (visible to that company's admins to review) but does not send an
-     * invite — an OAuth sign-in with a matching provider account activates it.
+     * EMPLOYEE flagged {@code awaitingApproval} and emails the company's HR
+     * users and the platform admins. Nothing else happens until one of them
+     * approves (which sends the set-password invite) or rejects the request.
      */
     @Transactional
     public void register(RegisterRequest req) {
@@ -110,6 +115,7 @@ public class AuthService {
                 .fullName(req.fullName().trim())
                 .role(Role.EMPLOYEE)
                 .status(UserStatus.PENDING)
+                .awaitingApproval(true)
                 .department(department)
                 .joinedAt(LocalDate.now())
                 .build();
@@ -118,6 +124,19 @@ public class AuthService {
                 .user(saved)
                 .programStartDate(saved.getJoinedAt())
                 .build());
+        notifyApprovers(saved);
+    }
+
+    /** Tell the company's HR users and every platform admin that a request is waiting. */
+    private void notifyApprovers(User requester) {
+        List<User> hr = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(
+                requester.getCompany().getId(), Role.HR);
+        List<User> admins = userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN);
+        java.util.stream.Stream.concat(hr.stream(), admins.stream())
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .filter(u -> !u.getId().equals(requester.getId()))
+                .distinct()
+                .forEach(approver -> emailService.sendAccessRequestNotice(approver, requester));
     }
 
     @Transactional
@@ -126,6 +145,13 @@ public class AuthService {
                 .orElseThrow(() -> new AccessDeniedException("This account is not registered"));
         if (user.getStatus() == UserStatus.INACTIVE) {
             throw new AccessDeniedException("Account is not active");
+        }
+        if (isCompanyDeactivated(user)) {
+            throw new AccessDeniedException("Company is deactivated");
+        }
+        if (user.getStatus() == UserStatus.PENDING && user.isAwaitingApproval()) {
+            // A self-registered request must be approved first; OAuth can't skip that.
+            throw new AwaitingApprovalException();
         }
         if (!oauthAccountRepository.existsByUserAndProvider(user, req.provider())) {
             oauthAccountRepository.save(OAuthAccount.builder()
@@ -142,6 +168,17 @@ public class AuthService {
         return issueTokens(user, userAgent, ip);
     }
 
+    /** Platform admins are exempt; everyone else needs their company to be active. */
+    private static boolean isCompanyDeactivated(User user) {
+        return user.getRole() != Role.ADMIN && user.getCompany() != null && !user.getCompany().isActive();
+    }
+
+    private static void assertCompanyActive(User user) {
+        if (isCompanyDeactivated(user)) {
+            throw new UnauthorizedException("Your company's access has been deactivated. Please contact your administrator.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public UserResponse me(String email) {
         return userRepository.findByEmailIgnoreCase(email)
@@ -156,6 +193,7 @@ public class AuthService {
         if (!token.isActive()) {
             throw new UnauthorizedException("Refresh token expired or revoked");
         }
+        assertCompanyActive(token.getUser());
         token.setRevokedAt(Instant.now()); // rotate
         return issueTokens(token.getUser(), userAgent, ip);
     }
@@ -175,6 +213,16 @@ public class AuthService {
      */
     @Transactional
     public void sendInvite(User user) {
+        emailService.sendInvite(user, issueInviteToken(user));
+    }
+
+    /** Same set-password link, worded as "your access request was approved". */
+    @Transactional
+    public void sendApproval(User user) {
+        emailService.sendApproval(user, issueInviteToken(user));
+    }
+
+    private String issueInviteToken(User user) {
         String raw = randomToken();
         authTokenRepository.save(AuthToken.builder()
                 .user(user)
@@ -182,7 +230,7 @@ public class AuthService {
                 .tokenHash(hash(raw))
                 .expiresAt(Instant.now().plusSeconds(inviteTtlSeconds))
                 .build());
-        emailService.sendInvite(user, raw);
+        return raw;
     }
 
     @Transactional

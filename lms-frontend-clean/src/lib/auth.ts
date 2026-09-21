@@ -126,7 +126,8 @@ export const authOptions: NextAuthOptions = {
         );
 
         if (!res.ok) {
-          return '/auth/not-registered';
+          const body = await res.json().catch(() => null);
+          return body?.code === 'AWAITING_APPROVAL' ? '/auth/pending-approval' : '/auth/not-registered';
         }
 
         return true;
