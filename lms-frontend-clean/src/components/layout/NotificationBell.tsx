@@ -1,0 +1,268 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { AlarmClock, Bell, CheckCheck, Clock, Megaphone, RefreshCw } from 'lucide-react';
+
+import { relativeFromDate, type Broadcast, type DeadlineAlert } from '@/data/notifications';
+import { notificationApi } from '@/lib/services';
+import { cn } from '@/lib/utils';
+import type { UserRole } from '@/types';
+
+interface FeedItem {
+  id: string;
+  kind: 'overdue' | 'due-soon' | 'announcement';
+  title: string;
+  body: string;
+  meta: string;
+  href: string;
+  /** Sort weight: overdue first, then due soon, then announcements (newest first). */
+  weight: number;
+}
+
+const REFRESH_MS = 120_000;
+const MAX_ITEMS = 8;
+
+const KIND_STYLE = {
+  overdue: { Icon: Clock, cls: 'bg-rose/10 text-rose' },
+  'due-soon': { Icon: AlarmClock, cls: 'bg-amber/10 text-amber' },
+  announcement: { Icon: Megaphone, cls: 'bg-cyan/10 text-cyan' },
+} as const;
+
+function alertMeta(days: number): string {
+  if (days < 0) return `${-days}d overdue`;
+  return days === 0 ? 'Due today' : `Due in ${days}d`;
+}
+
+function readSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSet(key: string, set: Set<string>) {
+  try {
+    // Keep the list from growing forever: only the most recent ids matter.
+    localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300)));
+  } catch { /* private mode / blocked storage: read state just won't persist */ }
+}
+
+/**
+ * Header bell: shows a live unread count and opens a compact feed (deadline alerts
+ * and announcements) instead of navigating away. The full page stays one click away.
+ */
+export function NotificationBell({ role, email }: { role: UserRole; email?: string | null }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const base = `/dashboard/${role.toLowerCase()}`;
+  const storageKey = `lms:notif-read:${email ?? role}`;
+
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<FeedItem[] | null>(null);
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [read, setRead] = useState<Set<string>>(new Set());
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { setRead(readSet(storageKey)); }, [storageKey]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [alerts, broadcasts] = await Promise.allSettled([
+      notificationApi.listAlerts(),
+      notificationApi.listBroadcasts(),
+    ]);
+    if (alerts.status === 'rejected' && broadcasts.status === 'rejected') {
+      setError(true);
+      setLoading(false);
+      return;
+    }
+    const feed: FeedItem[] = [];
+    if (alerts.status === 'fulfilled') {
+      (alerts.value as DeadlineAlert[]).forEach((a) => {
+        const overdue = a.type === 'overdue';
+        feed.push({
+          id: a.id,
+          kind: a.type,
+          title: role === 'EMPLOYEE' ? a.sectionTitle : `${a.employeeName ?? 'An employee'}: ${a.sectionTitle}`,
+          body: a.courseTitle,
+          meta: alertMeta(a.daysUntilDeadline),
+          href: role === 'EMPLOYEE' ? `${base}/courses/${a.courseSlug}` : `${base}/notifications`,
+          // Most overdue first, then soonest deadline.
+          weight: (overdue ? 0 : 1_000_000) + a.daysUntilDeadline + 10_000,
+        });
+      });
+    }
+    if (broadcasts.status === 'fulfilled') {
+      (broadcasts.value as Broadcast[]).slice(0, 5).forEach((b) => {
+        feed.push({
+          id: `bc-${b.id}`,
+          kind: 'announcement',
+          title: b.title,
+          body: b.message,
+          meta: relativeFromDate(b.sentAt),
+          href: `${base}/notifications`,
+          weight: 2_000_000 - new Date(b.sentAt).getTime() / 1e9,
+        });
+      });
+    }
+    feed.sort((a, b) => a.weight - b.weight);
+    setItems(feed);
+    setError(false);
+    setLoading(false);
+  }, [base, role]);
+
+  // Load on mount for the badge, then keep it fresh.
+  useEffect(() => {
+    load();
+    const t = setInterval(load, REFRESH_MS);
+    return () => clearInterval(t);
+  }, [load]);
+
+  // Refresh whenever the panel opens.
+  useEffect(() => { if (open) load(); }, [open, load]);
+
+  // Close on outside click, Escape, or navigation.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  const visible = useMemo(() => (items ?? []).slice(0, MAX_ITEMS), [items]);
+  const unread = useMemo(() => (items ?? []).filter((i) => !read.has(i.id)).length, [items, read]);
+  const total = items?.length ?? 0;
+
+  const markRead = (ids: string[]) => {
+    const next = new Set(read);
+    ids.forEach((id) => next.add(id));
+    setRead(next);
+    writeSet(storageKey, next);
+  };
+
+  const openItem = (item: FeedItem) => {
+    markRead([item.id]);
+    setOpen(false);
+    router.push(item.href);
+  };
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          'relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-cin border bg-cyan-dimmer text-text2 transition-all duration-200',
+          'hover:border-border2 hover:bg-cyan-dim hover:text-cyan hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40',
+          open ? 'border-border2 bg-cyan-dim text-cyan' : 'border-border',
+        )}
+      >
+        <Bell size={16} />
+        {unread > 0 && (
+          <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-void bg-rose px-1 text-[10px] font-extrabold leading-none text-white shadow-[0_0_6px_rgba(255,71,120,0.55)]">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+
+      {open && (
+        <div
+          role="dialog"
+          aria-label="Notifications"
+          className="fixed inset-x-3 top-[68px] z-50 animate-panel-in overflow-hidden rounded-cin-lg border border-border2 bg-panel shadow-glow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[390px]"
+        >
+          <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+            <h2 className="font-display text-[15px] font-extrabold text-text">Notifications</h2>
+            {unread > 0 && (
+              <span className="rounded-full bg-rose/15 px-2 py-0.5 text-[11px] font-extrabold text-rose">{unread} new</span>
+            )}
+            <div className="flex-1" />
+            <button
+              type="button"
+              onClick={() => load()}
+              aria-label="Refresh notifications"
+              className="flex h-7 w-7 items-center justify-center rounded-md text-text3 transition-colors hover:bg-cyan-dimmer hover:text-cyan"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+            </button>
+            <button
+              type="button"
+              disabled={unread === 0}
+              onClick={() => markRead((items ?? []).map((i) => i.id))}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-bold text-cyan transition-colors hover:bg-cyan-dimmer disabled:cursor-not-allowed disabled:text-text3 disabled:hover:bg-transparent"
+            >
+              <CheckCheck size={13} /> Mark all read
+            </button>
+          </div>
+
+          <div className="max-h-[min(440px,60vh)] overflow-y-auto">
+            {items === null && !error ? (
+              <div className="space-y-2 p-3">
+                {[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-cin bg-cyan/[0.06]" />)}
+              </div>
+            ) : error && items === null ? (
+              <div className="px-5 py-9 text-center">
+                <p className="text-[13px] font-semibold text-text2">Couldn’t load notifications.</p>
+                <button type="button" onClick={() => load()} className="mt-2 text-[12.5px] font-bold text-cyan hover:underline">Try again</button>
+              </div>
+            ) : visible.length === 0 ? (
+              <div className="px-5 py-10 text-center">
+                <span className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-teal/10 text-teal"><CheckCheck size={20} /></span>
+                <p className="font-display text-[14px] font-extrabold text-text">You’re all caught up</p>
+                <p className="mt-0.5 text-[12px] font-medium text-text3">No deadlines or announcements right now.</p>
+              </div>
+            ) : (
+              <ul>
+                {visible.map((item) => {
+                  const { Icon, cls } = KIND_STYLE[item.kind];
+                  const isRead = read.has(item.id);
+                  return (
+                    <li key={item.id} className="border-b border-border last:border-0">
+                      <button
+                        type="button"
+                        onClick={() => openItem(item)}
+                        className={cn('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none', !isRead && 'bg-cyan/[0.035]')}
+                      >
+                        <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-cin', cls)}><Icon size={15} /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start gap-2">
+                            <span className={cn('min-w-0 flex-1 truncate text-[13px] text-text', isRead ? 'font-semibold' : 'font-extrabold')}>{item.title}</span>
+                            {!isRead && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cyan" aria-label="Unread" />}
+                          </span>
+                          <span className="mt-0.5 line-clamp-1 block text-[12px] font-medium text-text2">{item.body}</span>
+                          <span className={cn('mt-1 block text-[11px] font-bold', item.kind === 'overdue' ? 'text-rose' : item.kind === 'due-soon' ? 'text-amber' : 'text-text3')}>{item.meta}</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="border-t border-border bg-cyan/[0.02] px-4 py-2.5 text-center">
+            <Link href={`${base}/notifications`} onClick={() => setOpen(false)} className="text-[12.5px] font-extrabold text-cyan hover:underline">
+              View all notifications{total > MAX_ITEMS ? ` (${total})` : ''}
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

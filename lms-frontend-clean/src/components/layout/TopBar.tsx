@@ -1,10 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, Menu } from 'lucide-react';
+import { Menu } from 'lucide-react';
 
 import { IconButton } from '@/components/ui';
+import { NotificationBell } from './NotificationBell';
 import { UserMenu } from './UserMenu';
 import type { UserRole } from '@/types';
 
@@ -56,14 +56,7 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
       <div className="flex-1" />
 
       {/* Notifications */}
-      <Link
-        href={`/dashboard/${role.toLowerCase()}/notifications`}
-        aria-label="Notifications"
-        className="relative flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text2 transition-all duration-200 hover:border-border2 hover:bg-cyan-dim hover:text-cyan hover:shadow-glow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40"
-      >
-        <Bell size={16} />
-        <span className="absolute right-2 top-2 h-2 w-2 rounded-full border-2 border-void bg-rose shadow-[0_0_6px_rgba(255,71,120,0.55)]" />
-      </Link>
+      <NotificationBell role={role} email={user.email} />
 
       {/* User */}
       <UserMenu name={user.name ?? 'User'} email={user.email ?? undefined} role={role} />
