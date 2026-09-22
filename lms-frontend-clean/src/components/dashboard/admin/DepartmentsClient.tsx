@@ -144,7 +144,7 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
 
       {/* Toolbar */}
       <Card padding="md">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
           <div className="flex-1">
             <Input icon={Search} placeholder="Search departments or companies…" value={search}
               onChange={(e) => setSearch(e.target.value)} aria-label="Search departments" />

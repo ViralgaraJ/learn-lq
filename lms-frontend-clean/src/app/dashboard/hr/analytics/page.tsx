@@ -20,6 +20,7 @@ export default async function HRAnalyticsPage() {
       initial={initial}
       roster={roster}
       employeeBasePath="/dashboard/hr/employees"
+      courseBasePath="/dashboard/hr/courses"
     />
   );
 }

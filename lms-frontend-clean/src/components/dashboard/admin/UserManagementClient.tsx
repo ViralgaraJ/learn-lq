@@ -227,7 +227,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
       <Card padding="none">
         {/* Toolbar */}
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
             <div className="flex-1">
               <Input icon={Search} placeholder="Search name, email, department or company…" value={search}
                 onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />

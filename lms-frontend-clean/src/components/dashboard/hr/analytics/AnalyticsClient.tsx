@@ -36,6 +36,8 @@ interface AnalyticsClientProps {
   showCompanyFilter?: boolean;
   /** Base path for employee drill-down links; omit to render non-clickable rows (e.g. Admin). */
   employeeBasePath?: string;
+  /** Base path for course drill-down links (e.g. `/dashboard/hr/courses`); omit to render non-clickable rows. */
+  courseBasePath?: string;
   /** Admin only: per-company headline numbers for benchmarking. */
   companyRows?: CompanyRow[];
 }
@@ -158,7 +160,7 @@ function TableCard({ title, subtitle, children, action }: { title: string; subti
 
 const TH = 'px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3';
 
-export function AnalyticsClient({ initial, roster, showCompanyFilter = false, employeeBasePath, companyRows }: AnalyticsClientProps) {
+export function AnalyticsClient({ initial, roster, showCompanyFilter = false, employeeBasePath, courseBasePath, companyRows }: AnalyticsClientProps) {
   const router = useRouter();
   const [dept, setDept] = useState<string>('all');
   const [company, setCompany] = useState<string>('all');
@@ -431,19 +433,19 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
               <table className="w-full min-w-[820px] border-collapse">
                 <thead>
                   <tr className="border-b border-border bg-cyan/[0.02]">
-                    {['Course', 'Avg completion', 'Completed', 'In progress', 'Not started', 'Overdue lessons'].map((h, i) => (
-                      <th key={h} className={cn(TH, i >= 2 && 'text-right')}>{h}</th>
+                    {['Course', 'Avg completion', 'Completed', 'In progress', 'Not started', 'Overdue lessons', ''].map((h, i) => (
+                      <th key={h} className={cn(TH, i >= 2 && i !== 6 && 'text-right')}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {completion.length === 0 ? (
-                    <tr><td colSpan={6} className="px-5 py-10 text-center text-sm font-semibold text-text3">No course data for this selection.</td></tr>
+                    <tr><td colSpan={7} className="px-5 py-10 text-center text-sm font-semibold text-text3">No course data for this selection.</td></tr>
                   ) : completion.map((c) => {
                     const f = funnel.find((x) => x.slug === c.slug);
                     const od = overdue.find((x) => x.slug === c.slug)?.overdue ?? 0;
-                    return (
-                      <tr key={c.slug} className="border-b border-border last:border-0">
+                    const row = (
+                      <>
                         <td className="px-5 py-3.5"><div className="text-[13.5px] font-bold text-text">{c.title}</div><div className="text-[11px] font-extrabold uppercase tracking-wider text-text3">{c.shortLabel}</div></td>
                         <td className="px-5 py-3.5">
                           <div className="flex w-44 items-center gap-2.5">
@@ -455,7 +457,21 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
                         <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{f?.inProgress ?? 0}</td>
                         <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text3">{f?.notStarted ?? 0}</td>
                         <td className="px-5 py-3.5 text-right">{od > 0 ? <Badge tone="rose">{od}</Badge> : <span className="text-[12px] font-semibold text-text3">0</span>}</td>
+                        <td className="px-5 py-3.5 text-right text-text3">{courseBasePath && <ChevronRight size={16} />}</td>
+                      </>
+                    );
+                    return courseBasePath ? (
+                      <tr
+                        key={c.slug}
+                        tabIndex={0}
+                        onClick={() => router.push(`${courseBasePath}/${c.slug}`)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') router.push(`${courseBasePath}/${c.slug}`); }}
+                        className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
+                      >
+                        {row}
                       </tr>
+                    ) : (
+                      <tr key={c.slug} className="border-b border-border last:border-0">{row}</tr>
                     );
                   })}
                 </tbody>

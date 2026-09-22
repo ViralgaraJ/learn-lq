@@ -50,6 +50,17 @@ public class QuizController {
         return quizService.adminOverview();
     }
 
+    /** HR: every quiz visible to their own company, with that company's employees' results. ADMIN must pass companyId. */
+    @GetMapping("/company-overview")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public java.util.List<com.viralgaraj.lms.dto.QuizDtos.QuizAdminRow> companyOverview(@RequestParam(required = false) UUID companyId) {
+        UUID scope = com.viralgaraj.lms.security.SecurityUtils.resolveCompanyScope(companyId);
+        if (scope == null) {
+            throw new com.viralgaraj.lms.common.exception.BadRequestException("A company is required.");
+        }
+        return quizService.companyOverview(scope);
+    }
+
     @GetMapping("/{id}")
     public QuizResponse get(@PathVariable UUID id, @AuthenticationPrincipal AuthPrincipal principal) {
         return quizService.get(id, isPrivileged(principal));

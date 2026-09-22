@@ -121,6 +121,26 @@ public class EmailService {
         send(user.getEmail(), "Reset your LearnIQ password", html, "password reset", link);
     }
 
+    /** Confirm-your-new-address link, sent to the NEW email (proves the user can receive mail there). */
+    public void sendEmailChangeConfirmation(User user, String newEmail, String rawToken) {
+        String link = frontendUrl + "/auth/confirm-email-change?token=" + rawToken;
+        String name = firstName(user);
+        String html = """
+                <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
+                  <h2 style="color:#0b7285">Confirm your new LearnIQ email</h2>
+                  <p>Hi %s, you asked to change your LearnIQ sign-in email to this address. Confirm it below:</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                      Confirm new email
+                    </a>
+                  </p>
+                  <p style="color:#697786;font-size:13px">This link expires in 30 minutes. If you didn't request this, you can safely ignore this email — your sign-in email won't change.</p>
+                  <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
+                </div>
+                """.formatted(EmailTemplates.escapeHtml(name), link, link);
+        send(newEmail, "Confirm your new LearnIQ email", html, "email change", link);
+    }
+
     /** True when a send would actually go out over SMTP (mail enabled and a sender configured). */
     public boolean isDeliveryEnabled() {
         return enabled && mailSenderProvider.getIfAvailable() != null;

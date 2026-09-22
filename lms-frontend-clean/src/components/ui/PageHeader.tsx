@@ -20,7 +20,7 @@ export function PageHeader({ title, subtitle, actions, className }: PageHeaderPr
         </h1>
         {subtitle && <p className="text-sm font-medium text-text2 mt-1.5 max-w-2xl">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-2.5 flex-shrink-0">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center justify-end gap-2.5">{actions}</div>}
     </header>
   );
 }

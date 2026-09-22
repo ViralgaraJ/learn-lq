@@ -41,7 +41,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Base64;
 import java.util.HexFormat;
-import java.util.List;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -62,11 +62,14 @@ public class AuthService {
     private final CompanyRepository companyRepository;
     private final DepartmentRepository departmentRepository;
     private final EmployeeScheduleRepository scheduleRepository;
+    private final AccessRequestNotifier accessRequestNotifier;
 
     @Value("${app.mail.invite-ttl-seconds:604800}")
     private long inviteTtlSeconds;
     @Value("${app.mail.reset-ttl-seconds:3600}")
     private long resetTtlSeconds;
+    @Value("${app.mail.email-change-ttl-seconds:1800}")
+    private long emailChangeTtlSeconds;
 
     @Transactional
     public AuthResultResponse login(LoginRequest req, String userAgent, String ip) {
@@ -85,12 +88,13 @@ public class AuthService {
     }
 
     /**
-     * Self-serve "Request Access": the requester's email domain is matched
-     * against a registered company's {@code domain} so the account lands in
-     * the right tenant without asking them to pick one. Creates a PENDING
+     * Self-serve "Request Access": the requester picks their company from the
+     * list rather than being matched by email domain, so any email address
+     * (personal or work) can be used to ask for access. Creates a PENDING
      * EMPLOYEE flagged {@code awaitingApproval} and emails the company's HR
      * users and the platform admins. Nothing else happens until one of them
-     * approves (which sends the set-password invite) or rejects the request.
+     * approves (which sends the set-password invite) or rejects the request —
+     * that human review is the real gate, not the email address itself.
      */
     @Transactional
     public void register(RegisterRequest req) {
@@ -101,10 +105,7 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ConflictException("An account with this email already exists.");
         }
-        String domain = email.substring(email.indexOf('@') + 1);
-        Company company = companyRepository.findByDomainIgnoreCase(domain)
-                .orElseThrow(() -> new BadRequestException(
-                        "We couldn't match your email to a registered company. Please contact your administrator."));
+        Company company = resolveCompanyForRegistration(req.companyId());
 
         Department department = null;
         if (req.department() != null && !req.department().isBlank()) {
@@ -128,19 +129,25 @@ public class AuthService {
                 .user(saved)
                 .programStartDate(saved.getJoinedAt())
                 .build());
-        notifyApprovers(saved);
+        // Fire-and-forget: real SMTP can take several seconds per recipient, and the
+        // requester shouldn't sit on a spinner for it (a company with two HR contacts
+        // plus an admin used to make this endpoint take 15+ seconds).
+        accessRequestNotifier.notifyApprovers(saved);
     }
 
-    /** Tell the company's HR users and every platform admin that a request is waiting. */
-    private void notifyApprovers(User requester) {
-        List<User> hr = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(
-                requester.getCompany().getId(), Role.HR);
-        List<User> admins = userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN);
-        java.util.stream.Stream.concat(hr.stream(), admins.stream())
-                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
-                .filter(u -> !u.getId().equals(requester.getId()))
-                .distinct()
-                .forEach(approver -> emailService.sendAccessRequestNotice(approver, requester));
+    private Company resolveCompanyForRegistration(String rawCompanyId) {
+        UUID id;
+        try {
+            id = UUID.fromString(rawCompanyId);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Please choose your company from the list.");
+        }
+        Company company = companyRepository.findById(id)
+                .orElseThrow(() -> new BadRequestException("Please choose your company from the list."));
+        if (!company.isActive()) {
+            throw new BadRequestException("This company's access has been deactivated. Please contact your administrator.");
+        }
+        return company;
     }
 
     @Transactional
@@ -269,6 +276,79 @@ public class AuthService {
         if (user.getStatus() == UserStatus.PENDING) {
             user.setStatus(UserStatus.ACTIVE);
         }
+        refreshTokenRepository.revokeAllForUser(user, Instant.now());
+    }
+
+    /**
+     * Self-service password change from the logged-in Profile page. Revokes every
+     * refresh token so other sessions (and this one, once its access token expires)
+     * must sign in again with the new password.
+     */
+    @Transactional
+    public void changePassword(java.util.UUID userId, ChangePasswordRequest req) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", userId.toString()));
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Current password is incorrect");
+        }
+        user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        refreshTokenRepository.revokeAllForUser(user, Instant.now());
+    }
+
+    /**
+     * Starts a self-service email change. The new address is held on the user as
+     * {@code pendingEmail} until confirmed via the emailed link — the sign-in email
+     * doesn't change yet, so a mistyped address never locks anyone out.
+     */
+    @Transactional
+    public void requestEmailChange(java.util.UUID userId, ChangeEmailRequest req) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", userId.toString()));
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Current password is incorrect");
+        }
+        String newEmail = req.newEmail().trim().toLowerCase();
+        if (newEmail.equalsIgnoreCase(user.getEmail())) {
+            throw new BadRequestException("That's already your email address");
+        }
+        if (userRepository.existsByEmailIgnoreCase(newEmail)) {
+            throw new ConflictException("An account with this email already exists");
+        }
+        user.setPendingEmail(newEmail);
+        String raw = randomToken();
+        authTokenRepository.save(AuthToken.builder()
+                .user(user)
+                .purpose(AuthTokenPurpose.EMAIL_CHANGE)
+                .tokenHash(hash(raw))
+                .expiresAt(Instant.now().plusSeconds(emailChangeTtlSeconds))
+                .build());
+        emailService.sendEmailChangeConfirmation(user, newEmail, raw);
+    }
+
+    /** Cancels an outstanding email-change request without touching the current email. */
+    @Transactional
+    public void cancelPendingEmail(java.util.UUID userId) {
+        userRepository.findById(userId).ifPresent(user -> user.setPendingEmail(null));
+    }
+
+    /**
+     * Confirms an email change from the link sent to the new address. Not tied to the
+     * caller's session (the link may be opened in a different browser), so this reads
+     * identity from the token alone, the same as invite-accept and password-reset.
+     */
+    @Transactional
+    public void confirmEmailChange(ConfirmEmailChangeRequest req) {
+        AuthToken token = consumeToken(req.token(), AuthTokenPurpose.EMAIL_CHANGE);
+        User user = token.getUser();
+        String newEmail = user.getPendingEmail();
+        if (newEmail == null) {
+            throw new BadRequestException("This email change was already confirmed or cancelled");
+        }
+        if (userRepository.existsByEmailIgnoreCase(newEmail) && !newEmail.equalsIgnoreCase(user.getEmail())) {
+            throw new ConflictException("An account with this email already exists");
+        }
+        user.setEmail(newEmail);
+        user.setPendingEmail(null);
         refreshTokenRepository.revokeAllForUser(user, Instant.now());
     }
 

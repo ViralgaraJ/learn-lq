@@ -3,6 +3,7 @@ package com.viralgaraj.lms.service;
 import com.viralgaraj.lms.domain.CompanyCourseSection;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Section;
+import com.viralgaraj.lms.repository.CompanyCourseRepository;
 import com.viralgaraj.lms.repository.CompanyCourseSectionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,14 +17,15 @@ import java.util.stream.Collectors;
 
 /**
  * Resolves each company's own view of the (single, shared) course catalog:
- * which lessons are included and in what order. {@code companyId == null}
- * (platform admin authoring, or an anonymous caller) always sees the raw,
- * unfiltered catalog in its natural position order.
+ * which courses it has been granted at all, and within those, which lessons
+ * are included and in what order. {@code companyId == null} (platform admin
+ * authoring, or an anonymous caller) always sees the raw, unfiltered catalog.
  */
 @Service
 @RequiredArgsConstructor
 public class CompanyCatalogService {
 
+    private final CompanyCourseRepository companyCourseRepository;
     private final CompanyCourseSectionRepository overrideRepository;
 
     @Transactional(readOnly = true)
@@ -31,6 +33,9 @@ public class CompanyCatalogService {
         List<Section> all = course.getSections(); // already position-ordered via @OrderBy
         if (companyId == null) {
             return all;
+        }
+        if (!companyCourseRepository.existsByCompany_IdAndCourse_Id(companyId, course.getId())) {
+            return List.of(); // course not granted to this company — invisible, same as unpublished
         }
         List<CompanyCourseSection> overrides = overrideRepository.findByCompany_IdAndCourse_Id(companyId, course.getId());
         if (overrides.isEmpty()) {

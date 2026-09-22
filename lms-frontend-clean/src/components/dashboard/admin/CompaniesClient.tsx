@@ -1,17 +1,18 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, AlertTriangle, Building2, CheckCircle2, ChevronRight, Clock, Globe, Image as ImageIcon, Plus,
-  Power, Search, Trash2, UserCheck, Users,
+  AlertCircle, AlertTriangle, BookOpen, Building2, CheckCircle2, ChevronRight, Clock, Globe,
+  Image as ImageIcon, Plus, Power, Search, Trash2, UserCheck, Users,
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, type BadgeTone,
+  Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
+  type BadgeTone,
 } from '@/components/ui';
-import { ApiError, companyApi } from '@/lib/services';
+import { ApiError, companyApi, type CourseAssignmentRow } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
 export interface CompanyRow {
@@ -166,7 +167,7 @@ export function CompaniesClient({ companies, people }: { companies: CompanyRow[]
 
       {/* Toolbar */}
       <Card padding="md">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
           <div className="flex-1">
             <Input icon={Search} placeholder="Search by company name or domain…" value={search}
               onChange={(e) => setSearch(e.target.value)} aria-label="Search companies" />
@@ -424,7 +425,49 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
 
+  const [courses, setCourses] = useState<CourseAssignmentRow[] | null>(null);
+  const [coursesError, setCoursesError] = useState<string | null>(null);
+  const [togglingSlug, setTogglingSlug] = useState<string | null>(null);
+  const [savedSlug, setSavedSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!company) return;
+    let active = true;
+    companyApi.listCourses(company.id)
+      .then((rows) => { if (active) setCourses(rows); })
+      .catch(() => { if (active) setCoursesError('Could not load the course catalog.'); });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [company?.id]);
+
   if (!company) return <Drawer open={false} onClose={onClose} title="" children={null} />;
+
+  const toggleCourse = async (row: CourseAssignmentRow, next: boolean) => {
+    if (!next && row.employeesInProgress > 0) {
+      const ok = window.confirm(
+        `${plural(row.employeesInProgress, 'employee')} at ${company.name} already started "${row.title}". ` +
+        'Removing access hides it from them too. Continue?',
+      );
+      if (!ok) return;
+    }
+    setTogglingSlug(row.slug);
+    setCoursesError(null);
+    setCourses((prev) => prev?.map((r) => (r.slug === row.slug ? { ...r, assigned: next } : r)) ?? prev);
+    try {
+      if (next) await companyApi.assignCourse(company.id, row.slug);
+      else await companyApi.unassignCourse(company.id, row.slug);
+      // This toggle already saved on its own — flash a quick confirmation so it's
+      // never ambiguous with the separate "Save changes" button below, which only
+      // covers the company-details fields.
+      setSavedSlug(row.slug);
+      setTimeout(() => setSavedSlug((s) => (s === row.slug ? null : s)), 1500);
+    } catch (e) {
+      setCourses((prev) => prev?.map((r) => (r.slug === row.slug ? { ...r, assigned: !next } : r)) ?? prev);
+      setCoursesError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not update course access.');
+    } finally {
+      setTogglingSlug(null);
+    }
+  };
 
   const hrPeople = people.filter((p) => p.companyId === company.id && p.role === 'HR');
   const changed = name.trim() !== company.name
@@ -530,6 +573,53 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
                     <div className="truncate text-[11.5px] font-semibold text-text3">{p.email} · {lastSeen(p.lastLogin)}</div>
                   </div>
                   <Badge tone={STATUS_TONE[p.status]}>{p.status.toLowerCase()}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* Course access */}
+        <section>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Course access</h3>
+            <Link href="/dashboard/admin/courses" className="text-[12px] font-extrabold text-cyan hover:underline">Manage courses</Link>
+          </div>
+          <p className="mb-3 text-[11.5px] font-medium text-text3">
+            Each toggle saves right away — it has nothing to do with “Save changes” below, which is only for the company details.
+          </p>
+          {coursesError && <Alert>{coursesError}</Alert>}
+          {courses === null ? (
+            <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">Loading…</p>
+          ) : courses.length === 0 ? (
+            <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
+              No courses in the catalog yet.
+            </p>
+          ) : (
+            <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">
+              {courses.map((c) => (
+                <li key={c.slug} className="flex items-center gap-3 px-3.5 py-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-cin bg-teal/10 text-teal"><BookOpen size={14} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-bold text-text">{c.title}</span>
+                      {!c.published && <Badge tone="neutral">Draft</Badge>}
+                    </div>
+                    <div className="truncate text-[11.5px] font-semibold text-text3">
+                      Phase {c.phase}{c.employeesInProgress > 0 ? ` · ${plural(c.employeesInProgress, 'employee')} in progress` : ''}
+                    </div>
+                  </div>
+                  {savedSlug === c.slug && (
+                    <span className="flex items-center gap-1 text-[11px] font-extrabold text-teal animate-fade-slide">
+                      <CheckCircle2 size={12} /> Saved
+                    </span>
+                  )}
+                  <Switch
+                    checked={c.assigned}
+                    loading={togglingSlug === c.slug}
+                    onChange={(next) => toggleCourse(c, next)}
+                    aria-label={`Grant ${c.title} to ${company.name}`}
+                  />
                 </li>
               ))}
             </ul>

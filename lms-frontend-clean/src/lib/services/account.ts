@@ -32,4 +32,32 @@ export const accountApi = {
       method: 'POST',
       body: JSON.stringify({ token, password }),
     }),
+
+  /**
+   * Self-service, from the logged-in Profile page — goes through the BFF proxy so the
+   * caller's own Bearer token rides along. Revokes every session, so the frontend should
+   * sign the user out right after this resolves.
+   */
+  changePassword: (currentPassword: string, newPassword: string) =>
+    http<void>('/auth/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
+
+  /** Starts a self-service email change; a confirmation link is emailed to the new address. */
+  requestEmailChange: (newEmail: string, currentPassword: string) =>
+    http<void>('/auth/me/email/request', {
+      method: 'POST',
+      body: JSON.stringify({ newEmail, currentPassword }),
+    }),
+
+  /** Cancels an outstanding email-change request. */
+  cancelPendingEmail: () => http<void>('/auth/me/email/pending', { method: 'DELETE' }),
+
+  /** Completes an email change from the emailed link (may be opened in a different session). */
+  confirmEmailChange: (token: string) =>
+    http<void>('/auth/me/email/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
 };

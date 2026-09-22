@@ -31,6 +31,14 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, UU
             """)
     long countEmployees(@Param("courseId") UUID courseId);
 
+    /** Employees of one company who have started (any lesson) the course — used when un-assigning it from them. */
+    @Query("""
+            select count(distinct vp.user.id) from VideoProgress vp
+            where vp.section.course.id = :courseId and vp.user.company.id = :companyId
+              and vp.user.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+            """)
+    long countEmployeesForCompany(@Param("courseId") UUID courseId, @Param("companyId") UUID companyId);
+
     /** Per employee: how many lessons of the course they have completed. */
     @Query("""
             select count(vp) from VideoProgress vp

@@ -5,6 +5,7 @@ import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Quiz;
+import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.QuizOption;
 import com.viralgaraj.lms.domain.QuizQuestion;
 import com.viralgaraj.lms.domain.Section;
@@ -13,17 +14,20 @@ import com.viralgaraj.lms.dto.QuizDtos.OptionInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuestionInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuizInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuizResponse;
+import com.viralgaraj.lms.repository.CompanyCourseRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
 import com.viralgaraj.lms.dto.QuizDtos.QuizAdminRow;
 import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
+import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +43,18 @@ public class QuizService {
     private final CourseRepository courseRepository;
     private final SectionRepository sectionRepository;
     private final QuizAttemptRepository quizAttemptRepository;
+    private final CompanyCourseRepository companyCourseRepository;
 
+    /**
+     * ADMIN (authoring) and unauthenticated callers see every quiz; everyone
+     * else only sees quizzes for courses their company has been granted.
+     */
     @Transactional(readOnly = true)
     public List<QuizResponse> list(boolean includeCorrect) {
+        UUID companyId = SecurityUtils.currentCompanyIdOrNull();
+        Set<UUID> visibleCourseIds = companyId == null ? null : companyCourseRepository.findCourseIdsByCompanyId(companyId);
         return quizRepository.findAll().stream()
+                .filter(q -> visibleCourseIds == null || visibleCourseIds.contains(q.getCourse().getId()))
                 .map(q -> QuizResponse.from(q, includeCorrect))
                 .toList();
     }
@@ -73,8 +85,45 @@ public class QuizService {
                 .toList();
     }
 
+    /** HR/ADMIN: every quiz visible to one company, with that company's own employees' results. */
+    @Transactional(readOnly = true)
+    public List<QuizAdminRow> companyOverview(UUID companyId) {
+        Set<UUID> visibleCourseIds = companyCourseRepository.findCourseIdsByCompanyId(companyId);
+        return quizRepository.findAll().stream()
+                .filter(q -> visibleCourseIds.contains(q.getCourse().getId()))
+                .sorted(Comparator
+                        .comparingInt((Quiz q) -> q.getCourse().getPhase())
+                        .thenComparingInt(q -> q.getSection().getPosition()))
+                .map(q -> {
+                    List<QuizAttempt> attempts = quizAttemptRepository.findByQuiz(q).stream()
+                            .filter(a -> a.getUser() != null && a.getUser().getCompany() != null
+                                    && companyId.equals(a.getUser().getCompany().getId()))
+                            .toList();
+                    Map<UUID, List<QuizAttempt>> byUser = attempts.stream()
+                            .collect(Collectors.groupingBy(a -> a.getUser().getId()));
+                    long passedEmployees = byUser.values().stream().filter(list -> list.stream().anyMatch(QuizAttempt::isPassed)).count();
+                    double avgScore = attempts.stream().mapToDouble(a -> a.getScorePct().doubleValue()).average().orElse(0);
+                    return new QuizAdminRow(
+                            q.getId().toString(), q.getTitle(),
+                            q.getCourse().getSlug(), q.getCourse().getTitle(), q.getCourse().isPublished(),
+                            q.getSection().getPosition(), q.getSection().getTitle(),
+                            q.getPassingScorePct(), q.getQuestions().size(),
+                            attempts.size(), byUser.size(), (int) passedEmployees,
+                            (int) Math.round(avgScore),
+                            q.getUpdatedAt());
+                })
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<QuizResponse> listForCourse(String courseSlug, boolean includeCorrect) {
+        UUID companyId = SecurityUtils.currentCompanyIdOrNull();
+        if (companyId != null) {
+            Course course = courseRepository.findBySlug(courseSlug).orElse(null);
+            if (course == null || !companyCourseRepository.existsByCompany_IdAndCourse_Id(companyId, course.getId())) {
+                return List.of();
+            }
+        }
         return quizRepository.findByCourse_SlugOrderBySection_PositionAsc(courseSlug).stream()
                 .map(q -> QuizResponse.from(q, includeCorrect))
                 .toList();

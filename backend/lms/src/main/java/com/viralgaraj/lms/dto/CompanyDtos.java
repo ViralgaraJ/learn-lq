@@ -24,6 +24,14 @@ public final class CompanyDtos {
             Boolean active) {
     }
 
+    /** Minimal, public-safe listing for the self-registration company picker — no domain/logo. */
+    public record CompanyOptionResponse(String id, String name) {
+
+        public static CompanyOptionResponse from(Company c) {
+            return new CompanyOptionResponse(c.getId().toString(), c.getName());
+        }
+    }
+
     public record CompanyResponse(
             String id,
             String name,

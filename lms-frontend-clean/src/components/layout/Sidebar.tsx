@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
-  Mail, Settings, ShieldCheck, TrendingUp, UserPlus, Users,
+  Mail, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -66,7 +66,6 @@ const HR_NAV: NavGroup[] = [
   { section: 'Overview', items: [{ href: '/dashboard/hr', icon: LayoutDashboard, label: 'Dashboard' }] },
   { section: 'Team', items: [
     { href: '/dashboard/hr/employees', icon: Users, label: 'Employees' },
-    { href: '/dashboard/hr/access-requests', icon: UserPlus, label: 'Access Requests' },
     { href: '/dashboard/hr/courses', icon: BookOpen, label: 'Courses' },
     { href: '/dashboard/hr/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
   ] },
@@ -90,6 +89,18 @@ const ROLE_LABEL: Record<UserRole, string> = {
   EMPLOYEE: 'Employee Access',
 };
 
+const DASHBOARD_HREF: Record<UserRole, string> = {
+  ADMIN: '/dashboard/admin',
+  HR: '/dashboard/hr',
+  EMPLOYEE: '/dashboard/employee',
+};
+
+const PROFILE_HREF: Record<UserRole, string> = {
+  ADMIN: '/dashboard/admin/profile',
+  HR: '/dashboard/hr/profile',
+  EMPLOYEE: '/dashboard/employee/profile',
+};
+
 const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', '/dashboard/employee/courses'];
 
 function initials(name?: string | null): string {
@@ -107,7 +118,18 @@ export interface SidebarProps {
 
 export function Sidebar({ role, user, onNavigate }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [courses, setCourses] = useState<Course[]>([]);
+
+  // Next's router cache can serve a stale RSC payload for a route visited
+  // recently — including re-clicking the page you're already on, where <Link>
+  // alone does nothing. `<Link>`'s onClick still fires in that case, so calling
+  // refresh() here forces a real server refetch every time, on top of Link's
+  // own navigation (ctrl/cmd/middle-click "open in new tab" still works normally).
+  const refreshOnClick = () => {
+    onNavigate?.();
+    router.refresh();
+  };
 
   // Employees get a per-course nav section, sourced from the backend catalog.
   useEffect(() => {
@@ -129,7 +151,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
   const groups = navForRole(role, courses).map((g) => ({
     ...g,
     items: g.items.map((i) => (
-      i.href.endsWith('/access-requests') || i.href === '/dashboard/admin/users' ? { ...i, badge: pending } : i
+      i.href === '/dashboard/admin/users' || i.href === '/dashboard/hr/employees' ? { ...i, badge: pending } : i
     )),
   }));
 
@@ -146,8 +168,12 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
       />
 
       {/* Logo */}
-      <div className="relative z-10 px-5 pt-5 pb-4 border-b border-border">
-        <div className="flex items-center gap-3">
+      <div className="relative z-10 border-b border-border px-5 pt-5 pb-4">
+        <Link
+          href={DASHBOARD_HREF[role]}
+          onClick={refreshOnClick}
+          className="flex items-center gap-3 rounded-cin outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-cyan/40"
+        >
           <div className="flex h-10 w-10 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/35 to-violet/25 text-xl shadow-glow animate-logo-pulse inset-glow">
             📚
           </div>
@@ -155,7 +181,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
             <div className="font-display text-lg font-extrabold text-text glow-text-cyan">LearnIQ</div>
             <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text3">Nexus Platform</div>
           </div>
-        </div>
+        </Link>
       </div>
 
       {/* Status badge */}
@@ -178,7 +204,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
                   : pathname.startsWith(item.href);
                 return (
                   <li key={item.href}>
-                    <NavLink item={item} isActive={isActive} onNavigate={onNavigate} />
+                    <NavLink item={item} isActive={isActive} onNavigate={refreshOnClick} />
                   </li>
                 );
               })}
@@ -188,7 +214,12 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
       </nav>
 
       {/* User footer */}
-      <div className="relative z-10 flex items-center gap-2.5 border-t border-border bg-cyan/[0.03] px-4 py-3">
+      <Link
+        href={PROFILE_HREF[role]}
+        onClick={refreshOnClick}
+        title="View profile"
+        className="relative z-10 flex items-center gap-2.5 border-t border-border bg-cyan/[0.03] px-4 py-3 outline-none transition-colors hover:bg-cyan/[0.06] focus-visible:bg-cyan/[0.06]"
+      >
         <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/45 to-violet/35 text-[11px] font-bold text-white shadow-glow">
           {initials(user.name)}
         </div>
@@ -196,7 +227,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
           <div className="truncate text-[12.5px] font-semibold text-text2">{user.name ?? 'User'}</div>
           {user.email && <div className="truncate text-[10.5px] text-text3">{user.email}</div>}
         </div>
-      </div>
+      </Link>
 
       {/* Sign out */}
       <button

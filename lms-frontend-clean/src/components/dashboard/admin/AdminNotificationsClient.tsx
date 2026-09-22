@@ -123,7 +123,7 @@ function BroadcastsTab({ broadcasts, onCompose, onDone }: {
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="flex-1">
           <Input icon={Search} placeholder="Search broadcasts…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search broadcasts" />
@@ -509,7 +509,7 @@ function AlertsTab({ alerts: initial, companies }: { alerts: DeadlineAlert[]; co
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="flex-1">
           <Input icon={Search} placeholder="Search employee, course or lesson…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search alerts" />

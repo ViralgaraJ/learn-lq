@@ -33,6 +33,36 @@ export const ALERT_META: Record<AlertType, { label: string; tone: 'rose' | 'ambe
   system:       { label: 'System',      tone: 'cyan' },
 };
 
+/**
+ * Read-state for notifications is per-user, kept in localStorage rather than the
+ * backend, and shared by every surface that shows notifications (the header bell
+ * and the full Notifications page) so marking something read in one place is
+ * reflected in the other.
+ */
+export function notifReadStorageKey(role: string, email?: string | null): string {
+  return `lms:notif-read:${email ?? role}`;
+}
+
+export function readNotifReadSet(key: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(key);
+    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+/** Fired after a write so other mounted surfaces (e.g. the header bell) can refresh without a reload. */
+export const NOTIF_READ_CHANGED_EVENT = 'lms:notif-read-changed';
+
+export function writeNotifReadSet(key: string, set: Set<string>) {
+  try {
+    // Keep the list from growing forever: only the most recent ids matter.
+    localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300)));
+  } catch { /* private mode / blocked storage: read state just won't persist */ }
+  window.dispatchEvent(new CustomEvent(NOTIF_READ_CHANGED_EVENT, { detail: { key } }));
+}
+
 /** A deadline alert from the backend (overdue / about-to-overdue lesson). */
 export interface DeadlineAlert {
   id: string;

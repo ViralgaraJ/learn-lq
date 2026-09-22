@@ -33,6 +33,29 @@ public class EmployeeController {
         return employeeService.get(id);
     }
 
+    /** HR/ADMIN: activate or deactivate an employee's account. */
+    @PatchMapping("/{id}/status")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public EmployeeResponse setStatus(@PathVariable UUID id, @RequestParam String value) {
+        return employeeService.setStatus(id, value);
+    }
+
+    /** HR/ADMIN: re-send the set-password invitation to an employee stuck in PENDING. */
+    @PostMapping("/{id}/resend-invite")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public ResponseEntity<Void> resendInvite(@PathVariable UUID id) {
+        employeeService.resendInvite(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** HR/ADMIN: permanently remove an employee. */
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public ResponseEntity<Void> delete(@PathVariable UUID id) {
+        employeeService.remove(id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public ResponseEntity<EmployeeResponse> create(@Valid @RequestBody CreateEmployeeRequest req) {

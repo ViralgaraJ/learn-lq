@@ -1,21 +1,28 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.Fixtures;
+import com.viralgaraj.lms.TestSecurity;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.QuizOption;
 import com.viralgaraj.lms.domain.QuizQuestion;
 import com.viralgaraj.lms.domain.Section;
+import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.QuizQuestionType;
 import com.viralgaraj.lms.dto.QuizDtos.OptionInput;
 import com.viralgaraj.lms.dto.QuizDtos.QuestionInput;
+import com.viralgaraj.lms.dto.QuizDtos.QuizAdminRow;
 import com.viralgaraj.lms.dto.QuizDtos.QuizInput;
+import com.viralgaraj.lms.dto.QuizDtos.QuizResponse;
+import com.viralgaraj.lms.repository.CompanyCourseRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,6 +32,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,7 +47,13 @@ class QuizServiceTest {
     @Mock CourseRepository courseRepository;
     @Mock SectionRepository sectionRepository;
     @Mock com.viralgaraj.lms.repository.QuizAttemptRepository quizAttemptRepository;
+    @Mock CompanyCourseRepository companyCourseRepository;
     @InjectMocks QuizService quizService;
+
+    @AfterEach
+    void clear() {
+        TestSecurity.clear();
+    }
 
     private Quiz buildQuiz(int passPct, QuizQuestionType type, List<QuizOption> options) {
         Course course = Fixtures.course("c", 1, null, 1);
@@ -207,5 +221,93 @@ class QuizServiceTest {
     void getForSectionReturnsNullWhenAbsent() {
         when(quizRepository.findByCourse_SlugAndSection_Position("c", 5)).thenReturn(Optional.empty());
         assertThat(quizService.getForSection("c", 5, false)).isNull();
+    }
+
+    @Test
+    void listReturnsEveryQuizForAdmin() {
+        TestSecurity.asAdmin();
+        Quiz quiz = buildQuiz(50, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findAll()).thenReturn(List.of(quiz));
+
+        assertThat(quizService.list(true)).hasSize(1);
+    }
+
+    @Test
+    void listFiltersToCompanyGrantedCoursesForHr() {
+        Company acme = Fixtures.company("Acme");
+        TestSecurity.asHr(acme.getId());
+        Quiz granted = buildQuiz(50, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        Quiz notGranted = buildQuiz(50, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(quizRepository.findAll()).thenReturn(List.of(granted, notGranted));
+        when(companyCourseRepository.findCourseIdsByCompanyId(acme.getId())).thenReturn(Set.of(granted.getCourse().getId()));
+
+        List<QuizResponse> out = quizService.list(false);
+        assertThat(out).extracting(QuizResponse::id).containsExactly(granted.getId().toString());
+    }
+
+    @Test
+    void listForCourseReturnsEmptyWhenCourseNotGrantedToCompany() {
+        Company acme = Fixtures.company("Acme");
+        TestSecurity.asHr(acme.getId());
+        Course course = Fixtures.course("c", 1, null, 1);
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(companyCourseRepository.existsByCompany_IdAndCourse_Id(acme.getId(), course.getId())).thenReturn(false);
+
+        assertThat(quizService.listForCourse("c", false)).isEmpty();
+    }
+
+    @Test
+    void listForCourseReturnsQuizzesWhenCourseIsGranted() {
+        Company acme = Fixtures.company("Acme");
+        TestSecurity.asHr(acme.getId());
+        Course course = Fixtures.course("c", 1, null, 1);
+        Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Q", 50,
+                QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(companyCourseRepository.existsByCompany_IdAndCourse_Id(acme.getId(), course.getId())).thenReturn(true);
+        when(quizRepository.findByCourse_SlugOrderBySection_PositionAsc("c")).thenReturn(List.of(quiz));
+
+        assertThat(quizService.listForCourse("c", false)).hasSize(1);
+    }
+
+    @Test
+    void companyOverviewOnlyCountsAttemptsFromThatCompany() {
+        Company acme = Fixtures.company("Acme");
+        Company beta = Fixtures.company("Beta");
+        Course course = Fixtures.course("c", 1, null, 1);
+        Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Q", 50,
+                QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        User acmeEmp = Fixtures.employee(acme, "Alice");
+        User betaEmp = Fixtures.employee(beta, "Bob");
+
+        when(companyCourseRepository.findCourseIdsByCompanyId(acme.getId())).thenReturn(Set.of(course.getId()));
+        when(quizRepository.findAll()).thenReturn(List.of(quiz));
+        when(quizAttemptRepository.findByQuiz(quiz)).thenReturn(List.of(
+                Fixtures.attempt(acmeEmp, quiz, 1, 100, true),
+                Fixtures.attempt(betaEmp, quiz, 1, 0, false)));
+
+        List<QuizAdminRow> out = quizService.companyOverview(acme.getId());
+        assertThat(out).hasSize(1);
+        QuizAdminRow row = out.get(0);
+        assertThat(row.attempts()).isEqualTo(1);
+        assertThat(row.employees()).isEqualTo(1);
+        assertThat(row.passedEmployees()).isEqualTo(1);
+        assertThat(row.avgScorePct()).isEqualTo(100);
+    }
+
+    @Test
+    void companyOverviewExcludesQuizzesForCoursesNotGranted() {
+        Company acme = Fixtures.company("Acme");
+        Course grantedCourse = Fixtures.course("granted", 1, null, 1);
+        Course otherCourse = Fixtures.course("other", 2, null, 1);
+        Quiz grantedQuiz = Fixtures.quiz(grantedCourse, grantedCourse.getSections().get(0), "G", 50,
+                QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+        Quiz otherQuiz = Fixtures.quiz(otherCourse, otherCourse.getSections().get(0), "O", 50,
+                QuizQuestionType.single, List.of(Fixtures.option("A", true)));
+
+        when(companyCourseRepository.findCourseIdsByCompanyId(acme.getId())).thenReturn(Set.of(grantedCourse.getId()));
+        when(quizRepository.findAll()).thenReturn(List.of(grantedQuiz, otherQuiz));
+
+        assertThat(quizService.companyOverview(acme.getId())).extracting(QuizAdminRow::title).containsExactly("G");
     }
 }

@@ -62,7 +62,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar role={role} user={user} onMenuClick={() => setDrawerOpen(true)} />
-        <main className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>

@@ -36,6 +36,12 @@ export interface EmployeeApi {
   create(input: NewEmployeeInput): Promise<EmployeeRecord>;
   /** CSV columns: fullName,email,department,joinedAt (joinedAt optional, defaults to today). */
   bulkImport(file: File, companyId?: string): Promise<BulkImportResult>;
+  /** Activate or deactivate an employee's account. */
+  setStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<EmployeeRecord>;
+  /** Re-sends the set-password invitation to an employee stuck in PENDING. */
+  resendInvite(id: string): Promise<void>;
+  /** Permanently removes the employee, along with their progress and quiz attempts. */
+  remove(id: string): Promise<void>;
 }
 
 const local: EmployeeApi = {
@@ -86,6 +92,20 @@ const local: EmployeeApi = {
     const created = rows.filter((r) => r.created).length;
     return { created, skipped: rows.length - created, rows };
   },
+  async setStatus(id, status) {
+    const list = all();
+    const emp = list.find((e) => e.id === id);
+    if (!emp) throw new Error('Employee not found');
+    emp.status = status;
+    writeJSON(KEY, list);
+    return emp;
+  },
+  async resendInvite() {
+    // No-op in the local adapter — there's no real mailer to resend from.
+  },
+  async remove(id) {
+    writeJSON(KEY, all().filter((e) => e.id !== id));
+  },
 };
 
 const remote: EmployeeApi = {
@@ -105,6 +125,9 @@ const remote: EmployeeApi = {
     }
     return res.json();
   },
+  setStatus: (id, status) => http<EmployeeRecord>(`/employees/${id}/status?value=${status}`, { method: 'PATCH' }),
+  resendInvite: (id) => http<void>(`/employees/${id}/resend-invite`, { method: 'POST' }),
+  remove: (id) => http<void>(`/employees/${id}`, { method: 'DELETE' }),
 };
 
 export const employeeApi: EmployeeApi = USE_HTTP ? remote : local;

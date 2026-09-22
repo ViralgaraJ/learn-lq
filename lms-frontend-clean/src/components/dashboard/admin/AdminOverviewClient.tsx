@@ -186,9 +186,12 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
             <CheckCircle2 size={18} /> Everything looks healthy: no open requests, nobody at risk.
           </div>
         ) : (
-          <ul className="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0 xl:grid-cols-4">
+          // flex + flex-1 (not a fixed grid-cols-N) so 1-3 cards always fill the
+          // full row width evenly — a fixed 4-column grid left a blank gap on the
+          // right whenever there were fewer than 4 open items (the common case).
+          <ul className="flex flex-col divide-y divide-border sm:flex-row sm:divide-x sm:divide-y-0">
             {attention.map(({ key, icon: Icon, tone, title, detail, href, cta }) => (
-              <li key={key}>
+              <li key={key} className="sm:flex-1">
                 <Link href={href} className="group flex h-full items-start gap-3 px-5 py-4 transition-colors hover:bg-cyan-dimmer">
                   <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-cin-lg', ATTENTION_TONE[tone])}>
                     <Icon size={18} />

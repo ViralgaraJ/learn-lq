@@ -11,7 +11,7 @@ import { notificationApi } from '@/lib/services';
  * Announcements the admin (or platform) has broadcast to this user's role.
  * The backend already filters by company and audience, so this just renders them.
  */
-export function AnnouncementsFeed() {
+export function AnnouncementsFeed({ refreshKey }: { refreshKey?: number } = {}) {
   const [items, setItems] = useState<Broadcast[] | null>(null);
 
   useEffect(() => {
@@ -20,7 +20,7 @@ export function AnnouncementsFeed() {
       .then((b) => { if (active) setItems(b); })
       .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
-  }, []);
+  }, [refreshKey]);
 
   if (!items || items.length === 0) return null;
 

@@ -4,8 +4,8 @@ import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Globe, Linkedin, Mail, Mic2, Pencil,
-  Plus, Search, Trash2, Twitter, UserX, type LucideIcon,
+  AlertCircle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, Globe, Linkedin, Mail, Mic2,
+  Pencil, Plus, Search, Trash2, Twitter, UserX, type LucideIcon,
 } from 'lucide-react';
 
 import { Avatar, Badge, Button, Card, Drawer, IconButton, Input, PageHeader, StatCard } from '@/components/ui';
@@ -31,6 +31,7 @@ function Photo({ p, size }: { p: Presenter; size: 'sm' | 'lg' }) {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function PresentersClient({ presenters, courses }: { presenters: Presenter[]; courses: CourseAdminRow[] }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('ALL');
   const [page, setPage] = useState(1);
@@ -147,8 +148,8 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                     <tr
                       key={p.id}
                       tabIndex={0}
-                      onClick={() => setSelectedId(p.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(p.id); }}
+                      onClick={() => router.push(`/dashboard/admin/presenters/${p.id}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/presenters/${p.id}`); }}
                       className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
                     >
                       <td className="px-5 py-3.5">
@@ -177,7 +178,11 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                           })}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} /></td>
+                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                        <IconButton aria-label={`Quick view ${p.name}`} className="h-8 w-8" onClick={() => setSelectedId(p.id)}>
+                          <Eye size={15} />
+                        </IconButton>
+                      </td>
                     </tr>
                   );
                 })}

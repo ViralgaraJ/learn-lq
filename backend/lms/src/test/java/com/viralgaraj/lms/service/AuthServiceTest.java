@@ -62,6 +62,7 @@ class AuthServiceTest {
     @Mock CompanyRepository companyRepository;
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
+    @Mock AccessRequestNotifier accessRequestNotifier;
 
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
@@ -71,7 +72,7 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
-                companyRepository, departmentRepository, scheduleRepository);
+                companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
@@ -126,7 +127,7 @@ class AuthServiceTest {
     @Test
     void registerIsRefusedWhenSelfRegistrationIsTurnedOff() {
         when(platformSettingsService.selfRegistrationEnabled()).thenReturn(false);
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", null)))
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", acme.getId().toString(), null)))
                 .isInstanceOf(com.viralgaraj.lms.common.exception.RegistrationDisabledException.class);
         verify(userRepository, never()).save(any());
     }
@@ -135,28 +136,40 @@ class AuthServiceTest {
     void registerRejectsDuplicateEmail() {
         when(userRepository.existsByEmailIgnoreCase("a@acme.com")).thenReturn(true);
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", null)))
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", acme.getId().toString(), null)))
                 .isInstanceOf(ConflictException.class);
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void registerRejectsUnmatchedDomain() {
-        when(userRepository.existsByEmailIgnoreCase("a@unknown.com")).thenReturn(false);
-        when(companyRepository.findByDomainIgnoreCase("unknown.com")).thenReturn(Optional.empty());
+    void registerRejectsUnknownCompany() {
+        when(userRepository.existsByEmailIgnoreCase("a@x.com")).thenReturn(false);
+        java.util.UUID unknown = java.util.UUID.randomUUID();
+        when(companyRepository.findById(unknown)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@unknown.com", null)))
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@x.com", unknown.toString(), null)))
                 .isInstanceOf(BadRequestException.class);
         verify(userRepository, never()).save(any());
     }
 
     @Test
-    void registerCreatesPendingUserInMatchedCompany() {
+    void registerRejectsDeactivatedCompany() {
+        acme.setActive(false);
+        when(userRepository.existsByEmailIgnoreCase("a@acme.com")).thenReturn(false);
+        when(companyRepository.findById(acme.getId())).thenReturn(Optional.of(acme));
+
+        assertThatThrownBy(() -> authService.register(new RegisterRequest("A", "a@acme.com", acme.getId().toString(), null)))
+                .isInstanceOf(BadRequestException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void registerCreatesPendingUserInChosenCompany() {
         when(userRepository.existsByEmailIgnoreCase("new.hire@acme.com")).thenReturn(false);
-        when(companyRepository.findByDomainIgnoreCase("acme.com")).thenReturn(Optional.of(acme));
+        when(companyRepository.findById(acme.getId())).thenReturn(Optional.of(acme));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        authService.register(new RegisterRequest("New Hire", "New.Hire@Acme.com", null));
+        authService.register(new RegisterRequest("New Hire", "New.Hire@Acme.com", acme.getId().toString(), null));
 
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
@@ -167,6 +180,9 @@ class AuthServiceTest {
         assertThat(saved.getStatus()).isEqualTo(UserStatus.PENDING);
         verify(scheduleRepository).save(any());
         verify(emailService, never()).sendInvite(any(), any());
+        // Notifying HR/admin is delegated to AccessRequestNotifier (see AccessRequestNotifierTest)
+        // and runs in the background, so register() itself only needs to hand off to it.
+        verify(accessRequestNotifier).notifyApprovers(saved);
     }
 
     @Test
@@ -317,29 +333,10 @@ class AuthServiceTest {
     }
 
     // ── Access-request approval flow ─────────────────────────────────────────
-
-    @Test
-    void registerFlagsRequestAndNotifiesCompanyHrAndAdmins() {
-        User hr = Fixtures.user(acme, Role.HR, "Hana Boss");
-        User admin = Fixtures.user(acme, Role.ADMIN, "Root Admin");
-        User inactiveHr = Fixtures.user(acme, Role.HR, "Old Hr");
-        inactiveHr.setStatus(UserStatus.INACTIVE);
-        when(userRepository.existsByEmailIgnoreCase("new.hire@acme.com")).thenReturn(false);
-        when(companyRepository.findByDomainIgnoreCase("acme.com")).thenReturn(Optional.of(acme));
-        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.HR))
-                .thenReturn(java.util.List.of(hr, inactiveHr));
-        when(userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN)).thenReturn(java.util.List.of(admin));
-
-        authService.register(new RegisterRequest("New Hire", "new.hire@acme.com", null));
-
-        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).save(saved.capture());
-        assertThat(saved.getValue().isAwaitingApproval()).isTrue();
-        verify(emailService).sendAccessRequestNotice(hr, saved.getValue());
-        verify(emailService).sendAccessRequestNotice(admin, saved.getValue());
-        verify(emailService, never()).sendAccessRequestNotice(eq(inactiveHr), any());
-    }
+    // Who actually gets emailed (active HR + admins, not the requester, not
+    // inactive staff) is covered by AccessRequestNotifierTest; register() itself
+    // only needs to flag the request and hand it off — see
+    // registerCreatesPendingUserInChosenCompany above.
 
     @Test
     void oauthCannotSkipApprovalForSelfRegisteredRequest() {

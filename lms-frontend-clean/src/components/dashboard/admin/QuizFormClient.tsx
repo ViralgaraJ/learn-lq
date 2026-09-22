@@ -1,49 +1,58 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useForm, useFieldArray, type Control, type UseFormRegister } from 'react-hook-form';
+import { useForm, useFieldArray, type Control, type UseFormRegister, type UseFormSetValue } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Plus, Save, Trash2 } from 'lucide-react';
 
-import { Button, Card, Field, IconButton, Input, PageHeader, Select } from '@/components/ui';
+import { Badge, Button, Card, Field, IconButton, Input, PageHeader, Select } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import type { QuizDef } from '@/data/quizzes';
-import { courseApi, quizApi } from '@/lib/services';
+import { ApiError, courseApi, quizApi } from '@/lib/services';
 import { genId } from '@/lib/services/local';
 import { cn } from '@/lib/utils';
 
 const optionSchema = z.object({
   id: z.string(),
-  text: z.string().min(1, 'Required'),
+  text: z.string().min(1, 'Required').max(300),
   correct: z.boolean(),
 });
 
 const questionSchema = z
   .object({
     id: z.string(),
-    text: z.string().min(2, 'Question is too short'),
+    text: z.string().min(2, 'Question is too short').max(500),
     type: z.enum(['single', 'multi', 'truefalse']),
     options: z.array(optionSchema).min(2, 'At least two options'),
   })
-  .refine((q) => q.options.some((o) => o.correct), {
-    message: 'Mark at least one correct option',
-    path: ['options'],
+  .superRefine((q, ctx) => {
+    const correctCount = q.options.filter((o) => o.correct).length;
+    if (correctCount === 0) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Mark at least one correct option', path: ['options'] });
+    } else if (q.type !== 'multi' && correctCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: q.type === 'truefalse' ? 'True/False can only have one correct answer' : 'Single-choice questions can only have one correct answer',
+        path: ['options'],
+      });
+    }
   });
 
 const schema = z.object({
   courseSlug: z.string().min(1, 'Pick a course'),
   sectionId: z.coerce.number().int().min(1, 'Pick a lesson'),
-  title: z.string().min(2, 'Title is too short'),
+  title: z.string().min(2, 'Title is too short').max(200),
   passingScorePct: z.coerce.number().int().min(1).max(100),
   questions: z.array(questionSchema).min(1, 'Add at least one question'),
 });
 
 type QuizFormValues = z.infer<typeof schema>;
 
-function newOption(): QuizFormValues['questions'][number]['options'][number] {
-  return { id: genId('o'), text: '', correct: false };
+function newOption(text = ''): QuizFormValues['questions'][number]['options'][number] {
+  return { id: genId('o'), text, correct: false };
 }
 function newQuestion(): QuizFormValues['questions'][number] {
   return { id: genId('q'), text: '', type: 'single', options: [newOption(), newOption()] };
@@ -59,6 +68,7 @@ interface QuizFormClientProps {
 export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFormClientProps) {
   const router = useRouter();
   const [status, setStatus] = useState<'idle' | 'saving'>('idle');
+  const [error, setError] = useState<string | null>(null);
 
   const defaults: QuizFormValues = initial
     ? {
@@ -81,7 +91,7 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
         questions: [newQuestion()],
       };
 
-  const { register, control, handleSubmit, watch, setValue, formState: { errors } } =
+  const { register, control, handleSubmit, watch, setValue, formState: { errors, isDirty } } =
     useForm<QuizFormValues>({ resolver: zodResolver(schema), defaultValues: defaults });
 
   const [courses, setCourses] = useState<Course[]>([]);
@@ -95,22 +105,38 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
 
   const questions = useFieldArray({ control, name: 'questions' });
   const selectedCourse = courses.find((c) => c.slug === watch('courseSlug'));
+  const totalQuestions = questions.fields.length;
 
-  const onSubmit = async (data: QuizFormValues) => {
-    setStatus('saving');
-    if (mode === 'edit' && initial) await quizApi.update(initial.id, data);
-    else await quizApi.create(data);
+  const cancel = () => {
+    if (isDirty && !window.confirm('Discard your unsaved changes?')) return;
     router.push('/dashboard/admin/quizzes');
   };
 
+  const onSubmit = async (data: QuizFormValues) => {
+    setStatus('saving');
+    setError(null);
+    try {
+      if (mode === 'edit' && initial) await quizApi.update(initial.id, data);
+      else await quizApi.create(data);
+      router.push('/dashboard/admin/quizzes');
+    } catch (e) {
+      setStatus('idle');
+      setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save the quiz. Please try again.');
+    }
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 py-1">
+    <form onSubmit={handleSubmit(onSubmit)} className="max-w-4xl space-y-5 py-1">
+      <Link href="/dashboard/admin/quizzes" className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-text3 transition-colors hover:text-cyan">
+        <ArrowLeft size={14} /> Back to quizzes
+      </Link>
+
       <PageHeader
-        title={mode === 'create' ? 'New Quiz' : 'Edit Quiz'}
+        title={mode === 'create' ? 'New quiz' : initial?.title ?? 'Edit quiz'}
         subtitle="Attach a quiz to a lesson. Employees take it after finishing that lesson's video and must pass to continue."
         actions={
           <>
-            <Button variant="ghost" type="button" onClick={() => router.push('/dashboard/admin/quizzes')}>Cancel</Button>
+            <Button variant="ghost" type="button" onClick={cancel}>Cancel</Button>
             <Button type="submit" loading={status === 'saving'} disabled={status === 'saving'}>
               {status !== 'saving' && <Save size={14} />}
               {mode === 'create' ? 'Create quiz' : 'Save changes'}
@@ -119,19 +145,31 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
         }
       />
 
+      {error && (
+        <div role="alert" className="flex gap-2.5 rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">
+          <AlertCircle size={15} className="mt-0.5 shrink-0" />{error}
+        </div>
+      )}
+
       <Card padding="lg" className="space-y-5">
         <h2 className="font-display text-base font-extrabold text-text">Placement</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Course" error={errors.courseSlug?.message}>
-            <Select invalid={!!errors.courseSlug} {...register('courseSlug')}>
+          <Field
+            label="Course"
+            hint={mode === 'edit' ? 'Can’t be moved to another course. Delete and recreate the quiz instead.' : undefined}
+          >
+            <Select invalid={!!errors.courseSlug} disabled={mode === 'edit'} {...register('courseSlug')}>
               {courses.map((c) => <option key={c.slug} value={c.slug}>{c.title}</option>)}
             </Select>
           </Field>
-          <Field label="Appears after lesson" error={errors.sectionId?.message}>
-            <Select invalid={!!errors.sectionId} {...register('sectionId')}>
-              {(selectedCourse?.sections ?? []).map((s) => (
-                <option key={s.id} value={s.id}>{s.id}. {s.title}</option>
-              ))}
+          <Field
+            label="Appears after lesson"
+            hint={mode === 'edit' ? 'Can’t be moved to another lesson.' : undefined}
+          >
+            <Select invalid={!!errors.sectionId} disabled={mode === 'edit'} {...register('sectionId')}>
+              {selectedCourse
+                ? selectedCourse.sections.map((s) => <option key={s.id} value={s.id}>{s.id}. {s.title}</option>)
+                : mode === 'edit' && initial && <option value={initial.sectionId}>Lesson {initial.sectionId}</option>}
             </Select>
           </Field>
           <Field label="Quiz title" error={errors.title?.message}>
@@ -144,8 +182,11 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
       </Card>
 
       <Card padding="lg" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-base font-extrabold text-text">Questions</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-extrabold text-text">Questions</h2>
+            <p className="mt-0.5 text-[12px] font-medium text-text3">{totalQuestions} question{totalQuestions === 1 ? '' : 's'} total</p>
+          </div>
           <Button size="sm" variant="secondary" type="button" onClick={() => questions.append(newQuestion())}>
             <Plus size={13} /> Add question
           </Button>
@@ -160,6 +201,8 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
               <QuestionEditor
                 control={control}
                 register={register}
+                setValue={setValue}
+                watch={watch}
                 qIdx={qIdx}
                 onRemove={() => questions.remove(qIdx)}
                 canRemove={questions.fields.length > 1}
@@ -176,15 +219,34 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
 interface QuestionEditorProps {
   control: Control<QuizFormValues>;
   register: UseFormRegister<QuizFormValues>;
+  setValue: UseFormSetValue<QuizFormValues>;
+  watch: ReturnType<typeof useForm<QuizFormValues>>['watch'];
   qIdx: number;
   onRemove: () => void;
   canRemove: boolean;
   errors: ReturnType<typeof useForm<QuizFormValues>>['formState']['errors'];
 }
 
-function QuestionEditor({ control, register, qIdx, onRemove, canRemove, errors }: QuestionEditorProps) {
+function QuestionEditor({ control, register, setValue, watch, qIdx, onRemove, canRemove, errors }: QuestionEditorProps) {
   const options = useFieldArray({ control, name: `questions.${qIdx}.options` as const });
   const qErr = errors.questions?.[qIdx];
+  const type = watch(`questions.${qIdx}.type` as const);
+  const optionsErrorMessage = typeof qErr?.options?.message === 'string' ? qErr.options.message : undefined;
+
+  // True/False is exactly two fixed answers — lock the editor to that shape the
+  // moment the admin switches to it, instead of letting them add/remove options
+  // that the backend would reject anyway.
+  const onTypeChange = (next: QuizFormValues['questions'][number]['type']) => {
+    setValue(`questions.${qIdx}.type` as const, next, { shouldDirty: true });
+    if (next === 'truefalse') {
+      // Read the LIVE toggled value (fieldArray's own `fields` snapshot doesn't track keystrokes/toggles).
+      const firstWasCorrect = !!watch(`questions.${qIdx}.options.0.correct` as const);
+      options.replace([
+        { id: genId('o'), text: 'True', correct: firstWasCorrect },
+        { id: genId('o'), text: 'False', correct: !firstWasCorrect },
+      ]);
+    }
+  };
 
   return (
     <div className="rounded-cin border border-border bg-cyan-dimmer p-4 space-y-3">
@@ -192,12 +254,12 @@ function QuestionEditor({ control, register, qIdx, onRemove, canRemove, errors }
         <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-[12px] font-extrabold text-cyan">
           {qIdx + 1}
         </span>
-        <div className="flex-1 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px]">
+        <div className="flex-1 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
           <Field label="Question" error={qErr?.text?.message}>
             <Input placeholder="Question text" {...register(`questions.${qIdx}.text` as const)} />
           </Field>
           <Field label="Type">
-            <Select {...register(`questions.${qIdx}.type` as const)}>
+            <Select value={type} onChange={(e) => onTypeChange(e.target.value as typeof type)}>
               <option value="single">Single choice</option>
               <option value="multi">Multiple answers</option>
               <option value="truefalse">True / False</option>
@@ -209,30 +271,53 @@ function QuestionEditor({ control, register, qIdx, onRemove, canRemove, errors }
       </div>
 
       <div className="space-y-2 pl-10">
-        {typeof qErr?.options?.message === 'string' && (
-          <p className="text-[11.5px] font-bold text-rose">{qErr.options.message}</p>
+        {optionsErrorMessage && (
+          <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-rose"><AlertCircle size={12} />{optionsErrorMessage}</p>
+        )}
+        {!optionsErrorMessage && type !== 'multi' && (
+          <p className="text-[11px] font-semibold text-text3">Mark exactly one option as correct.</p>
         )}
         {options.fields.map((opt, oIdx) => (
           <div key={opt.id} className="flex items-center gap-2.5">
             <label className="flex items-center gap-1.5 text-[11px] font-bold text-text2 select-none">
-              <input type="checkbox" {...register(`questions.${qIdx}.options.${oIdx}.correct` as const)}
-                className="h-4 w-4 accent-[#00DCA0]" />
-              <span className={cn('uppercase tracking-wider')}>Correct</span>
+              <input
+                type={type === 'multi' ? 'checkbox' : 'radio'}
+                name={type === 'multi' ? undefined : `q${qIdx}-correct`}
+                checked={watch(`questions.${qIdx}.options.${oIdx}.correct` as const)}
+                onChange={(e) => {
+                  if (type === 'multi') {
+                    setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, e.target.checked, { shouldDirty: true, shouldValidate: true });
+                  } else {
+                    // Single-answer types: selecting one clears the others (radio semantics).
+                    options.fields.forEach((_, i) => setValue(`questions.${qIdx}.options.${i}.correct` as const, i === oIdx, { shouldDirty: true }));
+                    setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, true, { shouldDirty: true, shouldValidate: true });
+                  }
+                }}
+                className={cn('h-4 w-4', type === 'multi' ? 'accent-[#00DCA0]' : 'accent-cyan')}
+              />
+              <span className="uppercase tracking-wider">Correct</span>
             </label>
             <input
               placeholder={`Option ${oIdx + 1}`}
+              disabled={type === 'truefalse'}
               {...register(`questions.${qIdx}.options.${oIdx}.text` as const)}
-              className="flex-1 rounded-cin border border-border bg-panel px-3 py-2 text-sm font-medium text-text outline-none placeholder:text-text3 focus:border-border2"
+              className="flex-1 rounded-cin border border-border bg-panel px-3 py-2 text-sm font-medium text-text outline-none placeholder:text-text3 focus:border-border2 disabled:opacity-60"
             />
-            <IconButton type="button" aria-label="Remove option" onClick={() => options.remove(oIdx)}
-              disabled={options.fields.length <= 2} className="text-rose/70 hover:text-rose">
-              <Trash2 size={13} />
-            </IconButton>
+            {type !== 'truefalse' && (
+              <IconButton type="button" aria-label="Remove option" onClick={() => options.remove(oIdx)}
+                disabled={options.fields.length <= 2} className="text-rose/70 hover:text-rose">
+                <Trash2 size={13} />
+              </IconButton>
+            )}
           </div>
         ))}
-        <Button size="sm" variant="ghost" type="button" onClick={() => options.append({ id: genId('o'), text: '', correct: false })}>
-          <Plus size={12} /> Add option
-        </Button>
+        {type === 'truefalse' ? (
+          <Badge tone="neutral">True/False options are fixed</Badge>
+        ) : (
+          <Button size="sm" variant="ghost" type="button" onClick={() => options.append(newOption())}>
+            <Plus size={12} /> Add option
+          </Button>
+        )}
       </div>
     </div>
   );

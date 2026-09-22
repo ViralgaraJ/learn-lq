@@ -1,13 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, Building2, CheckCircle2, ChevronRight, Mail, User } from 'lucide-react';
 
-import { Button, Field, Input } from '@/components/ui';
+import { Button, Field, Input, Select } from '@/components/ui';
+
+interface CompanyOption {
+  id: string;
+  name: string;
+}
 
 interface FormState {
   fullName: string;
   email: string;
+  companyId: string;
   department: string;
 }
 
@@ -16,11 +22,22 @@ type Status = 'idle' | 'loading' | 'success' | 'error';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function RegisterForm() {
-  const [form, setForm] = useState<FormState>({ fullName: '', email: '', department: '' });
+  const [form, setForm] = useState<FormState>({ fullName: '', email: '', companyId: '', department: '' });
+  const [companies, setCompanies] = useState<CompanyOption[]>([]);
+  const [companiesError, setCompaniesError] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Any email works now (not just one matching a company's domain) — the admin/HR
+  // approval step is the real gate, so the requester just tells us which company.
+  useEffect(() => {
+    fetch('/api/backend/auth/registration-companies')
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((rows: CompanyOption[]) => setCompanies(rows))
+      .catch(() => setCompaniesError(true));
+  }, []);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
     if (status === 'error') setStatus('idle');
   };
@@ -40,7 +57,12 @@ export function RegisterForm() {
       return;
     }
     if (!form.email.trim() || !EMAIL_RE.test(form.email)) {
-      setErrorMsg('Please enter a valid work email address.');
+      setErrorMsg('Please enter a valid email address.');
+      setStatus('error');
+      return;
+    }
+    if (!form.companyId) {
+      setErrorMsg('Please choose your company.');
       setStatus('error');
       return;
     }
@@ -54,6 +76,7 @@ export function RegisterForm() {
         body: JSON.stringify({
           fullName: form.fullName.trim(),
           email: form.email.trim().toLowerCase(),
+          companyId: form.companyId,
           department: form.department.trim() || undefined,
         }),
       });
@@ -109,9 +132,16 @@ export function RegisterForm() {
           placeholder="Jane Smith" autoComplete="name" maxLength={100} required />
       </Field>
 
-      <Field label="Work Email">
+      <Field label="Email">
         <Input icon={Mail} type="email" name="email" value={form.email} onChange={handleChange}
-          placeholder="jane@company.com" autoComplete="email" required />
+          placeholder="you@example.com" autoComplete="email" required />
+      </Field>
+
+      <Field label="Company" hint={companiesError ? 'Could not load the company list — please refresh.' : undefined}>
+        <Select name="companyId" value={form.companyId} onChange={handleChange} aria-label="Company" required>
+          <option value="">{companies.length === 0 ? 'Loading…' : '— Select your company —'}</option>
+          {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
       </Field>
 
       <Field label="Department (optional)">

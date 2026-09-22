@@ -1,12 +1,15 @@
 package com.viralgaraj.lms.controller;
 
+import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.dto.AuthDtos.*;
+import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.service.AuthService;
 import com.viralgaraj.lms.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -17,6 +20,7 @@ public class AuthController {
     private final AuthService authService;
     private final RegisterRateLimiter registerRateLimiter;
     private final com.viralgaraj.lms.service.PlatformSettingsService platformSettingsService;
+    private final com.viralgaraj.lms.service.CompanyService companyService;
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
@@ -27,6 +31,12 @@ public class AuthController {
     @GetMapping("/registration-status")
     public java.util.Map<String, Boolean> registrationStatus() {
         return java.util.Map.of("selfRegistrationEnabled", platformSettingsService.selfRegistrationEnabled());
+    }
+
+    /** Public: the company picker on the sign-up form — active companies, name and id only. */
+    @GetMapping("/registration-companies")
+    public java.util.List<com.viralgaraj.lms.dto.CompanyDtos.CompanyOptionResponse> registrationCompanies() {
+        return companyService.listActiveOptions();
     }
 
     @PostMapping("/register")
@@ -81,5 +91,43 @@ public class AuthController {
     public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmRequest req) {
         authService.confirmPasswordReset(req);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Self-service, from the logged-in Profile page — requires the current password. */
+    @PostMapping("/me/password")
+    public ResponseEntity<Void> changePassword(@Valid @RequestBody ChangePasswordRequest req,
+                                                @AuthenticationPrincipal AuthPrincipal principal) {
+        authService.changePassword(requireAuth(principal).userId(), req);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Starts a self-service email change; a confirmation link is emailed to the new address. */
+    @PostMapping("/me/email/request")
+    public ResponseEntity<Void> requestEmailChange(@Valid @RequestBody ChangeEmailRequest req,
+                                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        authService.requestEmailChange(requireAuth(principal).userId(), req);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Cancels an outstanding email-change request. */
+    @DeleteMapping("/me/email/pending")
+    public ResponseEntity<Void> cancelPendingEmail(@AuthenticationPrincipal AuthPrincipal principal) {
+        authService.cancelPendingEmail(requireAuth(principal).userId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Public: the emailed confirmation link may be opened in a different browser/session. */
+    @PostMapping("/me/email/confirm")
+    public ResponseEntity<Void> confirmEmailChange(@Valid @RequestBody ConfirmEmailChangeRequest req) {
+        authService.confirmEmailChange(req);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** {@code /auth/**} is {@code permitAll} at the filter level, so self-service endpoints must check this themselves. */
+    private static AuthPrincipal requireAuth(AuthPrincipal principal) {
+        if (principal == null) {
+            throw new UnauthorizedException("Sign in required");
+        }
+        return principal;
     }
 }

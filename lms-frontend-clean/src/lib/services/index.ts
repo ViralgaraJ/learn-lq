@@ -5,7 +5,7 @@
  */
 export { quizApi, type QuizApi, type QuizAdminRow } from './quizzes';
 export { accountApi, type AcceptInviteResult } from './account';
-export { companyApi, type CompanyApi, type NewCompanyInput, type UpdateCompanyInput } from './companies';
+export { companyApi, type CompanyApi, type NewCompanyInput, type UpdateCompanyInput, type CourseAssignmentRow } from './companies';
 export { analyticsApi, type AnalyticsScope } from './analytics';
 export { scheduleApi, readProgramStartDate, type ScheduleApi } from './schedules';
 export { progressApi, type ProgressApi } from './progress';
@@ -16,7 +16,7 @@ export { accessRequestApi, type AccessRequest } from './accessRequests';
 export { notificationApi, type NotificationApi } from './notifications';
 export { type CompanyRow } from './analytics';
 export { settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from './settings';
-export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow } from './courses';
+export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow, type CompanyAssignmentRow } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export { userApi, type UserApi, type NewUserInput, type UpdateUserInput } from './users';
 export { ApiError } from './http';

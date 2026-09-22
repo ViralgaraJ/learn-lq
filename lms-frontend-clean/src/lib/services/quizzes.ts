@@ -32,6 +32,8 @@ export interface QuizAdminRow {
 
 export interface QuizApi {
   adminOverview(): Promise<QuizAdminRow[]>;
+  /** HR: quizzes visible to their own company, with that company's employee results. */
+  companyOverview(): Promise<QuizAdminRow[]>;
   list(): Promise<QuizDef[]>;
   listForCourse(courseSlug: string): Promise<QuizDef[]>;
   getForSection(courseSlug: string, sectionId: number): Promise<QuizDef | null>;
@@ -44,6 +46,9 @@ export interface QuizApi {
 
 const local: QuizApi = {
   async adminOverview() {
+    return [];
+  },
+  async companyOverview() {
     return [];
   },
   async list() {
@@ -75,6 +80,7 @@ const local: QuizApi = {
 
 const remote: QuizApi = {
   adminOverview: () => http<QuizAdminRow[]>('/quizzes/admin/overview'),
+  companyOverview: () => http<QuizAdminRow[]>('/quizzes/company-overview'),
   list: () => http<QuizDef[]>('/quizzes'),
   listForCourse: (courseSlug) => http<QuizDef[]>(`/quizzes?courseSlug=${encodeURIComponent(courseSlug)}`),
   getForSection: (courseSlug, sectionId) =>

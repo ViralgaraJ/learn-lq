@@ -21,7 +21,7 @@ export interface DrawerProps {
 }
 
 /**
- * Right-hand slide-over panel. Rendered in a portal so page stacking contexts
+ * Centered modal dialog. Rendered in a portal so page stacking contexts
  * (blurred header etc.) can never trap it; Esc and backdrop click close it.
  */
 export function Drawer({ open, onClose, title, subtitle, leading, children, footer, className }: DrawerProps) {
@@ -45,7 +45,11 @@ export function Drawer({ open, onClose, title, subtitle, leading, children, foot
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[80]" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-6"
+          role="dialog"
+          aria-modal="true"
+        >
           <motion.div
             className="absolute inset-0 bg-void/70 backdrop-blur-sm"
             initial={{ opacity: 0 }}
@@ -54,18 +58,21 @@ export function Drawer({ open, onClose, title, subtitle, leading, children, foot
             transition={{ duration: 0.18 }}
             onClick={onClose}
           />
-          <motion.aside
+          <motion.div
             className={cn(
-              'absolute right-0 top-0 flex h-full w-full max-w-[480px] flex-col',
-              'border-l border-border2 bg-[#0A1020] shadow-[-24px_0_60px_rgba(0,0,0,0.5)]',
+              'relative flex max-h-[88vh] w-full max-w-[640px] flex-col overflow-hidden',
+              'rounded-cin-xl border border-border2 bg-panel2 shadow-glow-vc backdrop-blur-2xl',
               className,
             )}
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'tween', duration: 0.24, ease: 'easeOut' }}
+            initial={{ opacity: 0, scale: 0.94, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'tween', duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
-            <header className="flex items-start gap-3.5 border-b border-border px-6 py-5">
+            {/* Aurora accent, ties the panel back to the brand without adding noise. */}
+            <span className="pointer-events-none absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-cyan via-violet to-transparent" />
+
+            <header className="flex items-start gap-3.5 border-b border-border bg-white/[0.02] px-6 py-5">
               {leading}
               <div className="min-w-0 flex-1">
                 <h2 className="truncate font-display text-lg font-extrabold text-text">{title}</h2>
@@ -84,7 +91,7 @@ export function Drawer({ open, onClose, title, subtitle, leading, children, foot
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
             {footer && <footer className="border-t border-border bg-cyan/[0.03] px-6 py-4">{footer}</footer>}
-          </motion.aside>
+          </motion.div>
         </div>
       )}
     </AnimatePresence>,

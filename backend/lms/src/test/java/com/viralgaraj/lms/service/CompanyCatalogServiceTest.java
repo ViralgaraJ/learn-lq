@@ -4,7 +4,9 @@ import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.CompanyCourseSection;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Section;
+import com.viralgaraj.lms.repository.CompanyCourseRepository;
 import com.viralgaraj.lms.repository.CompanyCourseSectionRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -16,15 +18,25 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class CompanyCatalogServiceTest {
 
+    @Mock CompanyCourseRepository companyCourseRepository;
     @Mock CompanyCourseSectionRepository overrideRepository;
     @InjectMocks CompanyCatalogService service;
 
     private final UUID companyId = UUID.randomUUID();
+
+    @BeforeEach
+    void setup() {
+        // Every test here is about section-level filtering *within* an already-granted
+        // course; company/course assignment itself is covered by its own tests.
+        lenient().when(companyCourseRepository.existsByCompany_IdAndCourse_Id(any(), any())).thenReturn(true);
+    }
 
     private CompanyCourseSection override(int position, boolean enabled, Integer displayPosition) {
         return CompanyCourseSection.builder()
@@ -36,6 +48,15 @@ class CompanyCatalogServiceTest {
         Course course = Fixtures.course("c", 1, LocalDate.now(), 3);
         List<Section> result = service.effectiveSections(course, null);
         assertThat(result).containsExactlyElementsOf(course.getSections());
+    }
+
+    @Test
+    void courseNotGrantedToCompanyIsInvisibleRegardlessOfSectionOverrides() {
+        Course course = Fixtures.course("c", 1, LocalDate.now(), 3);
+        when(companyCourseRepository.existsByCompany_IdAndCourse_Id(companyId, course.getId())).thenReturn(false);
+
+        assertThat(service.effectiveSections(course, companyId)).isEmpty();
+        assertThat(service.isVisible(course, companyId)).isFalse();
     }
 
     @Test

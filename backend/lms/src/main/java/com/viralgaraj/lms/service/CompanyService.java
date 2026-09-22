@@ -4,6 +4,7 @@ import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.dto.CompanyDtos.CompanyOptionResponse;
 import com.viralgaraj.lms.dto.CompanyDtos.CompanyResponse;
 import com.viralgaraj.lms.dto.CompanyDtos.CreateCompanyRequest;
 import com.viralgaraj.lms.dto.CompanyDtos.UpdateCompanyRequest;
@@ -42,6 +43,19 @@ public class CompanyService {
         return companyRepository.findAll().stream()
                 .sorted(Comparator.comparing(Company::getCreatedAt))
                 .map(CompanyResponse::from)
+                .toList();
+    }
+
+    /**
+     * Public-safe listing for the self-registration company picker: active
+     * companies only, name and id alone (no domain, no logo, no counts).
+     */
+    @Transactional(readOnly = true)
+    public List<CompanyOptionResponse> listActiveOptions() {
+        return companyRepository.findAll().stream()
+                .filter(Company::isActive)
+                .sorted(Comparator.comparing(Company::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(CompanyOptionResponse::from)
                 .toList();
     }
 

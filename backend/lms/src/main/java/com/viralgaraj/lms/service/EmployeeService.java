@@ -248,6 +248,68 @@ public class EmployeeService {
                 company != null ? company.getId().toString() : null,
                 company != null ? company.getName() : null,
                 user.getJoinedAt(),
-                completedByCourseSlug);
+                completedByCourseSlug,
+                user.getStatus().name(),
+                user.getLastLoginAt(),
+                user.isAwaitingApproval(),
+                user.getCreatedAt());
+    }
+
+    /**
+     * Set an employee's account status. HR may only act on employees in their
+     * own company; ADMIN may act on any. Mirrors {@link UserService#update}'s
+     * status rule: a PENDING account can't be force-activated — it becomes
+     * ACTIVE on its own once the employee sets a password.
+     */
+    @Transactional
+    public EmployeeResponse setStatus(UUID id, String statusValue) {
+        User user = requireEmployee(id);
+        if (user.isAwaitingApproval()) {
+            throw new BadRequestException("This is a pending access request. Approve or reject it first.");
+        }
+        UserStatus next = parseStatus(statusValue);
+        if (next == UserStatus.ACTIVE && user.getStatus() == UserStatus.PENDING) {
+            throw new BadRequestException("This employee hasn't set a password yet — they become active automatically once they do.");
+        }
+        user.setStatus(next);
+        return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
+    }
+
+    /** Re-sends the set-password invitation to an employee who never accepted the first one. */
+    @Transactional
+    public void resendInvite(UUID id) {
+        User user = requireEmployee(id);
+        if (user.isAwaitingApproval()) {
+            throw new BadRequestException("This is a pending access request. Approve it to send the invitation.");
+        }
+        if (user.getStatus() != UserStatus.PENDING || user.getPasswordHash() != null) {
+            throw new BadRequestException("Only invited employees who haven't set a password can be re-invited.");
+        }
+        authService.sendInvite(user);
+    }
+
+    /** Permanently removes an employee (and, via cascade, their progress and quiz attempts). */
+    @Transactional
+    public void remove(UUID id) {
+        userRepository.delete(requireEmployee(id));
+    }
+
+    /** Loads a user by id, guarding that it is actually an EMPLOYEE in the caller's company (or ADMIN). */
+    private User requireEmployee(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> ResourceNotFoundException.of("Employee", id));
+        if (user.getRole() != Role.EMPLOYEE) {
+            throw ResourceNotFoundException.of("Employee", id);
+        }
+        SecurityUtils.assertSameCompanyOrAdmin(user.getCompany() != null ? user.getCompany().getId() : null);
+        return user;
+    }
+
+    private UserStatus parseStatus(String status) {
+        try {
+            return UserStatus.valueOf(status);
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Invalid status: " + status + " (expected ACTIVE | INACTIVE)");
+        }
     }
 }

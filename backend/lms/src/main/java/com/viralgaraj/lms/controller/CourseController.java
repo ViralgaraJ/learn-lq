@@ -5,6 +5,8 @@ import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigDto;
 import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseResponse;
+import com.viralgaraj.lms.dto.CompanyCourseDtos.CompanyAssignmentRow;
+import com.viralgaraj.lms.service.CompanyCourseService;
 import com.viralgaraj.lms.service.CourseService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.util.UUID;
 public class CourseController {
 
     private final CourseService courseService;
+    private final CompanyCourseService companyCourseService;
 
     @GetMapping
     public List<CourseResponse> list() {
@@ -65,6 +68,13 @@ public class CourseController {
     @PreAuthorize("hasRole('ADMIN')")
     public CourseResponse update(@PathVariable String slug, @Valid @RequestBody CourseInput input) {
         return courseService.update(slug, input);
+    }
+
+    /** Admin: every company, flagged with whether it currently has access to this course. */
+    @GetMapping("/{slug}/companies")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<CompanyAssignmentRow> listCompanies(@PathVariable String slug) {
+        return companyCourseService.listForCourse(slug);
     }
 
     /** Admin: one company's curriculum for this course (which lessons, what order). */

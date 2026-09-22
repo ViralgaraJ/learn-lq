@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,14 @@ public final class EmployeeDtos {
             String companyId,
             String companyName,
             LocalDate joinedAt,
-            Map<String, Integer> completedByCourseSlug) {
+            Map<String, Integer> completedByCourseSlug,
+            /** Account status (ACTIVE | PENDING | INACTIVE) — separate from learning-progress pace. */
+            String status,
+            Instant lastLogin,
+            /** True for a self-registered account still waiting on HR/Admin approval. */
+            boolean awaitingApproval,
+            /** Account creation instant — used to show "requested Xh ago" for access requests. */
+            Instant createdAt) {
     }
 
     public record CreateEmployeeRequest(

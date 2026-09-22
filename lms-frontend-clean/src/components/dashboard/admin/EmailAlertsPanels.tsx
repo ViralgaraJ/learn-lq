@@ -215,7 +215,7 @@ export function ActivityLog({ initial, companies, refreshKey }: {
 
   return (
     <Card padding="none" className="overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:items-center">
+      <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="flex-1">
           <h3 className="font-display text-[15px] font-extrabold text-text">Sent emails</h3>
           <p className="mt-0.5 text-[12px] font-medium text-text3">Every automatic email is recorded here, one per employee, lesson and deadline.</p>

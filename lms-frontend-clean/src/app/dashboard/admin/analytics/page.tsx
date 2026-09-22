@@ -18,5 +18,13 @@ export default async function AdminAnalyticsPage() {
     serverGet<CompanyRow[]>('/analytics/by-company'),
   ]);
 
-  return <AnalyticsClient initial={initial} roster={roster} companyRows={companyRows} showCompanyFilter />;
+  return (
+    <AnalyticsClient
+      initial={initial}
+      roster={roster}
+      companyRows={companyRows}
+      showCompanyFilter
+      courseBasePath="/dashboard/admin/courses"
+    />
+  );
 }

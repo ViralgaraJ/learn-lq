@@ -21,6 +21,7 @@ public final class AuthDtos {
     public record RegisterRequest(
             @NotBlank @Size(max = 100) String fullName,
             @Email @NotBlank @Size(max = 254) String email,
+            @NotBlank String companyId,
             @Size(max = 100) String department) {
     }
 
@@ -51,10 +52,26 @@ public final class AuthDtos {
             @NotBlank @Size(min = 8, message = "must be at least 8 characters") String password) {
     }
 
+    /** Self-service password change from Profile; requires the current password. */
+    public record ChangePasswordRequest(
+            @NotBlank String currentPassword,
+            @NotBlank @Size(min = 8, message = "must be at least 8 characters") String newPassword) {
+    }
+
+    /** Starts a self-service email change; the new address must confirm via an emailed link. */
+    public record ChangeEmailRequest(
+            @Email @NotBlank @Size(max = 254) String newEmail,
+            @NotBlank String currentPassword) {
+    }
+
+    public record ConfirmEmailChangeRequest(@NotBlank String token) {
+    }
+
     public record UserResponse(
             String id,
             String companyId,
             String email,
+            String pendingEmail,
             String fullName,
             String avatarUrl,
             String role,
@@ -67,6 +84,7 @@ public final class AuthDtos {
                     u.getId().toString(),
                     u.getCompany() != null ? u.getCompany().getId().toString() : null,
                     u.getEmail(),
+                    u.getPendingEmail(),
                     u.getFullName(),
                     u.getAvatarUrl(),
                     u.getRole().name(),

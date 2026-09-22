@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, AlertTriangle, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, ListChecks,
+  AlertCircle, AlertTriangle, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, ListChecks,
   Pencil, Plus, Search, Target, Trash2, Users,
 } from 'lucide-react';
 
@@ -38,6 +38,7 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
   totalLessons: number;
   uncovered: number;
 }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [course, setCourse] = useState('ALL');
   const [sort, setSort] = useState<'CURRICULUM' | 'ATTEMPTS' | 'PASS'>('CURRICULUM');
@@ -114,7 +115,7 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
       </div>
 
       <Card padding="none" className="overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:items-center">
+        <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
           <div className="flex-1">
             <Input icon={Search} placeholder="Search quizzes, courses or lessons…" value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search quizzes" />
@@ -155,8 +156,8 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
                     <tr
                       key={q.id}
                       tabIndex={0}
-                      onClick={() => setSelectedId(q.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(q.id); }}
+                      onClick={() => router.push(`/dashboard/admin/quizzes/${q.id}`)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/quizzes/${q.id}`); }}
                       className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
                     >
                       <td className="px-5 py-3.5">
@@ -183,7 +184,11 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
                         )}
                       </td>
                       <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.attempts ? `${q.avgScorePct}%` : '—'}</td>
-                      <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} /></td>
+                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                        <IconButton aria-label={`Quick view ${q.title}`} className="h-8 w-8" onClick={() => setSelectedId(q.id)}>
+                          <Eye size={15} />
+                        </IconButton>
+                      </td>
                     </tr>
                   );
                 })}

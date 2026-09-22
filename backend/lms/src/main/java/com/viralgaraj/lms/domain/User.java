@@ -34,6 +34,10 @@ public class User extends Auditable {
     @Column(nullable = false)
     private String email;
 
+    /** Set while an email-change confirmation link is outstanding; see AuthService#requestEmailChange. */
+    @Column(name = "pending_email")
+    private String pendingEmail;
+
     @Column(name = "full_name", nullable = false)
     private String fullName;
 

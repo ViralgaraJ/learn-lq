@@ -54,6 +54,14 @@ export interface CourseAdminRow {
   updatedAt: string;
 }
 
+/** One company, from one course's point of view — the reverse of CourseAssignmentRow. */
+export interface CompanyAssignmentRow {
+  companyId: string;
+  companyName: string;
+  assigned: boolean;
+  employeesInProgress: number;
+}
+
 export interface CourseApi {
   adminOverview(): Promise<CourseAdminRow[]>;
   setPublished(slug: string, published: boolean): Promise<Course>;
@@ -64,6 +72,8 @@ export interface CourseApi {
   update(slug: string, input: CourseInput): Promise<Course>;
   getCompanyConfig(slug: string, companyId: string): Promise<CompanySectionConfig[]>;
   updateCompanyConfig(slug: string, companyId: string, config: CompanySectionConfig[]): Promise<void>;
+  /** Every company, flagged with whether it currently has access to this course. */
+  listCompanies(slug: string): Promise<CompanyAssignmentRow[]>;
 }
 
 export const courseApi: CourseApi = {
@@ -89,4 +99,5 @@ export const courseApi: CourseApi = {
       method: 'PUT',
       body: JSON.stringify(config.map((c) => ({ position: c.position, enabled: c.enabled, displayPosition: c.displayPosition }))),
     }),
+  listCompanies: (slug) => http<CompanyAssignmentRow[]>(`/courses/${encodeURIComponent(slug)}/companies`),
 };

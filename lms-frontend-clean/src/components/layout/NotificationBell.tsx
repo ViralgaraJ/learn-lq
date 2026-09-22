@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlarmClock, Bell, CheckCheck, Clock, Megaphone, RefreshCw } from 'lucide-react';
+import { AlarmClock, Bell, Check, CheckCheck, Clock, Megaphone, RefreshCw } from 'lucide-react';
 
-import { relativeFromDate, type Broadcast, type DeadlineAlert } from '@/data/notifications';
+import {
+  NOTIF_READ_CHANGED_EVENT, notifReadStorageKey, readNotifReadSet, relativeFromDate, writeNotifReadSet,
+  type Broadcast, type DeadlineAlert,
+} from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -35,22 +38,6 @@ function alertMeta(days: number): string {
   return days === 0 ? 'Due today' : `Due in ${days}d`;
 }
 
-function readSet(key: string): Set<string> {
-  try {
-    const raw = localStorage.getItem(key);
-    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeSet(key: string, set: Set<string>) {
-  try {
-    // Keep the list from growing forever: only the most recent ids matter.
-    localStorage.setItem(key, JSON.stringify(Array.from(set).slice(-300)));
-  } catch { /* private mode / blocked storage: read state just won't persist */ }
-}
-
 /**
  * Header bell: shows a live unread count and opens a compact feed (deadline alerts
  * and announcements) instead of navigating away. The full page stays one click away.
@@ -59,7 +46,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   const router = useRouter();
   const pathname = usePathname();
   const base = `/dashboard/${role.toLowerCase()}`;
-  const storageKey = `lms:notif-read:${email ?? role}`;
+  const storageKey = notifReadStorageKey(role, email);
 
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<FeedItem[] | null>(null);
@@ -68,7 +55,18 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   const [read, setRead] = useState<Set<string>>(new Set());
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { setRead(readSet(storageKey)); }, [storageKey]);
+  useEffect(() => { setRead(readNotifReadSet(storageKey)); }, [storageKey]);
+
+  // Another surface (the full Notifications page) may mark items read while
+  // the bell stays mounted; pick that up without waiting for a reload.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const key = (e as CustomEvent<{ key: string }>).detail?.key;
+      if (key === storageKey) setRead(readNotifReadSet(storageKey));
+    };
+    window.addEventListener(NOTIF_READ_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(NOTIF_READ_CHANGED_EVENT, onChanged);
+  }, [storageKey]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -150,7 +148,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
     const next = new Set(read);
     ids.forEach((id) => next.add(id));
     setRead(next);
-    writeSet(storageKey, next);
+    writeNotifReadSet(storageKey, next);
   };
 
   const openItem = (item: FeedItem) => {
@@ -237,16 +235,21 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
                       <button
                         type="button"
                         onClick={() => openItem(item)}
-                        className={cn('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none', !isRead && 'bg-cyan/[0.035]')}
+                        className={cn(
+                          'flex w-full items-start gap-3 border-l-2 px-[14px] py-3 text-left transition-colors hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
+                          isRead ? 'border-l-transparent' : 'border-l-cyan bg-cyan/[0.07]',
+                        )}
                       >
-                        <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-cin', cls)}><Icon size={15} /></span>
+                        <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-cin', isRead ? 'bg-white/[0.03] text-text3 opacity-70' : cls)}><Icon size={15} /></span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start gap-2">
-                            <span className={cn('min-w-0 flex-1 truncate text-[13px] text-text', isRead ? 'font-semibold' : 'font-extrabold')}>{item.title}</span>
-                            {!isRead && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cyan" aria-label="Unread" />}
+                            <span className={cn('min-w-0 flex-1 truncate text-[13px]', isRead ? 'font-semibold text-text3' : 'font-extrabold text-text')}>{item.title}</span>
+                            {isRead
+                              ? <Check size={12} className="mt-0.5 shrink-0 text-text3" aria-label="Read" />
+                              : <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cyan" aria-label="Unread" />}
                           </span>
-                          <span className="mt-0.5 line-clamp-1 block text-[12px] font-medium text-text2">{item.body}</span>
-                          <span className={cn('mt-1 block text-[11px] font-bold', item.kind === 'overdue' ? 'text-rose' : item.kind === 'due-soon' ? 'text-amber' : 'text-text3')}>{item.meta}</span>
+                          <span className={cn('mt-0.5 line-clamp-1 block text-[12px] font-medium', isRead ? 'text-text3' : 'text-text2')}>{item.body}</span>
+                          <span className={cn('mt-1 block text-[11px] font-bold', isRead ? 'text-text3' : item.kind === 'overdue' ? 'text-rose' : item.kind === 'due-soon' ? 'text-amber' : 'text-text3')}>{item.meta}</span>
                         </span>
                       </button>
                     </li>

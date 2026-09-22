@@ -21,6 +21,14 @@ export interface EmployeeRecord {
   joinedAt: string; // ISO date
   /** Section count completed per course slug. */
   completedByCourseSlug: Record<string, number>;
+  /** Account status — separate from learning-progress pace (on-pace/at-risk/etc). */
+  status?: 'ACTIVE' | 'PENDING' | 'INACTIVE';
+  /** ISO timestamp of the last sign-in, if any. */
+  lastLogin?: string | null;
+  /** True for a self-registered account still waiting on HR/Admin approval. */
+  awaitingApproval?: boolean;
+  /** ISO timestamp the account was created — used for "requested Xh ago" on access requests. */
+  createdAt?: string;
 }
 
 export const EMPLOYEES: EmployeeRecord[] = [

@@ -50,6 +50,7 @@ function readiness(c: CourseAdminRow): string[] {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
+  const router = useRouter();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('ALL');
   const [level, setLevel] = useState<Level | 'ALL'>('ALL');
@@ -122,7 +123,7 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
 
       <Card padding="none" className="overflow-hidden">
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
             <div className="flex-1">
               <Input icon={Search} placeholder="Search courses…" value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search courses" />
@@ -176,8 +177,8 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
                   <tr
                     key={c.slug}
                     tabIndex={0}
-                    onClick={() => setSelectedSlug(c.slug)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') setSelectedSlug(c.slug); }}
+                    onClick={() => router.push(`/dashboard/admin/courses/${c.slug}`)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/courses/${c.slug}`); }}
                     className={cn(
                       'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
                       !c.published && 'opacity-75',
@@ -209,7 +210,11 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
                     <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{c.completed}</td>
                     <td className="px-5 py-3.5 text-[12px] font-semibold text-text3">{c.videosPerRelease}/release · every {c.releaseIntervalDays}d</td>
                     <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{formatDate(c.updatedAt)}</td>
-                    <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} /></td>
+                    <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <IconButton aria-label={`Quick view ${c.title}`} className="h-8 w-8" onClick={() => setSelectedSlug(c.slug)}>
+                        <Eye size={15} />
+                      </IconButton>
+                    </td>
                   </tr>
                 ))}
               </tbody>

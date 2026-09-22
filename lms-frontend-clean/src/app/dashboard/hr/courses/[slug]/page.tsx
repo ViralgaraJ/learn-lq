@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 
 import { Avatar, Badge, Card, ProgressBar, SectionStatusBadge, type BadgeTone } from '@/components/ui';
-import { buildSectionViews, summarizeCourseStatus, type Course } from '@/data/courses';
+import { buildSectionViews, type Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import { summarizeEmployee, rollupCourse, type EmployeeRecord } from '@/data/employees';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
@@ -36,7 +36,10 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
 
   const views = buildSectionViews(course);
   const rollup = rollupCourse(course, employees, courses);
-  const summary = summarizeCourseStatus(course);
+  const status: { tone: BadgeTone; label: string } =
+    rollup.atRiskCount > 0 ? { tone: 'rose', label: `${rollup.atRiskCount} at risk` }
+      : rollup.enrolled > 0 && rollup.completed === rollup.enrolled ? { tone: 'amber', label: 'All complete' }
+        : { tone: 'teal', label: 'On track' };
   const Icon = getCourseIcon(course.slug);
 
   const employeeProgress = employees.map((employee) => summarizeEmployee(employee, courses))
@@ -57,7 +60,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-text3">Phase {course.phase}</span>
-            <Badge tone="cyan">{summary.label}</Badge>
+            <Badge tone={status.tone}>{status.label}</Badge>
           </div>
           <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-text">{course.title}</h1>
           <p className="mt-1 text-sm font-medium text-text2">

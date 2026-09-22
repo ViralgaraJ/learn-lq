@@ -4,10 +4,12 @@ import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.TestSecurity;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
+import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.CreateEmployeeRequest;
 import com.viralgaraj.lms.dto.EmployeeDtos.EmployeeResponse;
@@ -102,6 +104,18 @@ class EmployeeServiceTest {
         User alice = Fixtures.employee(acme, "Alice");
         when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
         assertThat(employeeService.get(alice.getId()).fullName()).isEqualTo("Alice");
+    }
+
+    @Test
+    void listFlagsAwaitingApprovalRequests() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User requester = Fixtures.employee(acme, "Requester");
+        requester.setAwaitingApproval(true);
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE))
+                .thenReturn(List.of(requester));
+
+        assertThat(employeeService.list(null)).extracting(EmployeeResponse::awaitingApproval).containsExactly(true);
     }
 
     @Test
@@ -230,5 +244,113 @@ class EmployeeServiceTest {
         assertThatThrownBy(() -> employeeService.bulkImport(csv("fullName,email\nA,a@acme.com\n"), null))
                 .isInstanceOf(BadRequestException.class);
         verify(userRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void setStatusDeactivatesEmployeeInOwnCompany() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User alice = Fixtures.employee(acme, "Alice");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        EmployeeResponse out = employeeService.setStatus(alice.getId(), "INACTIVE");
+
+        assertThat(out.status()).isEqualTo("INACTIVE");
+        assertThat(alice.getStatus()).isEqualTo(UserStatus.INACTIVE);
+    }
+
+    @Test
+    void setStatusRejectsCrossCompanyEmployee() {
+        TestSecurity.asHr(acme.getId());
+        User bob = Fixtures.employee(beta, "Bob");
+        when(userRepository.findById(bob.getId())).thenReturn(Optional.of(bob));
+        assertThatThrownBy(() -> employeeService.setStatus(bob.getId(), "INACTIVE"))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void setStatusRejectsActivatingPendingEmployee() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        alice.setStatus(UserStatus.PENDING);
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+        assertThatThrownBy(() -> employeeService.setStatus(alice.getId(), "ACTIVE"))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void setStatusRejectsNonEmployeeTarget() {
+        TestSecurity.asHr(acme.getId());
+        User hrPeer = Fixtures.user(acme, Role.HR, "HR Peer");
+        when(userRepository.findById(hrPeer.getId())).thenReturn(Optional.of(hrPeer));
+        assertThatThrownBy(() -> employeeService.setStatus(hrPeer.getId(), "INACTIVE"))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void resendInviteSendsWhenPendingWithNoPassword() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        alice.setStatus(UserStatus.PENDING);
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        employeeService.resendInvite(alice.getId());
+
+        verify(authService).sendInvite(alice);
+    }
+
+    @Test
+    void setStatusRejectsAwaitingApprovalRequest() {
+        TestSecurity.asHr(acme.getId());
+        User pending = Fixtures.employee(acme, "Pending Guy");
+        pending.setAwaitingApproval(true);
+        when(userRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+        assertThatThrownBy(() -> employeeService.setStatus(pending.getId(), "INACTIVE"))
+                .isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void resendInviteRejectsAwaitingApprovalRequest() {
+        TestSecurity.asHr(acme.getId());
+        User pending = Fixtures.employee(acme, "Pending Guy");
+        pending.setAwaitingApproval(true);
+        when(userRepository.findById(pending.getId())).thenReturn(Optional.of(pending));
+        assertThatThrownBy(() -> employeeService.resendInvite(pending.getId()))
+                .isInstanceOf(BadRequestException.class);
+        verify(authService, never()).sendInvite(any());
+    }
+
+    @Test
+    void resendInviteRejectsWhenPasswordAlreadySet() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        alice.setStatus(UserStatus.PENDING);
+        alice.setPasswordHash("hash");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        assertThatThrownBy(() -> employeeService.resendInvite(alice.getId()))
+                .isInstanceOf(BadRequestException.class);
+        verify(authService, never()).sendInvite(any());
+    }
+
+    @Test
+    void removeDeletesEmployeeInOwnCompany() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        employeeService.remove(alice.getId());
+
+        verify(userRepository).delete(alice);
+    }
+
+    @Test
+    void removeRejectsCrossCompanyEmployee() {
+        TestSecurity.asHr(acme.getId());
+        User bob = Fixtures.employee(beta, "Bob");
+        when(userRepository.findById(bob.getId())).thenReturn(Optional.of(bob));
+        assertThatThrownBy(() -> employeeService.remove(bob.getId()))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userRepository, never()).delete(any());
     }
 }
