@@ -4,87 +4,78 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
-  ArrowRight, Award, BookOpen, CheckCircle2, GraduationCap, PlayCircle, TrendingUp,
+  AlertOctagon, ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight, Clock, GraduationCap, PlayCircle, RotateCcw, TrendingUp,
 } from 'lucide-react';
 
-import { Badge, Card, PageHeader, ProgressBar, ProgressRing, StatCard } from '@/components/ui';
-import type { Course } from '@/data/courses';
-import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
+import { Badge, Card, PageHeader, ProgressBar, ProgressRing, StatCard, type BadgeTone } from '@/components/ui';
+import { summarizeEmployeeCourse, type EmployeeCourseProgress } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import { courseApi, progressApi, quizApi } from '@/lib/services';
+import type { DeadlineAlert } from '@/data/notifications';
+import { courseApi, notificationApi, progressApi, quizApi } from '@/lib/services';
+import { cn } from '@/lib/utils';
 
-interface CourseProgress {
-  slug: string;
-  title: string;
-  subtitle: string;
-  level: string;
-  totalLessons: number;
-  completedLessons: number;
-  totalQuizzes: number;
-  passedQuizzes: number;
-  percent: number;
-  status: 'completed' | 'in-progress' | 'not-started';
-}
+type CourseProgress = EmployeeCourseProgress;
 
-function computeCourse(
-  course: Course,
-  progress: CourseUserProgress,
-  quizzes: QuizDef[],
-): CourseProgress {
-  const quizBySection: Record<number, QuizDef> = {};
-  for (const q of quizzes) quizBySection[q.sectionId] = q;
-
-  let completedLessons = 0;
-  for (const section of course.sections) {
-    const videoDone = !!progress.videoCompleted[section.id];
-    const quiz = quizBySection[section.id];
-    const quizPassed = quiz ? !!progress.quizPassed[quiz.id] : true;
-    if (videoDone && quizPassed) completedLessons++;
-  }
-
-  const totalLessons = course.sections.length;
-  const passedQuizzes = quizzes.filter((q) => progress.quizPassed[q.id]).length;
-  const percent = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
-  const status: CourseProgress['status'] =
-    completedLessons === 0 ? 'not-started' : completedLessons === totalLessons ? 'completed' : 'in-progress';
-
-  return {
-    slug: course.slug,
-    title: course.title,
-    subtitle: course.subtitle,
-    level: course.level,
-    totalLessons,
-    completedLessons,
-    totalQuizzes: quizzes.length,
-    passedQuizzes,
-    percent,
-    status,
-  };
+interface QuizRow {
+  quizId: string;
+  quizTitle: string;
+  courseSlug: string;
+  courseTitle: string;
+  bestScore: number | null;
+  passingScorePct: number;
+  attempts: number;
+  passed: boolean;
 }
 
 export function EmployeeProgressClient() {
   const { data: session } = useSession();
   const userId = session?.user?.id ?? '';
   const [rows, setRows] = useState<CourseProgress[] | null>(null);
+  const [quizRows, setQuizRows] = useState<QuizRow[]>([]);
+  const [deadlines, setDeadlines] = useState<DeadlineAlert[]>([]);
   const [courseCount, setCourseCount] = useState(0);
 
   useEffect(() => {
     if (!userId) return;
     let active = true;
     (async () => {
-      const courses = await courseApi.list();
+      const [courses, alerts] = await Promise.all([
+        courseApi.list(),
+        notificationApi.listAlerts().catch(() => [] as DeadlineAlert[]),
+      ]);
       if (!active) return;
       setCourseCount(courses.length);
-      const result = await Promise.all(
+      setDeadlines(alerts);
+
+      const perCourse = await Promise.all(
         courses.map(async (course) => {
           const [progress, quizzes] = await Promise.all([
             progressApi.getForUserCourse(userId, course.slug),
             quizApi.listForCourse(course.slug),
           ]);
-          return computeCourse(course, progress, quizzes);
+          return { course, progress, quizzes };
         }),
       );
-      if (active) setRows(result);
+      if (!active) return;
+
+      setRows(perCourse.map(({ course, progress, quizzes }) => summarizeEmployeeCourse(course, progress, quizzes)));
+
+      const flatQuizzes: QuizRow[] = perCourse.flatMap(({ course, progress, quizzes }) =>
+        quizzes.map((quiz) => {
+          const attempts = progress.attempts[quiz.id] ?? [];
+          const bestScore = attempts.length === 0 ? null : Math.max(...attempts.map((a) => a.scorePct));
+          return {
+            quizId: quiz.id,
+            quizTitle: quiz.title,
+            courseSlug: course.slug,
+            courseTitle: course.title,
+            bestScore,
+            passingScorePct: quiz.passingScorePct,
+            attempts: attempts.length,
+            passed: !!progress.quizPassed[quiz.id],
+          };
+        }));
+      setQuizRows(flatQuizzes);
     })();
     return () => { active = false; };
   }, [userId]);
@@ -98,6 +89,21 @@ export function EmployeeProgressClient() {
     const percent = totalLessons === 0 ? 0 : Math.round((lessons / totalLessons) * 100);
     return { lessons, totalLessons, quizzes, started, percent };
   }, [rows]);
+
+  const overdue = useMemo(() => deadlines.filter((d) => d.type === 'overdue'), [deadlines]);
+  const dueSoon = useMemo(() => deadlines.filter((d) => d.type === 'due-soon'), [deadlines]);
+  const nextDeadlines = useMemo(
+    () => [...deadlines].sort((a, b) => a.daysUntilDeadline - b.daysUntilDeadline).slice(0, 5),
+    [deadlines],
+  );
+
+  const needsAttentionQuizzes = useMemo(
+    () => [...quizRows].sort((a, b) => {
+      const rank = (r: QuizRow) => (r.attempts === 0 ? 0 : r.passed ? 2 : 1);
+      return rank(a) - rank(b) || a.courseTitle.localeCompare(b.courseTitle);
+    }),
+    [quizRows],
+  );
 
   return (
     <div className="space-y-6 py-1">
@@ -124,12 +130,99 @@ export function EmployeeProgressClient() {
           </Card>
 
           {/* KPI strip */}
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
             <StatCard icon={BookOpen} value={`${totals.started}/${courseCount}`} label="Courses started" tone="cyan" />
             <StatCard icon={CheckCircle2} value={totals.lessons} label="Lessons completed" tone="teal" />
             <StatCard icon={GraduationCap} value={totals.quizzes} label="Quizzes passed" tone="violet" />
             <StatCard icon={TrendingUp} value={`${totals.percent}%`} label="Overall progress" tone="amber" />
+            <StatCard icon={AlertOctagon} value={overdue.length} label="Overdue lessons" tone="rose" />
           </div>
+
+          {/* Deadlines needing attention */}
+          {nextDeadlines.length > 0 && (
+            <Card padding="none" className="overflow-hidden">
+              <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
+                <span className="flex h-8 w-8 items-center justify-center rounded-cin bg-rose/10 text-rose"><Clock size={16} /></span>
+                <h2 className="font-display text-[15px] font-extrabold text-text">Upcoming deadlines</h2>
+                <span className="ml-auto text-[12px] font-bold text-text3">
+                  {overdue.length > 0 && <span className="text-rose">{overdue.length} overdue</span>}
+                  {overdue.length > 0 && dueSoon.length > 0 && ' · '}
+                  {dueSoon.length > 0 && <span className="text-amber">{dueSoon.length} due soon</span>}
+                </span>
+              </div>
+              <ul>
+                {nextDeadlines.map((d, idx) => (
+                  <li key={d.id} className={idx < nextDeadlines.length - 1 ? 'border-b border-border' : ''}>
+                    <Link
+                      href={`/dashboard/employee/courses/${d.courseSlug}`}
+                      className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer"
+                    >
+                      <span className={cn(
+                        'flex h-9 w-9 shrink-0 items-center justify-center rounded-cin border border-border2',
+                        d.type === 'overdue' ? 'bg-rose/10 text-rose' : 'bg-amber/10 text-amber',
+                      )}>
+                        <Clock size={15} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[13px] font-bold text-text">{d.sectionTitle}</div>
+                        <div className="truncate text-[11.5px] font-semibold text-text3">{d.courseTitle}</div>
+                      </div>
+                      <Badge tone={d.type === 'overdue' ? 'rose' : 'amber'}>
+                        {d.type === 'overdue' ? `${-d.daysUntilDeadline}d overdue` : d.daysUntilDeadline === 0 ? 'Due today' : `Due in ${d.daysUntilDeadline}d`}
+                      </Badge>
+                      <ChevronRight size={15} className="hidden shrink-0 text-text3 sm:block" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          {/* Quiz performance */}
+          {quizRows.length > 0 && (
+            <div className="space-y-3">
+              <h2 className="font-display text-[15px] font-extrabold text-text">Quiz performance</h2>
+              <Card padding="none" className="overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[640px] border-collapse">
+                    <thead>
+                      <tr className="border-b border-border bg-cyan/[0.02]">
+                        {['Quiz', 'Course', 'Best score', 'Attempts', 'Status'].map((h, i) => (
+                          <th key={h} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', i === 3 && 'text-right')}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {needsAttentionQuizzes.map((q, idx) => (
+                        <tr key={q.quizId} className={idx < needsAttentionQuizzes.length - 1 ? 'border-b border-border' : ''}>
+                          <td className="px-5 py-3.5 text-[13px] font-bold text-text">{q.quizTitle}</td>
+                          <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{q.courseTitle}</td>
+                          <td className="px-5 py-3.5">
+                            {q.bestScore === null ? (
+                              <span className="text-[12px] font-semibold text-text3">—</span>
+                            ) : (
+                              <div className="flex w-32 items-center gap-2.5">
+                                <ProgressBar value={q.bestScore} className="flex-1" />
+                                <span className={cn('w-9 text-right text-[12px] font-bold tabular-nums', q.passed ? 'text-teal' : 'text-rose')}>{q.bestScore}%</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.attempts || '—'}</td>
+                          <td className="px-5 py-3.5">
+                            {q.passed
+                              ? <Badge tone="teal"><CheckCircle2 size={11} /> Passed</Badge>
+                              : q.attempts > 0
+                                ? <Badge tone="rose"><RotateCcw size={11} /> Needs retry</Badge>
+                                : <Badge tone="neutral">Not attempted</Badge>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </div>
+          )}
 
           {/* Per-course cards */}
           <div className="space-y-3">
@@ -144,7 +237,7 @@ export function EmployeeProgressClient() {
   );
 }
 
-const STATUS_META: Record<CourseProgress['status'], { tone: 'teal' | 'cyan' | 'neutral'; label: string }> = {
+const STATUS_META: Record<CourseProgress['status'], { tone: BadgeTone; label: string }> = {
   completed: { tone: 'teal', label: 'Completed' },
   'in-progress': { tone: 'cyan', label: 'In progress' },
   'not-started': { tone: 'neutral', label: 'Not started' },
@@ -156,39 +249,39 @@ function CourseProgressCard({ row }: { row: CourseProgress }) {
   const cta = row.status === 'completed' ? 'Review' : row.status === 'not-started' ? 'Start' : 'Continue';
 
   return (
-    <Card padding="md" className="flex flex-col gap-4">
-      <div className="flex items-start gap-3">
-        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan shadow-glow">
-          <Icon size={19} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-display text-base font-extrabold text-text">{row.title}</div>
-          <div className="truncate text-[12px] font-semibold text-text3">{row.level}</div>
+    <Link href={`/dashboard/employee/courses/${row.slug}`} className="block">
+      <Card interactive padding="md" className="group flex flex-col gap-4">
+        <div className="flex items-start gap-3">
+          <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan shadow-glow">
+            <Icon size={19} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-display text-base font-extrabold text-text">{row.title}</div>
+            <div className="truncate text-[12px] font-semibold text-text3">{row.level}</div>
+          </div>
+          <Badge tone={meta.tone}>{meta.label}</Badge>
+          <ChevronRight size={16} className="mt-0.5 shrink-0 text-text3 transition-colors group-hover:text-cyan" />
         </div>
-        <Badge tone={meta.tone}>{meta.label}</Badge>
-      </div>
 
-      <div>
-        <div className="mb-1.5 flex items-center justify-between text-[12px] font-semibold">
-          <span className="text-text3">{row.completedLessons} / {row.totalLessons} lessons</span>
-          <span className="text-cyan glow-text-cyan">{row.percent}%</span>
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-[12px] font-semibold">
+            <span className="text-text3">{row.completedLessons} / {row.totalLessons} lessons</span>
+            <span className="text-cyan glow-text-cyan">{row.percent}%</span>
+          </div>
+          <ProgressBar value={row.percent} />
         </div>
-        <ProgressBar value={row.percent} />
-      </div>
 
-      <div className="flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-text3">
-          <Award size={13} className="text-violet" />
-          {row.passedQuizzes} / {row.totalQuizzes} quizzes passed
-        </span>
-        <Link
-          href={`/dashboard/employee/courses/${row.slug}`}
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-cyan hover:underline"
-        >
-          {row.status === 'completed' ? <PlayCircle size={14} /> : <ArrowRight size={14} />}
-          {cta}
-        </Link>
-      </div>
-    </Card>
+        <div className="flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-text3">
+            <Award size={13} className="text-violet" />
+            {row.passedQuizzes} / {row.totalQuizzes} quizzes passed
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-cyan">
+            {row.status === 'completed' ? <PlayCircle size={14} /> : <ArrowRight size={14} />}
+            {cta}
+          </span>
+        </div>
+      </Card>
+    </Link>
   );
 }

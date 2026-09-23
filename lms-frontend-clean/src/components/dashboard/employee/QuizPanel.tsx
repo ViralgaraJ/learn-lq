@@ -45,6 +45,11 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
     });
   };
 
+  // A client-side guess only — employees never receive the real `correct`
+  // flags (they're stripped from the API response so answers can't be
+  // inspected ahead of time), so this is never trustworthy on its own. It's
+  // sent as an advisory fallback; the real answers below are what the
+  // backend actually re-grades against.
   const grade = (): number => {
     let correct = 0;
     for (const q of quiz.questions) {
@@ -61,10 +66,16 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
     setSubmitting(true);
     const scorePct = grade();
     const didPass = scorePct >= quiz.passingScorePct;
-    await progressApi.submitAttempt(userId, courseSlug, quiz.id, scorePct, didPass);
-    setResult({ scorePct, passed: didPass });
+    const updated = await progressApi.submitAttempt(userId, courseSlug, quiz.id, scorePct, didPass, answers);
+    // Trust the server's own record of this attempt (it re-grades against the
+    // real answer key) over our own guess above.
+    const serverAttempts = updated.attempts[quiz.id] ?? [];
+    const last = serverAttempts[serverAttempts.length - 1];
+    const finalScore = last?.scorePct ?? scorePct;
+    const finalPassed = last?.passed ?? didPass;
+    setResult({ scorePct: finalScore, passed: finalPassed });
     setSubmitting(false);
-    if (didPass) onPassed();
+    if (finalPassed) onPassed();
   };
 
   const retry = () => {

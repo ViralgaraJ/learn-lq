@@ -402,3 +402,61 @@ export function summarizeCourseStatus(course: Course, now: Date = new Date()): C
   }
   return { badge: 'on-track', label: 'In progress', overdueCount: 0 };
 }
+
+// ─── Per-employee course progress (real completion, not the static demo flags) ─
+
+export interface EmployeeCourseProgress {
+  slug: string;
+  title: string;
+  subtitle: string;
+  level: Course['level'];
+  phase: number;
+  totalLessons: number;
+  completedLessons: number;
+  totalQuizzes: number;
+  passedQuizzes: number;
+  percent: number;
+  status: 'completed' | 'in-progress' | 'not-started';
+}
+
+/**
+ * Summarises one employee's real completion for a course: a lesson only
+ * counts as done once its video is watched *and* its quiz (if any) is
+ * passed. Used by both "My Courses" and "My Progress" so the two pages
+ * never disagree on what "done" means.
+ */
+export function summarizeEmployeeCourse(
+  course: Course,
+  progress: { videoCompleted: Record<number, boolean>; quizPassed: Record<string, boolean> },
+  quizzes: { id: string; sectionId: number }[],
+): EmployeeCourseProgress {
+  const quizBySection = new Map(quizzes.map((q) => [q.sectionId, q]));
+
+  let completedLessons = 0;
+  for (const section of course.sections) {
+    const videoDone = !!progress.videoCompleted[section.id];
+    const quiz = quizBySection.get(section.id);
+    const quizPassed = quiz ? !!progress.quizPassed[quiz.id] : true;
+    if (videoDone && quizPassed) completedLessons++;
+  }
+
+  const totalLessons = course.sections.length;
+  const passedQuizzes = quizzes.filter((q) => progress.quizPassed[q.id]).length;
+  const percent = totalLessons === 0 ? 0 : Math.round((completedLessons / totalLessons) * 100);
+  const status: EmployeeCourseProgress['status'] =
+    completedLessons === 0 ? 'not-started' : completedLessons === totalLessons ? 'completed' : 'in-progress';
+
+  return {
+    slug: course.slug,
+    title: course.title,
+    subtitle: course.subtitle,
+    level: course.level,
+    phase: course.phase,
+    totalLessons,
+    completedLessons,
+    totalQuizzes: quizzes.length,
+    passedQuizzes,
+    percent,
+    status,
+  };
+}

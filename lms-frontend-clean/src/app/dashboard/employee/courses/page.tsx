@@ -1,9 +1,12 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
 
-import { getDefaultCourse, type Course } from '@/data/courses';
+import { EmployeeCoursesClient } from '@/components/dashboard/employee/EmployeeCoursesClient';
+import type { Course } from '@/data/courses';
 import { serverGet } from '@/lib/server/api';
 
-export default async function CoursesIndexPage() {
+export const metadata: Metadata = { title: 'My Courses' };
+
+export default async function EmployeeCoursesPage() {
   const courses = await serverGet<Course[]>('/courses');
-  redirect(`/dashboard/employee/courses/${getDefaultCourse(new Date(), courses).slug}`);
+  return <EmployeeCoursesClient courses={courses} />;
 }

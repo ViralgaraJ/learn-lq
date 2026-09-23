@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { CalendarClock, CheckCircle2, ChevronRight, Clock, Lock } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock } from 'lucide-react';
 
 import { Avatar, Badge, Card, ProgressBar, ProgressRing } from '@/components/ui';
 import { buildSectionViews, type Course, type SectionView } from '@/data/courses';
@@ -266,6 +266,9 @@ function ActiveSectionCard({ section, totalSections }: { section: EView; totalSe
 
 function EffectiveBadge({ section }: { section: EView }) {
   if (section.done) return <Badge tone="teal"><CheckCircle2 size={11} /> Completed</Badge>;
+  // Overdue takes priority over the generic "watch/quiz" hints — it's the most
+  // urgent state and should look that way here, not just in the rail.
+  if (section.effective === 'overdue') return <Badge tone="rose"><AlertTriangle size={11} /> Overdue</Badge>;
   if (section.effective === 'quiz-required') return <Badge tone="amber">Quiz required</Badge>;
   // Secure videos complete by watching — no manual shortcut.
   if (section.accessible && !section.videoDone) {

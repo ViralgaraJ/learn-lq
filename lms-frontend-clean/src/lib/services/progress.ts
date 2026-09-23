@@ -33,6 +33,10 @@ export interface ProgressApi {
     quizId: string,
     scorePct: number,
     passed: boolean,
+    /** questionId -> selected option id(s). Sent so the backend can re-grade
+     * authoritatively — employees never receive the real `correct` flags, so a
+     * client-only score is never trustworthy for them. */
+    answers?: Record<string, string[]>,
   ): Promise<CourseUserProgress>;
 }
 
@@ -62,10 +66,10 @@ const remote: ProgressApi = {
       method: 'POST',
       body: JSON.stringify({ sectionId }),
     }),
-  submitAttempt: (userId, courseSlug, quizId, scorePct, passed) =>
+  submitAttempt: (userId, courseSlug, quizId, scorePct, passed, answers) =>
     http<CourseUserProgress>(`/progress/${userId}/${encodeURIComponent(courseSlug)}/attempt`, {
       method: 'POST',
-      body: JSON.stringify({ quizId, scorePct, passed }),
+      body: JSON.stringify({ quizId, scorePct, passed, answers }),
     }),
 };
 
