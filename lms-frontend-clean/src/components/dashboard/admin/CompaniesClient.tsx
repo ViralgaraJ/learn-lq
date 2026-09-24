@@ -396,9 +396,10 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
   const addCustom = () => {
     const n = customInput.trim().replace(/\s+/g, ' ');
     if (n.length < 2 || n.length > 60) return;
-    const clash = custom.some((c) => c.toLowerCase() === n.toLowerCase())
-      || (catalog ?? []).some((e) => picked.has(e.id) && e.name.toLowerCase() === n.toLowerCase());
-    if (!clash) setCustom([...custom, n]);
+    // An existing department is switched on rather than created a second time.
+    const known = (catalog ?? []).find((e) => e.name.toLowerCase() === n.toLowerCase());
+    if (known) setPicked((prev) => new Set(prev).add(known.id));
+    else if (!custom.some((c) => c.toLowerCase() === n.toLowerCase())) setCustom([...custom, n]);
     setCustomInput('');
   };
 
@@ -526,7 +527,7 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[13px] font-bold text-text">{c}</span>
-                      <Badge tone="neutral">Custom</Badge>
+                      <Badge tone="neutral">New</Badge>
                     </div>
                   </div>
                   <button type="button" aria-label={`Remove ${c}`} onClick={() => setCustom(custom.filter((x) => x !== c))}
@@ -538,7 +539,7 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
             </ul>
           )}
           <div className="mt-3 flex gap-2">
-            <Input value={customInput} maxLength={60} placeholder="Another department only this company has"
+            <Input value={customInput} maxLength={60} placeholder="A new department (not in the list above)"
               aria-label="Company-only department"
               onChange={(e) => setCustomInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />

@@ -1,19 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState, useTransition } from 'react';
+import { Fragment, useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, AlertTriangle, Briefcase, Building2, CheckCircle2, ChevronLeft, ChevronRight, Clock, Layers, Plus,
+  AlertCircle, AlertTriangle, Briefcase, Building2, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, Layers, Plus,
   Search, Trash2, UserCheck, UserX, Users,
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard,
+  Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
   type BadgeTone,
 } from '@/components/ui';
 import { DepartmentCatalogPanel } from '@/components/dashboard/admin/DepartmentCatalogPanel';
-import { ApiError, departmentAdminApi, departmentApi, type DepartmentDetail } from '@/lib/services';
+import {
+  ApiError, departmentAdminApi, departmentCatalogApi, type CatalogEntry, type DepartmentDetail,
+} from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
 export interface PersonRow {
@@ -31,6 +33,17 @@ export interface CompanyOption { id: string; name: string }
 export interface DeptStats { avg: number; atRisk: number }
 
 type Tab = 'ALL' | 'STAFFED' | 'EMPTY';
+
+interface Group {
+  key: string;
+  catalogId: string | null;
+  name: string;
+  rows: DepartmentDetail[];
+  members: number;
+  employees: number;
+  atRisk: number;
+  avg: number | null;
+}
 
 const PAGE_SIZE = 10;
 const ROLE_TONE: Record<PersonRow['role'], BadgeTone> = { ADMIN: 'violet', HR: 'cyan', EMPLOYEE: 'teal' };
@@ -77,13 +90,24 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
   const [createOpen, setCreateOpen] = useState(false);
   const [catalogCreateOpen, setCatalogCreateOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // Catalogue = standard departments shared by all companies; By company = each company's own list.
-  const [view, setView] = useState<'CATALOGUE' | 'COMPANY'>('CATALOGUE');
+  // Departments = one row per department with its companies; Catalogue = defaults, codes, archive.
+  const [view, setView] = useState<'DEPARTMENTS' | 'CATALOGUE'>('DEPARTMENTS');
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [addName, setAddName] = useState('');
+  const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
+  const [catalogKey, setCatalogKey] = useState(0);
+
+  useEffect(() => {
+    departmentCatalogApi.list().then(setCatalog).catch(() => setCatalog([]));
+  }, [catalogKey, departments]);
+
+  const openAdd = (name = '') => { setAddName(name); setCreateOpen(true); };
 
   const selected = departments.find((d) => d.id === selectedId) ?? null;
 
   const refresh = (message: string) => {
     setNotice(message);
+    setCatalogKey((k) => k + 1);
     startTransition(() => router.refresh());
   };
 
@@ -94,22 +118,48 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
     return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   }, [departments, companies]);
 
+  // One group per department (its catalogue entry), holding each company's copy.
+  const groups = useMemo(() => {
+    const map = new Map<string, Group>();
+    for (const d of departments) {
+      if (company !== 'ALL' && d.companyId !== company) continue;
+      const key = d.catalogId ?? `name:${d.name.toLowerCase()}`;
+      const g = map.get(key) ?? {
+        key, catalogId: d.catalogId ?? null, name: d.standardName ?? d.name, rows: [], members: 0, employees: 0,
+        atRisk: 0, avg: null,
+      };
+      g.rows.push(d);
+      g.members += d.members;
+      g.employees += d.employees;
+      g.atRisk += stats[`${d.companyId}::${d.name}`]?.atRisk ?? 0;
+      map.set(key, g);
+    }
+    for (const g of Array.from(map.values())) {
+      g.rows.sort((x, y) => x.companyName.localeCompare(y.companyName));
+      // Progress weighted by each company's number of employees in it.
+      const weighted = g.rows.filter((d) => d.employees > 0 && stats[`${d.companyId}::${d.name}`]);
+      const n = weighted.reduce((t, d) => t + d.employees, 0);
+      g.avg = n ? Math.round(weighted.reduce((t, d) => t + stats[`${d.companyId}::${d.name}`].avg * d.employees, 0) / n) : null;
+    }
+    return Array.from(map.values()).sort((x, y) => x.name.localeCompare(y.name));
+  }, [departments, stats, company]);
+
   const counts = useMemo(() => ({
-    ALL: departments.length,
-    STAFFED: departments.filter((d) => d.members > 0).length,
-    EMPTY: departments.filter((d) => d.members === 0).length,
-  }), [departments]);
+    ALL: groups.length,
+    STAFFED: groups.filter((g) => g.members > 0).length,
+    EMPTY: groups.filter((g) => g.members === 0).length,
+  }), [groups]);
 
   const assignedEmployees = departments.reduce((n, d) => n + d.employees, 0);
   const unassigned = people.filter((p) => p.role === 'EMPLOYEE' && !p.department).length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return departments.filter((d) =>
-      (company === 'ALL' || d.companyId === company)
-      && (tab === 'ALL' || (tab === 'STAFFED') === d.members > 0)
-      && (!q || d.name.toLowerCase().includes(q) || d.companyName.toLowerCase().includes(q)));
-  }, [departments, search, company, tab]);
+    return groups.filter((g) =>
+      (tab === 'ALL' || (tab === 'STAFFED') === g.members > 0)
+      && (!q || g.name.toLowerCase().includes(q)
+        || g.rows.some((d) => d.name.toLowerCase().includes(q) || d.companyName.toLowerCase().includes(q))));
+  }, [groups, search, tab]);
 
   useEffect(() => { setPage(1); }, [search, company, tab]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -125,15 +175,15 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
       <PageHeader
         title="Departments"
         subtitle={view === 'CATALOGUE'
-          ? 'Standard departments, defined once and added to any number of companies.'
-          : 'Each company’s departments. Create, rename and reorganise them, and see who is in each.'}
+          ? 'Default departments for new companies, codes and archiving.'
+          : 'Each department exists once and is shared by the companies that use it.'}
         actions={view === 'CATALOGUE'
           ? <Button size="lg" onClick={() => setCatalogCreateOpen(true)}><Plus size={15} /> New standard department</Button>
-          : <Button size="lg" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add department</Button>}
+          : <Button size="lg" onClick={() => openAdd()}><Plus size={15} /> Add department</Button>}
       />
 
       <div role="tablist" aria-label="Department view" className="inline-flex gap-1 rounded-cin-lg border border-border bg-cyan-dimmer p-1">
-        {([['CATALOGUE', 'Catalogue'], ['COMPANY', 'By company']] as const).map(([key, label]) => (
+        {([['DEPARTMENTS', 'Departments'], ['CATALOGUE', 'Catalogue']] as const).map(([key, label]) => (
           <button
             key={key}
             role="tab"
@@ -166,13 +216,13 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
         />
       ) : (<>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard icon={Layers} tone="cyan" value={counts.ALL} label="Departments"
-          hint={`across ${plural(new Set(departments.map((d) => d.companyId)).size, 'company').replace('companys', 'companies')}`} />
+        <StatCard icon={Layers} tone="cyan" value={groups.length} label="Departments"
+          hint={`used by ${plural(new Set(departments.map((d) => d.companyId)).size, 'company').replace('companys', 'companies')}`} />
         <StatCard icon={Users} tone="violet" value={assignedEmployees} label="Employees assigned" hint="In a department" />
         <StatCard icon={UserX} tone={unassigned ? 'amber' : 'teal'} value={unassigned} label="Unassigned employees"
           hint={unassigned ? 'Assign from User Management' : 'Everyone has a department'} />
         <StatCard icon={Briefcase} tone={counts.EMPTY ? 'amber' : 'teal'} value={counts.EMPTY} label="Empty departments"
-          hint={counts.EMPTY ? 'No members yet' : 'All in use'} />
+          hint={counts.EMPTY ? 'No members in any company' : 'All in use'} />
       </div>
 
       {/* Toolbar */}
@@ -206,75 +256,127 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
         </div>
       </Card>
 
-      {/* Table */}
+      {/* One row per department; its companies underneath */}
       <Card padding="none" className="overflow-hidden">
         {departments.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><Layers size={22} /></span>
             <p className="font-display text-[15px] font-extrabold text-text">No departments yet</p>
             <p className="mt-1 text-[12.5px] font-medium text-text3">Create departments so employees can be grouped and analysed by team.</p>
-            <Button className="mt-4" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add department</Button>
+            <Button className="mt-4" onClick={() => openAdd()}><Plus size={15} /> Add department</Button>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Department', ''], ['Company', ''], ['Employees', 'text-right'], ['Progress', ''], ['At risk', 'text-right'], ['Created', ''], ['', '']].map(([h, align], i) => (
+                  {[['Department', ''], ['Companies', ''], ['Employees', 'text-right'], ['Progress', ''], ['At risk', 'text-right'], ['', '']].map(([h, align], i) => (
                     <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', align)}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {visible.length === 0 ? (
-                  <tr><td colSpan={7} className="px-5 py-12 text-center text-sm font-semibold text-text3">No departments match these filters.</td></tr>
-                ) : visible.map((d) => {
-                  const st = stats[`${d.companyId}::${d.name}`];
+                  <tr><td colSpan={6} className="px-5 py-12 text-center text-sm font-semibold text-text3">No departments match these filters.</td></tr>
+                ) : visible.map((g) => {
+                  const open = expanded === g.key;
                   return (
-                    <tr
-                      key={d.id}
-                      tabIndex={0}
-                      onClick={() => setSelectedId(d.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(d.id); }}
-                      className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
-                    >
-                      <td className="px-5 py-3.5">
-                        <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan"><Layers size={16} /></span>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="truncate text-[13.5px] font-bold text-text">{d.name}</span>
-                              {d.catalogId
-                                ? <Badge tone="cyan">{d.standardName && d.standardName !== d.name ? `Standard: ${d.standardName}` : 'Standard'}</Badge>
-                                : <Badge tone="neutral">Custom</Badge>}
-                            </div>
-                            <div className="text-[11.5px] font-semibold text-text3">
-                              {d.members === 0 ? 'No members' : plural(d.members, 'member')}
-                              {d.members > d.employees && ` · ${d.members - d.employees} non-employee`}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-3.5 text-[13px] font-semibold text-text2">{d.companyName}</td>
-                      <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{d.employees}</td>
-                      <td className="px-5 py-3.5">
-                        {d.employees === 0 || !st ? (
-                          <span className="text-[12px] font-semibold text-text3">—</span>
-                        ) : (
-                          <div className="flex w-36 items-center gap-2.5">
-                            <ProgressBar value={st.avg} className="flex-1" />
-                            <span className="w-9 text-right text-[12px] font-bold tabular-nums text-text2">{st.avg}%</span>
-                          </div>
+                    <Fragment key={g.key}>
+                      <tr
+                        tabIndex={0}
+                        aria-expanded={open}
+                        onClick={() => setExpanded(open ? null : g.key)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') setExpanded(open ? null : g.key); }}
+                        className={cn(
+                          'cursor-pointer border-b border-border transition-colors hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
+                          open && 'bg-cyan-dimmer',
                         )}
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        {st && st.atRisk > 0
-                          ? <Badge tone="rose">{st.atRisk}</Badge>
-                          : <span className="text-[12px] font-semibold text-text3">{d.employees > 0 ? '0' : '—'}</span>}
-                      </td>
-                      <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{formatDate(d.createdAt)}</td>
-                      <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} /></td>
-                    </tr>
+                      >
+                        <td className="px-5 py-3.5">
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan"><Layers size={16} /></span>
+                            <div className="min-w-0">
+                              <span className="truncate text-[13.5px] font-bold text-text">{g.name}</span>
+                              <div className="text-[11.5px] font-semibold text-text3">
+                                {g.members === 0 ? 'No members' : plural(g.members, 'member')}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <div className="flex max-w-[320px] flex-wrap gap-1.5">
+                            {g.rows.slice(0, 3).map((d) => (
+                              <span key={d.id} className="rounded-full border border-border px-2 py-0.5 text-[11.5px] font-bold text-text2">{d.companyName}</span>
+                            ))}
+                            {g.rows.length > 3 && <span className="px-1 text-[11.5px] font-bold text-text3">+{g.rows.length - 3} more</span>}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{g.employees}</td>
+                        <td className="px-5 py-3.5">
+                          {g.avg === null ? (
+                            <span className="text-[12px] font-semibold text-text3">—</span>
+                          ) : (
+                            <div className="flex w-36 items-center gap-2.5">
+                              <ProgressBar value={g.avg} className="flex-1" />
+                              <span className="w-9 text-right text-[12px] font-bold tabular-nums text-text2">{g.avg}%</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          {g.atRisk > 0
+                            ? <Badge tone="rose">{g.atRisk}</Badge>
+                            : <span className="text-[12px] font-semibold text-text3">{g.employees > 0 ? '0' : '—'}</span>}
+                        </td>
+                        <td className="px-5 py-3.5 text-right text-text3">
+                          <ChevronDown size={16} className={cn('ml-auto transition-transform', open && 'rotate-180')} />
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr className="border-b border-border bg-cyan/[0.015]">
+                          <td colSpan={6} className="px-5 pb-4 pt-1">
+                            <ul className="divide-y divide-border overflow-hidden rounded-cin border border-border">
+                              {g.rows.map((d) => {
+                                const st = stats[`${d.companyId}::${d.name}`];
+                                return (
+                                  <li key={d.id}>
+                                    <button type="button" onClick={() => setSelectedId(d.id)}
+                                      className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-cyan-dimmer">
+                                      <Building2 size={14} className="shrink-0 text-text3" />
+                                      <div className="min-w-0 flex-1">
+                                        <div className="truncate text-[13px] font-bold text-text">{d.companyName}</div>
+                                        <div className="text-[11.5px] font-semibold text-text3">
+                                          {d.members === 0 ? 'No members' : plural(d.members, 'member')}
+                                          {d.name !== g.name && ` · called “${d.name}” here`}
+                                        </div>
+                                      </div>
+                                      {st && d.employees > 0 && (
+                                        <div className="hidden w-32 items-center gap-2 sm:flex">
+                                          <ProgressBar value={st.avg} className="flex-1" />
+                                          <span className="w-9 text-right text-[11.5px] font-bold tabular-nums text-text2">{st.avg}%</span>
+                                        </div>
+                                      )}
+                                      {st && st.atRisk > 0 && <Badge tone="rose">{st.atRisk} at risk</Badge>}
+                                      <ChevronRight size={15} className="text-text3" />
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-[11.5px] font-medium text-text3">
+                                One {g.name} department, shared by {plural(g.rows.length, 'company').replace('companys', 'companies')}.
+                                Select a company to see its people, rename it there or remove it.
+                              </p>
+                              {g.catalogId && (
+                                <Button size="sm" variant="secondary" onClick={() => openAdd(g.name)}>
+                                  <Plus size={13} /> Add companies
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -309,49 +411,85 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
         onChanged={refresh}
       />
 
-      <CreateDepartmentDrawer
+      <AddDepartmentDrawer
         open={createOpen}
+        catalog={catalog}
         companies={companyOptions.filter((c) => companies.some((x) => x.id === c.id))}
-        defaultCompany={company !== 'ALL' ? company : ''}
+        initialName={addName}
+        initialCompany={company !== 'ALL' ? company : ''}
         onClose={() => setCreateOpen(false)}
-        onCreated={(msg) => { setCreateOpen(false); refresh(msg); }}
+        onDone={(msg) => { setCreateOpen(false); refresh(msg); }}
       />
     </div>
   );
 }
 
-// ─── Create ──────────────────────────────────────────────────────────────────
+// ─── Add ─────────────────────────────────────────────────────────────────────
 
-function CreateDepartmentDrawer({ open, companies, defaultCompany, onClose, onCreated }: {
+/**
+ * Add a department, never a duplicate: typing a name that already exists switches
+ * to "add companies to it"; only a new name creates a department (once, shared by
+ * every company that later picks it).
+ */
+function AddDepartmentDrawer({ open, catalog, companies, initialName, initialCompany, onClose, onDone }: {
   open: boolean;
+  catalog: CatalogEntry[] | null;
   companies: CompanyOption[];
-  defaultCompany: string;
+  initialName: string;
+  initialCompany: string;
   onClose: () => void;
-  onCreated: (message: string) => void;
+  onDone: (message: string) => void;
 }) {
-  const [companyId, setCompanyId] = useState(defaultCompany);
-  const [name, setName] = useState('');
-  const [errors, setErrors] = useState<{ company?: string; name?: string }>({});
+  const [name, setName] = useState(initialName);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [nameErr, setNameErr] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { if (open) setCompanyId(defaultCompany); }, [open, defaultCompany]);
+  useEffect(() => {
+    if (!open) return;
+    setName(initialName);
+    setPicked(new Set(initialCompany ? [initialCompany] : []));
+    setNameErr(undefined);
+    setError(null);
+  }, [open, initialName, initialCompany]);
 
-  const close = () => { setName(''); setErrors({}); setError(null); onClose(); };
+  const trimmed = name.trim().replace(/\s+/g, ' ');
+  const existing = trimmed.length >= 2
+    ? (catalog ?? []).find((e) => e.name.toLowerCase() === trimmed.toLowerCase()) ?? null
+    : null;
+  const has = new Set((existing?.companies ?? []).map((c) => c.companyId));
+  const toAdd = Array.from(picked).filter((id) => !has.has(id));
+  const suggestions = (catalog ?? []).filter((e) => e.active);
+
+  const toggle = (id: string) => setPicked((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    return next;
+  });
 
   const submit = async () => {
-    const e = { company: companyId ? undefined : 'Select a company.', name: nameError(name) };
-    setErrors(e);
-    if (e.company || e.name) return;
+    const invalid = nameError(trimmed);
+    setNameErr(invalid);
+    if (invalid) return;
+    if (existing && !existing.active) {
+      setError(`${existing.name} is archived. Restore it on the Catalogue tab first.`);
+      return;
+    }
+    if (existing && toAdd.length === 0) {
+      setError(`Pick at least one company to add ${existing.name} to.`);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      await departmentApi.create(name.trim(), companyId);
-      const created = name.trim();
-      setName('');
-      onCreated(`${created} was added.`);
+      const entry = existing ?? await departmentCatalogApi.create({ name: trimmed });
+      if (toAdd.length) await departmentCatalogApi.addToCompanies(entry.id, toAdd);
+      onDone(existing
+        ? `${entry.name} was added to ${plural(toAdd.length, 'company').replace('companys', 'companies')}.`
+        : `${entry.name} was created${toAdd.length ? ` for ${plural(toAdd.length, 'company').replace('companys', 'companies')}` : ''}.`);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create the department. Please try again.');
+      setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -360,29 +498,70 @@ function CreateDepartmentDrawer({ open, companies, defaultCompany, onClose, onCr
   return (
     <Drawer
       open={open}
-      onClose={close}
+      onClose={onClose}
       title="Add a department"
-      subtitle="Employees can then be assigned to it."
+      subtitle="Each department exists once and is shared by the companies that use it."
       leading={<span className="flex h-11 w-11 items-center justify-center rounded-cin-lg bg-cyan/10 text-cyan"><Layers size={20} /></span>}
       footer={
         <div className="flex gap-2.5">
-          <Button variant="secondary" className="w-full" onClick={close}>Cancel</Button>
-          <Button className="w-full" loading={saving} disabled={saving} onClick={submit}>Create department</Button>
+          <Button variant="secondary" className="w-full" onClick={onClose}>Cancel</Button>
+          <Button className="w-full" loading={saving} disabled={saving || catalog === null} onClick={submit}>
+            {existing ? `Add to ${toAdd.length ? plural(toAdd.length, 'company').replace('companys', 'companies') : 'companies'}` : 'Create department'}
+          </Button>
         </div>
       }
     >
       <div className="space-y-5">
         {error && <Alert>{error}</Alert>}
-        <Field label="Company" error={errors.company}>
-          <Select value={companyId} onChange={(e) => setCompanyId(e.target.value)} invalid={!!errors.company}>
-            <option value="">— Select company —</option>
-            {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
+        <Field label="Department" error={nameErr} hint="Pick an existing department or type a new name.">
+          <Input value={name} maxLength={60} placeholder="e.g. Engineering" invalid={!!nameErr} list="department-names"
+            autoFocus onChange={(e) => { setName(e.target.value); setError(null); }} />
+          <datalist id="department-names">
+            {suggestions.map((e) => <option key={e.id} value={e.name} />)}
+          </datalist>
         </Field>
-        <Field label="Department name" error={errors.name} hint="Unique within the company, e.g. Customer Success.">
-          <Input value={name} maxLength={60} placeholder="e.g. Customer Success" invalid={!!errors.name}
-            onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} />
-        </Field>
+
+        {existing ? (
+          <div className="flex gap-2.5 rounded-cin border border-cyan/30 bg-cyan/[0.06] px-4 py-3 text-[12.5px] font-semibold text-cyan">
+            <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+            <span>
+              <strong>{existing.name}</strong> already exists
+              {existing.companies.length ? ` (used by ${plural(existing.companies.length, 'company').replace('companys', 'companies')})` : ''}.
+              Pick the companies to add it to. No new department is created.
+            </span>
+          </div>
+        ) : trimmed.length >= 2 && (
+          <div className="flex gap-2.5 rounded-cin border border-border bg-cyan-dimmer px-4 py-3 text-[12.5px] font-semibold text-text2">
+            <Plus size={15} className="mt-0.5 shrink-0" />
+            <span><strong>{trimmed}</strong> is new. It’s created once and any company can be added to it now or later.</span>
+          </div>
+        )}
+
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Companies</h3>
+            {companies.length > 0 && (
+              <button type="button" className="text-[12px] font-extrabold text-cyan hover:underline"
+                onClick={() => setPicked(toAdd.length ? new Set() : new Set(companies.map((c) => c.id).filter((id) => !has.has(id))))}>
+                {toAdd.length ? 'Clear all' : 'Select all'}
+              </button>
+            )}
+          </div>
+          <ul className="divide-y divide-border overflow-hidden rounded-cin border border-border">
+            {companies.map((c) => {
+              const already = has.has(c.id);
+              return (
+                <li key={c.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <Building2 size={14} className="shrink-0 text-text3" />
+                  <span className={cn('min-w-0 flex-1 truncate text-[13px] font-bold', already ? 'text-text3' : 'text-text')}>{c.name}</span>
+                  {already
+                    ? <Badge tone="teal">Already has it</Badge>
+                    : <Switch checked={picked.has(c.id)} onChange={() => toggle(c.id)} aria-label={`Add to ${c.name}`} />}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </div>
     </Drawer>
   );

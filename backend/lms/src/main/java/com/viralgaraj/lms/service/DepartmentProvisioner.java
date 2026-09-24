@@ -57,23 +57,49 @@ public class DepartmentProvisioner {
     }
 
     /**
-     * Adds a department by name. If the name matches an active catalogue entry the
-     * department is created as the company's copy of it; otherwise it is company-only.
+     * Adds a department by name. Every department name exists once, in the catalogue:
+     * a known name becomes the company's copy of that department, and a new name is
+     * added to the catalogue first (not a default for new companies), so the next
+     * company that types it joins the same department instead of creating a second one.
      */
     public Department addByName(Company company, String rawName) {
         String name = validName(rawName);
         if (departmentRepository.existsByCompanyAndNameIgnoreCase(company, name)) {
-            throw new ConflictException("Department already exists: " + name);
+            throw new ConflictException(company.getName() + " already has " + name + ".");
         }
-        DepartmentCatalog entry = catalogRepository.findByNameIgnoreCase(name)
-                .filter(DepartmentCatalog::isActive)
-                .filter(e -> departmentRepository.findByCompanyAndCatalog_Id(company, e.getId()).isEmpty())
-                .orElse(null);
+        DepartmentCatalog entry = catalogRepository.findByNameIgnoreCase(name).orElse(null);
+        if (entry != null && !entry.isActive()) {
+            throw new BadRequestException(entry.getName()
+                    + " is archived in the department catalogue. Restore it there first.");
+        }
+        if (entry != null) {
+            // The company may have it under a local name (e.g. Engineering renamed to "Tech").
+            Optional<Department> own = departmentRepository.findByCompanyAndCatalog_Id(company, entry.getId());
+            if (own.isPresent()) {
+                throw new ConflictException(company.getName() + " already has " + entry.getName()
+                        + " (named \"" + own.get().getName() + "\" there).");
+            }
+        } else {
+            entry = catalogRepository.save(DepartmentCatalog.builder().name(name).active(true).build());
+        }
         return departmentRepository.save(Department.builder()
                 .company(company)
-                .name(entry != null ? entry.getName() : name)
+                .name(entry.getName())
                 .catalog(entry)
                 .build());
+    }
+
+    /**
+     * A company may rename its copy of a department locally, but not to the name of a
+     * different department: that would show two departments under one name.
+     */
+    public void assertLocalNameAllowed(Department department, String name) {
+        catalogRepository.findByNameIgnoreCase(name)
+                .filter(e -> department.getCatalog() == null || !e.getId().equals(department.getCatalog().getId()))
+                .ifPresent(e -> {
+                    throw new ConflictException(e.getName() + " is a separate department. Add "
+                            + department.getCompany().getName() + " to it from the Departments page instead.");
+                });
     }
 
     /** Departments chosen while creating a company: catalogue picks plus company-only names. */

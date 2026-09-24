@@ -79,8 +79,13 @@ class DepartmentServiceTest {
         when(companyService.requireById(acme.getId())).thenReturn(acme);
         when(departmentRepository.existsByCompanyAndNameIgnoreCase(any(), any())).thenReturn(false);
         when(departmentRepository.findByCompanyOrderByNameAsc(acme)).thenReturn(List.of());
+        when(catalogRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         departmentService.create("  Design  ", acme.getId());
-        verify(departmentRepository).save(any(Department.class));
+        org.mockito.ArgumentCaptor<Department> saved = org.mockito.ArgumentCaptor.forClass(Department.class);
+        verify(departmentRepository).save(saved.capture());
+        assertThat(saved.getValue().getName()).isEqualTo("Design");
+        // A brand-new name becomes a catalogue department other companies can join.
+        verify(catalogRepository).save(any());
     }
 
     @Test

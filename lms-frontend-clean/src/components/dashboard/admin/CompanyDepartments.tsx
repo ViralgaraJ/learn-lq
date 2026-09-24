@@ -224,11 +224,11 @@ export function CompanyDepartments({ companyId, companyName }: { companyId: stri
                 {offered.map((e) => <option key={e.id} value={e.id}>{e.name}{e.code ? ` (${e.code})` : ''}</option>)}
               </optgroup>
             )}
-            <option value={CUSTOM}>Other: a department only {companyName} has…</option>
+            <option value={CUSTOM}>A new department (not in this list)…</option>
           </Select>
           {pick === CUSTOM && (
             <Input
-              autoFocus value={newName} maxLength={60} placeholder="e.g. Skunkworks" aria-label="New department name"
+              autoFocus value={newName} maxLength={60} placeholder="e.g. Research" aria-label="New department name"
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') stopAdding(); }}
             />

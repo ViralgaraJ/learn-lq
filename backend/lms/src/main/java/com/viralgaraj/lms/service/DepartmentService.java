@@ -80,6 +80,7 @@ public class DepartmentService {
                 .ifPresent(other -> {
                     throw new ConflictException("Department already exists: " + trimmed);
                 });
+        provisioner.assertLocalNameAllowed(department, trimmed);
         department.setName(trimmed);
         // A local rename of a standard department stays linked (reports still count it),
         // but catalogue renames stop overwriting it. Renaming back re-syncs it.

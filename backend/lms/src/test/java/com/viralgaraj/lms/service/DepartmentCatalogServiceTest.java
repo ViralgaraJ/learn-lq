@@ -165,10 +165,50 @@ class DepartmentCatalogServiceTest {
     }
 
     @Test
-    void addingAnUnknownNameMakesACompanyOnlyDepartment() {
+    void addingANewNameCreatesItOnceInTheCatalogue() {
         when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(catalogRepository.save(any(DepartmentCatalog.class))).thenAnswer(inv -> {
+            DepartmentCatalog e = inv.getArgument(0);
+            e.setId(UUID.randomUUID());
+            return e;
+        });
+
         Department d = provisioner.addByName(acme, "Skunkworks");
-        assertThat(d.getCatalog()).isNull();
+
+        // Not company-only any more: the next company that types it joins this one.
+        assertThat(d.getCatalog()).isNotNull();
+        assertThat(d.getCatalog().getName()).isEqualTo("Skunkworks");
+        assertThat(d.getCatalog().isDefaultForNewCompanies()).isFalse();
+    }
+
+    @Test
+    void aCompanyCannotGetTheSameDepartmentTwice() {
+        when(departmentRepository.existsByCompanyAndNameIgnoreCase(acme, "Engineering")).thenReturn(true);
+        assertThatThrownBy(() -> provisioner.addByName(acme, "Engineering")).isInstanceOf(ConflictException.class);
+
+        // Also when the company renamed its copy locally.
+        when(catalogRepository.findByNameIgnoreCase("engineering")).thenReturn(Optional.of(engineering));
+        when(departmentRepository.findByCompanyAndCatalog_Id(acme, engineering.getId()))
+                .thenReturn(Optional.of(Department.builder().company(acme).name("Tech").catalog(engineering).build()));
+        assertThatThrownBy(() -> provisioner.addByName(acme, "engineering"))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("Tech");
+    }
+
+    @Test
+    void archivedNamesMustBeRestoredFirst() {
+        engineering.setActive(false);
+        when(catalogRepository.findByNameIgnoreCase("Engineering")).thenReturn(Optional.of(engineering));
+        assertThatThrownBy(() -> provisioner.addByName(acme, "Engineering")).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void aLocalRenameCannotTakeAnotherDepartmentsName() {
+        DepartmentCatalog sales = DepartmentCatalog.builder().id(UUID.randomUUID()).name("Sales").build();
+        Department acmeEng = Department.builder().company(acme).name("Engineering").catalog(engineering).build();
+        when(catalogRepository.findByNameIgnoreCase("Sales")).thenReturn(Optional.of(sales));
+        assertThatThrownBy(() -> provisioner.assertLocalNameAllowed(acmeEng, "Sales")).isInstanceOf(ConflictException.class);
+        when(catalogRepository.findByNameIgnoreCase("Tech")).thenReturn(Optional.empty());
+        provisioner.assertLocalNameAllowed(acmeEng, "Tech");
     }
 
     @Test
@@ -183,6 +223,7 @@ class DepartmentCatalogServiceTest {
         when(departmentRepository.findByCompanyAndCatalog_Id(acme, engineering.getId())).thenReturn(Optional.empty());
         when(departmentRepository.findByCompanyAndNameIgnoreCase(acme, "Engineering")).thenReturn(Optional.empty());
         when(departmentRepository.save(any(Department.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(catalogRepository.save(any(DepartmentCatalog.class))).thenAnswer(inv -> inv.getArgument(0));
 
         provisioner.provision(acme, List.of(engineering.getId(), engineering.getId()), List.of("Skunkworks"));
 
