@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.domain;
 
+import com.viralgaraj.lms.domain.enums.SessionLimitMode;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -40,6 +41,40 @@ public class PlatformSettings {
     @Column(name = "self_registration_enabled", nullable = false)
     @Builder.Default
     private boolean selfRegistrationEnabled = true;
+
+    // Device policy (0 = unlimited). Companies and users can override.
+    @Column(name = "employee_max_devices", nullable = false)
+    @Builder.Default
+    private int employeeMaxDevices = 1;
+
+    @Column(name = "hr_max_devices", nullable = false)
+    @Builder.Default
+    private int hrMaxDevices = 0;
+
+    @Column(name = "admin_max_devices", nullable = false)
+    @Builder.Default
+    private int adminMaxDevices = 0;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "session_limit_mode", nullable = false, length = 20)
+    @Builder.Default
+    private SessionLimitMode sessionLimitMode = SessionLimitMode.SIGN_OUT_OLDEST;
+
+    @Column(name = "session_lifetime_hours", nullable = false)
+    @Builder.Default
+    private int sessionLifetimeHours = 720;
+
+    /** Daily deadline-email job; null = use DEADLINE_EMAILS_ENABLED. */
+    @Column(name = "deadline_emails_enabled")
+    private Boolean deadlineEmailsEnabled;
+
+    /** Hour of day (platform timezone) the daily job runs. */
+    @Column(name = "deadline_email_hour", nullable = false)
+    @Builder.Default
+    private short deadlineEmailHour = 8;
+
+    @Column(name = "deadline_emails_last_run")
+    private java.time.LocalDate deadlineEmailsLastRun;
 
     @Column(name = "updated_at", nullable = false)
     @Builder.Default

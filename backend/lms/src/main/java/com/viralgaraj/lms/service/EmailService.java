@@ -1,39 +1,37 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.EmailOutbox;
 import com.viralgaraj.lms.domain.User;
-import jakarta.mail.internet.MimeMessage;
+import com.viralgaraj.lms.repository.EmailOutboxRepository;
+import com.viralgaraj.lms.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 /**
- * Sends transactional emails (account invites, password resets) over SMTP.
+ * Composes every email the platform sends and hands it to the outbox
+ * ({@link EmailOutboxService} delivers it over SMTP with retries).
  *
- * <p>Delivery is resilient by design: a send failure is logged but never thrown,
- * so a flaky mail server can't roll back user creation. When mail is disabled or
- * no {@link JavaMailSender} is configured, the link is logged for local use.
+ * <p>Queuing never throws and never talks to the mail server, so a flaky SMTP
+ * server can't slow down or roll back the request that caused the email.
+ * {@link MailPolicy} decides who may be emailed on this deployment.
  */
 @Slf4j
 @Service
 public class EmailService {
 
-    private final ObjectProvider<JavaMailSender> mailSenderProvider;
-    private final boolean enabled;
-    private final String from;
+    private final MailPolicy policy;
+    private final EmailOutboxRepository outbox;
+    private final UserRepository userRepository;
     private final String frontendUrl;
 
-    public EmailService(ObjectProvider<JavaMailSender> mailSenderProvider,
-                        @Value("${app.mail.enabled:false}") boolean enabled,
-                        @Value("${app.mail.from:LearnIQ <no-reply@learniq.local>}") String from,
+    public EmailService(MailPolicy policy, EmailOutboxRepository outbox, UserRepository userRepository,
                         @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
-        this.mailSenderProvider = mailSenderProvider;
-        this.enabled = enabled;
-        this.from = from;
+        this.policy = policy;
+        this.outbox = outbox;
+        this.userRepository = userRepository;
         this.frontendUrl = frontendUrl.endsWith("/")
                 ? frontendUrl.substring(0, frontendUrl.length() - 1)
                 : frontendUrl;
@@ -56,7 +54,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(name, link, link);
-        send(user.getEmail(), "You're invited to LearnIQ — set your password", html, "invite", link);
+        enqueue(user.getEmail(), "You're invited to LearnIQ — set your password", html, "invite", link);
     }
 
     /** A self-registered request was approved: same set-password link as an invite. */
@@ -75,7 +73,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(EmailTemplates.escapeHtml(firstName(user)), link, link);
-        send(user.getEmail(), "Your LearnIQ access was approved — set your password", html, "approval", link);
+        enqueue(user.getEmail(), "Your LearnIQ access was approved — set your password", html, "approval", link);
     }
 
     /** Tell an approver (company HR or platform admin) that someone is waiting for a decision. */
@@ -98,7 +96,7 @@ public class EmailService {
                 """.formatted(EmailTemplates.escapeHtml(firstName(approver)),
                 EmailTemplates.escapeHtml(requester.getFullName()), EmailTemplates.escapeHtml(requester.getEmail()),
                 EmailTemplates.escapeHtml(company), link);
-        send(approver.getEmail(), "New access request: " + requester.getFullName(), html, "access request", null);
+        enqueue(approver.getEmail(), "New access request: " + requester.getFullName(), html, "access request", null);
     }
 
     /** Send a password-reset link to a user who requested one. */
@@ -118,7 +116,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(name, link, link);
-        send(user.getEmail(), "Reset your LearnIQ password", html, "password reset", link);
+        enqueue(user.getEmail(), "Reset your LearnIQ password", html, "password reset", link);
     }
 
     /** Confirm-your-new-address link, sent to the NEW email (proves the user can receive mail there). */
@@ -138,12 +136,16 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(EmailTemplates.escapeHtml(name), link, link);
-        send(newEmail, "Confirm your new LearnIQ email", html, "email change", link);
+        enqueue(newEmail, "Confirm your new LearnIQ email", html, "email change", link);
     }
 
-    /** True when a send would actually go out over SMTP (mail enabled and a sender configured). */
+    /** True when emails can actually go out (mode LIVE or SANDBOX, SMTP configured). */
     public boolean isDeliveryEnabled() {
-        return enabled && mailSenderProvider.getIfAvailable() != null;
+        return policy.mode() != MailPolicy.Mode.OFF;
+    }
+
+    public MailPolicy.Mode mode() {
+        return policy.mode();
     }
 
     /** Base URL of the frontend, without a trailing slash. */
@@ -151,63 +153,71 @@ public class EmailService {
         return frontendUrl;
     }
 
+    /** What happened to an email handed to {@link #queue}. */
+    public enum Outcome {
+        /** In the outbox; the worker delivers it (with retries). */
+        QUEUED,
+        /** Recorded but deliberately not sent (demo account, sandbox, delivery off, reserved address). */
+        SUPPRESSED
+    }
+
     /**
-     * Send an already-rendered HTML email (used by the deadline emails).
+     * Send an already-rendered HTML email.
      *
-     * @return true only if the message was handed to the SMTP server; false when
-     *         delivery is disabled or failed, so callers can retry later
+     * @return true when it was queued for delivery; false when it was suppressed
      */
     public boolean sendHtml(String to, String subject, String html, String kind) {
-        return send(to, subject, html, kind, null);
+        return queue(to, subject, html, kind) == Outcome.QUEUED;
+    }
+
+    /** Queue a rendered email (non-sensitive: it can be resent from the admin log). */
+    public Outcome queue(String to, String subject, String html, String kind) {
+        return enqueue(to, subject, html, kind, null);
     }
 
     /**
-     * Addresses that can never receive mail (RFC 2606 / 6761 reserved names). Sending to them
-     * only produces bounces from the real SMTP account, so they are treated like "mail disabled".
+     * Writes the email to the outbox, joining the caller's transaction when there is one:
+     * if the change that caused the email rolls back, the email is never sent.
+     * {@code link} marks a sensitive email (one-time link): its body is erased once
+     * final and the link is only ever logged outside production.
      */
-    static boolean isUndeliverable(String to) {
-        if (to == null) {
-            return true;
-        }
-        int at = to.lastIndexOf('@');
-        String domain = (at < 0 ? to : to.substring(at + 1)).trim().toLowerCase();
-        return domain.isEmpty()
-                || domain.endsWith(".invalid") || domain.endsWith(".test") || domain.endsWith(".example")
-                || domain.endsWith(".localhost")
-                || domain.equals("example.com") || domain.equals("example.org") || domain.equals("example.net");
-    }
+    private Outcome enqueue(String to, String subject, String html, String kind, String link) {
+        String recipient = to == null ? "" : to.trim();
+        User user = recipient.isEmpty() ? null : userRepository.findByEmailIgnoreCase(recipient).orElse(null);
+        MailPolicy.Mode mode = policy.mode();
 
-    private boolean send(String to, String subject, String html, String kind, String link) {
-        JavaMailSender sender = mailSenderProvider.getIfAvailable();
-        if (isUndeliverable(to)) {
-            log.info("[reserved address] {} email to {} not sent{}", kind, to, link != null ? ". Link: " + link : "");
-            return false;
+        String reason = null;
+        if (MailPolicy.isUndeliverable(recipient)) {
+            reason = "Reserved address (can't receive mail)";
+        } else if (user != null && user.isEmailSuppressed()) {
+            reason = "Email is turned off for this person";
+        } else if (mode == MailPolicy.Mode.OFF) {
+            reason = "Email delivery is off on this server";
+        } else if (mode == MailPolicy.Mode.SANDBOX && !policy.allowedInSandbox(recipient)) {
+            reason = "Sandbox mode: not on the allow-list";
         }
-        if (!enabled || sender == null) {
-            if (link != null) {
-                log.info("[mail disabled] {} link for {}: {}", kind, to, link);
-            } else {
-                log.info("[mail disabled] {} email to {} not sent", kind, to);
-            }
-            return false;
+
+        Instant now = Instant.now();
+        boolean sensitive = link != null;
+        outbox.save(EmailOutbox.builder()
+                .kind(kind).recipient(recipient.isEmpty() ? "(none)" : recipient)
+                .userId(user != null ? user.getId() : null)
+                .subject(subject.length() > 500 ? subject.substring(0, 500) : subject)
+                .html(reason != null && sensitive ? null : html)
+                .sensitive(sensitive)
+                .status(reason == null ? EmailOutbox.Status.QUEUED : EmailOutbox.Status.SUPPRESSED)
+                .suppressReason(reason)
+                .nextAttemptAt(now).createdAt(now)
+                .build());
+
+        if (reason == null) {
+            log.info("Queued {} email to {}", kind, recipient);
+            return Outcome.QUEUED;
         }
-        try {
-            MimeMessage message = sender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, StandardCharsets.UTF_8.name());
-            helper.setFrom(from);
-            helper.setTo(to);
-            helper.setSubject(subject);
-            helper.setText(html, true);
-            sender.send(message);
-            log.info("Sent {} email to {}", kind, to);
-            return true;
-        } catch (Exception ex) {
-            // Never propagate: a mail failure must not roll back the surrounding
-            // transaction (e.g. user creation). Log the link so recovery is possible.
-            log.error("Failed to send {} email to {} ({}).{}", kind, to, ex.getMessage(),
-                    link != null ? " Link: " + link : "");
-            return false;
-        }
+        // One-time links are only ever logged outside production, so local testing still works.
+        boolean logLink = link != null && mode != MailPolicy.Mode.LIVE;
+        log.info("[suppressed: {}] {} email to {}{}", reason, kind, recipient, logLink ? ". Link: " + link : "");
+        return Outcome.SUPPRESSED;
     }
 
     private static String firstName(User user) {

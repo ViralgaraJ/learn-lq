@@ -5,6 +5,12 @@ export interface NewCompanyInput {
   name: string;
   domain?: string;
   logoUrl?: string;
+  /** Standard departments to create with the company (department catalogue ids). */
+  catalogIds?: string[];
+  /** Company-only departments to create with it. */
+  customDepartments?: string[];
+  /** Courses the company gets access to straight away. */
+  courseSlugs?: string[];
 }
 
 export interface UpdateCompanyInput {

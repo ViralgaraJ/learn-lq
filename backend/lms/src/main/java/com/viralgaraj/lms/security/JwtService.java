@@ -26,8 +26,13 @@ public class JwtService {
     }
 
     public String generateAccessToken(User user) {
+        return generateAccessToken(user, null);
+    }
+
+    /** {@code sessionId} becomes the {@code sid} claim that ties the token to a device session. */
+    public String generateAccessToken(User user, java.util.UUID sessionId) {
         Instant now = Instant.now();
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .issuer(issuer)
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
@@ -35,9 +40,11 @@ public class JwtService {
                 .claim("companyId", user.getCompany().getId().toString())
                 .claim("department", user.getDepartment() != null ? user.getDepartment().getName() : null)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plusSeconds(accessTtlSeconds)))
-                .signWith(key)
-                .compact();
+                .expiration(Date.from(now.plusSeconds(accessTtlSeconds)));
+        if (sessionId != null) {
+            builder.claim("sid", sessionId.toString());
+        }
+        return builder.signWith(key).compact();
     }
 
     public Jws<Claims> parse(String token) {

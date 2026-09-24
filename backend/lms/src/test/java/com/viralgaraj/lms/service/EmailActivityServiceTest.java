@@ -31,14 +31,17 @@ class EmailActivityServiceTest {
     @Mock UserRepository userRepository;
     @Mock CourseRepository courseRepository;
     @Mock EmailService emailService;
+    @Mock MailPolicy mailPolicy;
+    @Mock DeadlineJobSettings jobSettings;
+    @Mock com.viralgaraj.lms.repository.EmailOutboxRepository outboxRepository;
     @InjectMocks EmailActivityService service;
 
     private final Company acme = Fixtures.company("Acme");
 
     private void config(boolean scheduler) {
-        ReflectionTestUtils.setField(service, "schedulerEnabled", scheduler);
-        ReflectionTestUtils.setField(service, "cron", "0 0 8 * * *");
-        ReflectionTestUtils.setField(service, "timezone", "Asia/Colombo");
+        org.mockito.Mockito.lenient().when(jobSettings.state()).thenReturn(new DeadlineJobSettings.State(
+                scheduler, 8, "Asia/Colombo", null, scheduler ? Instant.now().plusSeconds(3600) : null));
+        org.mockito.Mockito.lenient().when(emailService.mode()).thenReturn(MailPolicy.Mode.LIVE);
     }
 
     @Test

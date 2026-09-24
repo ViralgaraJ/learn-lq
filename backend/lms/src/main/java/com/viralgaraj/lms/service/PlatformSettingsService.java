@@ -81,7 +81,9 @@ public class PlatformSettingsService {
         } catch (RuntimeException ex) {
             db = false;
         }
-        return new SystemStatus(db, storageService.isEnabled(), emailService.isDeliveryEnabled(), deadlineJobEnabled,
+        Boolean jobSetting = db ? current().getDeadlineEmailsEnabled() : null;
+        boolean deadlineJob = jobSetting != null ? jobSetting : deadlineJobEnabled;
+        return new SystemStatus(db, storageService.isEnabled(), emailService.isDeliveryEnabled(), deadlineJob,
                 timezone, System.getProperty("java.version"),
                 ManagementFactory.getRuntimeMXBean().getUptime() / 1000,
                 (int) companyRepository.count(), users, (int) courseRepository.count());

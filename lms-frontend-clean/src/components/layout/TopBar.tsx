@@ -21,7 +21,7 @@ function labelFor(segment: string): string {
 }
 
 export interface TopBarProps {
-  user: { name?: string | null; email?: string | null };
+  user: { name?: string | null; email?: string | null; image?: string | null };
   role: UserRole;
   onMenuClick: () => void;
 }
@@ -59,7 +59,7 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
       <NotificationBell role={role} email={user.email} />
 
       {/* User */}
-      <UserMenu name={user.name ?? 'User'} email={user.email ?? undefined} role={role} />
+      <UserMenu name={user.name ?? 'User'} email={user.email ?? undefined} image={user.image} role={role} />
     </header>
   );
 }

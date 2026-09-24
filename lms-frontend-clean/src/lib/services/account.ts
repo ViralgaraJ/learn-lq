@@ -1,4 +1,5 @@
-import { http } from './http';
+import { API_BASE } from './client';
+import { ApiError, http } from './http';
 
 /**
  * Unauthenticated account flows (invite acceptance + password reset). These hit
@@ -6,8 +7,9 @@ import { http } from './http';
  */
 export interface AcceptInviteResult {
   user: { id: string; email: string; role: string };
-  accessToken: string;
-  refreshToken: string;
+  /** Null: accepting an invite opens no session; the form signs in right after. */
+  accessToken: string | null;
+  refreshToken: string | null;
   expiresIn: number;
 }
 
@@ -60,4 +62,21 @@ export const accountApi = {
       method: 'POST',
       body: JSON.stringify({ token }),
     }),
+};
+
+/** Your own profile photo. Returns the new avatar URL (a backend path, see `photoUrl`). */
+export const profilePhotoApi = {
+  async upload(image: Blob): Promise<string> {
+    const form = new FormData();
+    form.append('file', image, 'photo');
+    // Multipart: let the browser set the boundary; the proxy streams it through.
+    const res = await fetch(`${API_BASE}/profile-photos/me`, { method: 'PUT', body: form });
+    if (!res.ok) {
+      let message = `Upload failed (${res.status})`;
+      try { message = (await res.json())?.message ?? message; } catch { /* non-JSON */ }
+      throw new ApiError(res.status, message);
+    }
+    return (await res.json()).avatarUrl as string;
+  },
+  remove: () => http<void>('/profile-photos/me', { method: 'DELETE' }),
 };

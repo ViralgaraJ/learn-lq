@@ -4,30 +4,31 @@ import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.CompanyEmailSettings;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.EmailNotificationLog;
+import com.viralgaraj.lms.domain.EmailOutbox;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.CompanyEmailRow;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailLogPage;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailLogRow;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailOverview;
+import com.viralgaraj.lms.dto.EmailSettingsDtos.OutboxPage;
+import com.viralgaraj.lms.dto.EmailSettingsDtos.OutboxRow;
 import com.viralgaraj.lms.repository.CompanyEmailSettingsRepository;
 import com.viralgaraj.lms.repository.CompanyRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.EmailNotificationLogRepository;
+import com.viralgaraj.lms.repository.EmailOutboxRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -52,19 +53,14 @@ public class EmailActivityService {
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
     private final EmailService emailService;
-
-    @Value("${app.notifications.deadline-emails-enabled:false}")
-    private boolean schedulerEnabled;
-
-    @Value("${app.notifications.email-cron:0 0 8 * * *}")
-    private String cron;
-
-    @Value("${app.notifications.timezone:Asia/Colombo}")
-    private String timezone;
+    private final MailPolicy mailPolicy;
+    private final DeadlineJobSettings jobSettings;
+    private final EmailOutboxRepository outboxRepository;
 
     @Transactional(readOnly = true)
     public EmailOverview overview() {
-        ZoneId zone = ZoneId.of(timezone);
+        DeadlineJobSettings.State job = jobSettings.state();
+        ZoneId zone = ZoneId.of(job.timezone());
         Instant now = Instant.now();
         Instant startOfToday = now.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant();
         Instant d7 = now.minusSeconds(7L * 86400);
@@ -96,12 +92,10 @@ public class EmailActivityService {
                     customized, week.getOrDefault(c.getId(), 0), month.getOrDefault(c.getId(), 0), last.get(c.getId())));
         }
 
-        Instant next = null;
-        if (schedulerEnabled) {
-            ZonedDateTime n = CronExpression.parse(cron).next(ZonedDateTime.now(zone));
-            next = n != null ? n.toInstant() : null;
-        }
-        return new EmailOverview(schedulerEnabled, cron, timezone, next, emailService.isDeliveryEnabled(),
+        MailPolicy.Mode mode = emailService.mode();
+        return new EmailOverview(job.enabled(), job.hour(), job.lastRun(), job.timezone(), job.nextRunAt(),
+                emailService.isDeliveryEnabled(), mode.name(),
+                mode == MailPolicy.Mode.SANDBOX ? mailPolicy.sandboxAllowList() : List.of(),
                 today.values().stream().mapToInt(Integer::intValue).sum(),
                 week.values().stream().mapToInt(Integer::intValue).sum(),
                 month.values().stream().mapToInt(Integer::intValue).sum(),
@@ -141,6 +135,48 @@ public class EmailActivityService {
                 l.getCourseSlug(), courses.getOrDefault(l.getCourseSlug(), l.getCourseSlug()),
                 l.getSectionPosition(), l.getDeadline(), l.getSentAt())).toList();
         return new EmailLogPage(items, result.getNumber(), result.getSize(), result.getTotalElements());
+    }
+
+    /** Every email the platform sent or deliberately didn't, newest first. */
+    @Transactional(readOnly = true)
+    public OutboxPage outbox(String status, String q, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        EmailOutbox.Status wanted = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                wanted = EmailOutbox.Status.valueOf(status.trim().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                // Unknown filter: show everything.
+            }
+        }
+        EmailOutbox.Status st = wanted;
+        String needle = q == null || q.isBlank() ? null : "%" + q.trim().toLowerCase(Locale.ROOT) + "%";
+        Specification<EmailOutbox> spec = (root, query, cb) -> {
+            List<Predicate> p = new ArrayList<>();
+            if (st != null) {
+                p.add(cb.equal(root.get("status"), st));
+            }
+            if (needle != null) {
+                p.add(cb.or(cb.like(cb.lower(root.get("recipient")), needle),
+                        cb.like(cb.lower(root.get("subject")), needle),
+                        cb.like(cb.lower(root.get("kind")), needle)));
+            }
+            return cb.and(p.toArray(new Predicate[0]));
+        };
+        Page<EmailOutbox> result = outboxRepository.findAll(spec,
+                PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt")));
+        Map<String, Long> last24h = new java.util.TreeMap<>();
+        for (Object[] r : outboxRepository.countByStatusSince(Instant.now().minusSeconds(86400))) {
+            last24h.put(r[0].toString(), (Long) r[1]);
+        }
+        List<OutboxRow> items = result.getContent().stream().map(o -> new OutboxRow(
+                o.getId().toString(), o.getKind(), o.getRecipient(), o.getSubject(), o.getStatus().name(),
+                o.getSuppressReason(), o.getAttempts(), o.getLastError(), o.getCreatedAt(), o.getSentAt(),
+                o.getStatus() == EmailOutbox.Status.QUEUED ? o.getNextAttemptAt() : null,
+                !o.isSensitive() && o.getHtml() != null
+                        && o.getStatus() != EmailOutbox.Status.QUEUED && o.getStatus() != EmailOutbox.Status.SENDING))
+                .toList();
+        return new OutboxPage(items, result.getNumber(), result.getSize(), result.getTotalElements(), last24h);
     }
 
     private static Map<UUID, Integer> perCompany(List<Object[]> rows) {

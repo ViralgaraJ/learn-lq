@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
 import { PageHeader } from '@/components/ui';
 import { AccountSecurityCard } from '@/components/dashboard/employee/AccountSecurityCard';
+import { MyDevicesCard } from '@/components/dashboard/shared/DeviceSessions';
 import { ProfilePhotoUploader } from '@/components/dashboard/employee/ProfilePhotoUploader';
 import { serverGetOrNull } from '@/lib/server/api';
 
@@ -20,9 +21,10 @@ export default async function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-1">
-      <PageHeader title="My Profile" subtitle="Update your photo, password and sign-in email." />
+      <PageHeader title="My Profile" subtitle="Update your photo, password and sign-in email, and manage your signed-in devices." />
       <ProfilePhotoUploader name={session.user.name ?? 'User'} initialPhotoUrl={session.user.image} />
       <AccountSecurityCard email={me?.email ?? session.user.email ?? ''} pendingEmail={me?.pendingEmail} />
+      <MyDevicesCard />
     </div>
   );
 }

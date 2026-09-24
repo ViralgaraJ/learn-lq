@@ -9,6 +9,9 @@ import com.viralgaraj.lms.dto.CompanyDtos.CompanyResponse;
 import com.viralgaraj.lms.dto.CompanyDtos.CreateCompanyRequest;
 import com.viralgaraj.lms.dto.CompanyDtos.UpdateCompanyRequest;
 import com.viralgaraj.lms.repository.CompanyRepository;
+import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
+import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,10 @@ public class CompanyService {
 
     private final CompanyRepository companyRepository;
     private final UserRepository userRepository;
+    private final SessionService sessionService;
+    private final DepartmentProvisioner departmentProvisioner;
+    private final com.viralgaraj.lms.repository.CourseRepository courseRepository;
+    private final com.viralgaraj.lms.repository.CompanyCourseRepository companyCourseRepository;
 
     /** Seeder helper: the first company created (the Platform tenant). */
     @Transactional(readOnly = true)
@@ -79,7 +86,22 @@ public class CompanyService {
                 .logoUrl(normalizeLogo(req.logoUrl()))
                 .active(true)
                 .build());
+        // Departments and course access picked in the same step; any failure rolls back the whole company.
+        departmentProvisioner.provision(company, req.catalogIds(), req.customDepartments());
+        grantCourses(company, req.courseSlugs());
         return CompanyResponse.from(company);
+    }
+
+    private void grantCourses(Company company, java.util.List<String> slugs) {
+        if (slugs == null || slugs.isEmpty()) {
+            return;
+        }
+        for (String slug : new java.util.LinkedHashSet<>(slugs)) {
+            com.viralgaraj.lms.domain.Course course = courseRepository.findBySlug(slug)
+                    .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+            companyCourseRepository.save(com.viralgaraj.lms.domain.CompanyCourse.builder()
+                    .company(company).course(course).build());
+        }
     }
 
     @Transactional
@@ -103,7 +125,13 @@ public class CompanyService {
             company.setLogoUrl(normalizeLogo(req.logoUrl()));
         }
         if (req.active() != null) {
+            boolean deactivating = company.isActive() && !req.active();
             company.setActive(req.active());
+            if (deactivating) {
+                // Everyone but platform admins loses access; end their sessions now, not at token expiry.
+                sessionService.revokeAllForUsers(userRepository.findByCompany_IdAndStatus(id, UserStatus.ACTIVE).stream()
+                        .filter(u -> u.getRole() != Role.ADMIN).toList(), SessionRevokeReason.ACCOUNT_CHANGED, null);
+            }
         }
         return CompanyResponse.from(company);
     }

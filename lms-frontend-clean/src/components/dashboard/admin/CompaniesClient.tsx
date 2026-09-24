@@ -5,14 +5,18 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle, AlertTriangle, BookOpen, Building2, CheckCircle2, ChevronRight, Clock, Globe,
-  Image as ImageIcon, Plus, Power, Search, Trash2, UserCheck, Users,
+  Image as ImageIcon, Layers, Plus, Power, Search, Trash2, UserCheck, Users,
 } from 'lucide-react';
 
 import {
   Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
   type BadgeTone,
 } from '@/components/ui';
-import { ApiError, companyApi, type CourseAssignmentRow } from '@/lib/services';
+import { CompanyDepartments } from '@/components/dashboard/admin/CompanyDepartments';
+import { CompanySessionPolicyEditor } from '@/components/dashboard/admin/SessionPolicySettings';
+import {
+  ApiError, companyApi, courseApi, departmentCatalogApi, type CatalogEntry, type CourseAdminRow, type CourseAssignmentRow,
+} from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
 export interface CompanyRow {
@@ -352,7 +356,58 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const reset = () => { setName(''); setDomain(''); setLogo(''); setErrors({}); setError(null); };
+  // Departments created together with the company: standard ones (defaults
+  // pre-ticked) plus any company-only names. Optional; can be done later too.
+  const [catalog, setCatalog] = useState<CatalogEntry[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [custom, setCustom] = useState<string[]>([]);
+  const [customInput, setCustomInput] = useState('');
+  // Course access granted in the same step (published courses on by default).
+  const [courses, setCourses] = useState<CourseAdminRow[] | null>(null);
+  const [pickedCourses, setPickedCourses] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!open || courses) return;
+    courseApi.adminOverview()
+      .then((all) => {
+        const sorted = [...all].sort((x, y) => x.phase - y.phase || x.title.localeCompare(y.title));
+        setCourses(sorted);
+        setPickedCourses(new Set(sorted.filter((c) => c.published).map((c) => c.slug)));
+      })
+      .catch(() => setCourses([]));
+  }, [open, courses]);
+
+  useEffect(() => {
+    if (!open || catalog) return;
+    departmentCatalogApi.list()
+      .then((all) => {
+        const active = all.filter((e) => e.active);
+        setCatalog(active);
+        setPicked(new Set(active.filter((e) => e.isDefault).map((e) => e.id)));
+      })
+      .catch(() => setCatalog([]));
+  }, [open, catalog]);
+
+  const toggleIn = (set: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) => set((prev) => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const addCustom = () => {
+    const n = customInput.trim().replace(/\s+/g, ' ');
+    if (n.length < 2 || n.length > 60) return;
+    const clash = custom.some((c) => c.toLowerCase() === n.toLowerCase())
+      || (catalog ?? []).some((e) => picked.has(e.id) && e.name.toLowerCase() === n.toLowerCase());
+    if (!clash) setCustom([...custom, n]);
+    setCustomInput('');
+  };
+
+  const reset = () => {
+    setName(''); setDomain(''); setLogo(''); setErrors({}); setError(null);
+    setCustom([]); setCustomInput('');
+    setPicked(new Set((catalog ?? []).filter((e) => e.isDefault).map((e) => e.id)));
+    setPickedCourses(new Set((courses ?? []).filter((c) => c.published).map((c) => c.slug)));
+  };
   const close = () => { reset(); onClose(); };
 
   const submit = async () => {
@@ -366,6 +421,9 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
         name: name.trim(),
         domain: normalizeDomain(domain) || undefined,
         logoUrl: logo.trim() || undefined,
+        catalogIds: Array.from(picked),
+        customDepartments: custom,
+        courseSlugs: Array.from(pickedCourses),
       });
       const created = name.trim();
       reset();
@@ -382,7 +440,7 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
       open={open}
       onClose={close}
       title="Add a company"
-      subtitle="Create a new tenant. You can add HR and employees next."
+      subtitle="Create a new tenant with its course access and departments. You can add HR and employees next."
       leading={<span className="flex h-11 w-11 items-center justify-center rounded-cin-lg bg-cyan/10 text-cyan"><Building2 size={20} /></span>}
       footer={
         <div className="flex gap-2.5">
@@ -394,6 +452,101 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
       <div className="space-y-5">
         {error && <Alert>{error}</Alert>}
         <CompanyFields name={name} domain={domain} logo={logo} setName={setName} setDomain={setDomain} setLogo={setLogo} errors={errors} />
+
+        <section>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Course access</h3>
+            {courses && courses.length > 0 && (
+              <button type="button" className="text-[12px] font-extrabold text-cyan hover:underline"
+                onClick={() => setPickedCourses(pickedCourses.size ? new Set() : new Set(courses.map((c) => c.slug)))}>
+                {pickedCourses.size ? 'Clear all' : 'Select all'}
+              </button>
+            )}
+          </div>
+          <p className="mb-3 text-[11.5px] font-medium text-text3">
+            Published courses are on. You can change course access any time from the company’s page.
+          </p>
+          {courses === null ? (
+            <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">Loading…</p>
+          ) : courses.length === 0 ? (
+            <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
+              No courses in the catalog yet.
+            </p>
+          ) : (
+            <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">
+              {courses.map((c) => (
+                <li key={c.slug} className="flex items-center gap-3 px-3.5 py-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-cin bg-teal/10 text-teal"><BookOpen size={14} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-bold text-text">{c.title}</span>
+                      {!c.published && <Badge tone="neutral">Draft</Badge>}
+                    </div>
+                    <div className="text-[11.5px] font-semibold text-text3">Phase {c.phase}</div>
+                  </div>
+                  <Switch checked={pickedCourses.has(c.slug)} onChange={() => toggleIn(setPickedCourses, c.slug)}
+                    aria-label={`Give the new company ${c.title}`} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-1 flex items-center justify-between">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Departments</h3>
+            {catalog && catalog.length > 0 && (
+              <button type="button" className="text-[12px] font-extrabold text-cyan hover:underline"
+                onClick={() => setPicked(picked.size ? new Set() : new Set(catalog.map((e) => e.id)))}>
+                {picked.size ? 'Clear all' : 'Select all'}
+              </button>
+            )}
+          </div>
+          <p className="mb-3 text-[11.5px] font-medium text-text3">
+            The usual ones are on. You can add, rename or remove departments any time later.
+          </p>
+          {catalog === null ? (
+            <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">Loading…</p>
+          ) : (
+            <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">
+              {catalog.map((e) => (
+                <li key={e.id} className="flex items-center gap-3 px-3.5 py-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-cin bg-violet/10 text-violet"><Layers size={14} /></span>
+                  <div className="min-w-0 flex-1">
+                    <span className="truncate text-[13px] font-bold text-text">{e.name}</span>
+                    {e.code && <div className="text-[11.5px] font-semibold text-text3">{e.code}</div>}
+                  </div>
+                  <Switch checked={picked.has(e.id)} onChange={() => toggleIn(setPicked, e.id)}
+                    aria-label={`Create ${e.name} for the new company`} />
+                </li>
+              ))}
+              {custom.map((c) => (
+                <li key={c} className="flex items-center gap-3 px-3.5 py-3">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-cin bg-violet/10 text-violet"><Layers size={14} /></span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[13px] font-bold text-text">{c}</span>
+                      <Badge tone="neutral">Custom</Badge>
+                    </div>
+                  </div>
+                  <button type="button" aria-label={`Remove ${c}`} onClick={() => setCustom(custom.filter((x) => x !== c))}
+                    className="rounded p-1 text-text3 transition-colors hover:text-rose">
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-3 flex gap-2">
+            <Input value={customInput} maxLength={60} placeholder="Another department only this company has"
+              aria-label="Company-only department"
+              onChange={(e) => setCustomInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }} />
+            <Button size="sm" variant="secondary" disabled={customInput.trim().length < 2} onClick={addCustom}>
+              <Plus size={13} /> Add
+            </Button>
+          </div>
+        </section>
       </div>
     </Drawer>
   );
@@ -579,6 +732,15 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
           )}
         </section>
 
+        {/* Departments */}
+        <section>
+          <h3 className="mb-1 text-[12px] font-extrabold uppercase tracking-wider text-text2">Departments</h3>
+          <p className="mb-3 text-[11.5px] font-medium text-text3">
+            Employees and HR of {company.name} can be assigned to these.
+          </p>
+          <CompanyDepartments companyId={company.id} companyName={company.name} />
+        </section>
+
         {/* Course access */}
         <section>
           <div className="mb-1 flex items-center justify-between">
@@ -630,6 +792,13 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
         <section>
           <h3 className="mb-3 text-[12px] font-extrabold uppercase tracking-wider text-text2">Company details</h3>
           <CompanyFields name={name} domain={domain} logo={logo} setName={setName} setDomain={setDomain} setLogo={setLogo} errors={errors} />
+        </section>
+
+        {/* Device policy overrides */}
+        <section>
+          <h3 className="mb-1 text-[12px] font-extrabold uppercase tracking-wider text-text2">Login &amp; devices</h3>
+          <p className="mb-3 text-[12px] font-medium text-text3">Override the platform device limit for this company&apos;s employees and HR.</p>
+          <CompanySessionPolicyEditor companyId={company.id} />
         </section>
 
         {/* Status */}

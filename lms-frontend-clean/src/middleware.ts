@@ -41,7 +41,7 @@ function backendUrl(): string {
 
 type RefreshOutcome =
   | { kind: 'ok'; token: JWT; cookies: { name: string; value: string }[] }
-  | { kind: 'rejected' }   // refresh token no longer valid: the user must sign in again
+  | { kind: 'rejected'; reason: string | null } // refresh token no longer valid: sign in again (reason: why the device session ended)
   | { kind: 'unavailable' }; // backend unreachable / transient: keep the current session
 
 // Refresh tokens rotate, so parallel requests carrying the same (old) token must
@@ -57,15 +57,17 @@ function needsRefresh(token: JWT | null): token is JWT {
   );
 }
 
-async function doRefresh(token: JWT): Promise<RefreshOutcome> {
+async function doRefresh(token: JWT, client: Record<string, string>): Promise<RefreshOutcome> {
   try {
     const res = await fetch(`${backendUrl()}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...client },
       body: JSON.stringify({ refreshToken: token.refreshToken }),
       cache: 'no-store',
     });
-    if (res.status === 400 || res.status === 401 || res.status === 403) return { kind: 'rejected' };
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return { kind: 'rejected', reason: res.headers.get('x-session-revoked') };
+    }
     if (!res.ok) return { kind: 'unavailable' };
     const data = await res.json();
     const next: JWT = {
@@ -90,13 +92,23 @@ async function doRefresh(token: JWT): Promise<RefreshOutcome> {
   }
 }
 
-function refreshSession(token: JWT): Promise<RefreshOutcome> {
+/** The browser's User-Agent and IP, so the backend can label a device it moves into a session. */
+function clientHeaders(req: NextRequest): Record<string, string> {
+  const out: Record<string, string> = {};
+  const ua = req.headers.get('user-agent');
+  if (ua) out['X-Client-User-Agent'] = ua;
+  const ip = req.headers.get('x-forwarded-for') ?? req.ip;
+  if (ip) out['X-Forwarded-For'] = ip;
+  return out;
+}
+
+function refreshSession(token: JWT, client: Record<string, string>): Promise<RefreshOutcome> {
   const key = String(token.refreshToken);
   const now = Date.now();
   inflight.forEach((v, k) => { if (now - v.at > 120_000) inflight.delete(k); });
   const existing = inflight.get(key);
   if (existing) return existing.promise;
-  const promise = doRefresh(token);
+  const promise = doRefresh(token, client);
   inflight.set(key, { at: now, promise });
   // Don't cache failures: a later request should be free to retry.
   promise.then((r) => { if (r.kind !== 'ok') inflight.delete(key); });
@@ -136,13 +148,15 @@ export default withAuth(
     // Keep the backend token fresh (and persisted) before anything downstream runs.
     let fresh: { name: string; value: string }[] | null = null;
     if (needsRefresh(token)) {
-      const outcome = await refreshSession(token);
+      const outcome = await refreshSession(token, clientHeaders(req));
       if (outcome.kind === 'ok') {
         token = outcome.token;
         fresh = outcome.cookies;
       } else if (outcome.kind === 'rejected' && !isApi) {
-        // Refresh token expired/revoked: send the user to sign in instead of showing 403s.
-        const res = NextResponse.redirect(new URL('/auth/login?expired=1', req.url));
+        // Refresh token expired/revoked: send the user to sign in instead of showing 403s,
+        // saying why when the device session was ended (signed in elsewhere, admin…).
+        const res = NextResponse.redirect(new URL(
+          outcome.reason ? `/auth/login?reason=${encodeURIComponent(outcome.reason)}` : '/auth/login?expired=1', req.url));
         clearSession(req, res);
         return res;
       }

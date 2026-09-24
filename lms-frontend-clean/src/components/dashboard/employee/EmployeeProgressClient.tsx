@@ -100,7 +100,8 @@ export function EmployeeProgressClient() {
   const needsAttentionQuizzes = useMemo(
     () => [...quizRows].sort((a, b) => {
       const rank = (r: QuizRow) => (r.attempts === 0 ? 0 : r.passed ? 2 : 1);
-      return rank(a) - rank(b) || a.courseTitle.localeCompare(b.courseTitle);
+      // Stable sort: within a rank, quizzes keep curriculum (phase) order.
+      return rank(a) - rank(b);
     }),
     [quizRows],
   );

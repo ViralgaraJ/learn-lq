@@ -5,8 +5,23 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/**
+ * Parses an ISO date or date-time. A plain date ("2025-09-15", e.g. a join date) is a
+ * calendar day, not a moment: read it as local midnight so it never shows as the
+ * previous day in timezones behind UTC.
+ */
+export function parseDate(value: string): Date {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
+}
+
+/** Today (or the given moment) as YYYY-MM-DD in the viewer's own timezone. */
+export function localDateString(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function formatDate(dateString: string, options?: Intl.DateTimeFormatOptions) {
-  return new Date(dateString).toLocaleDateString('en-US', {
+  return parseDate(dateString).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

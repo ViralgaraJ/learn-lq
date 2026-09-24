@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AlertCircle, Loader2, Lock } from 'lucide-react';
 
+import { ensureDeviceId } from '@/lib/deviceSession';
 import { accountApi } from '@/lib/services/account';
 import { ApiError } from '@/lib/services/http';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,7 @@ export function AcceptInviteForm({ token }: { token: string | null }) {
     try {
       const result = await accountApi.acceptInvite(token, password);
       // Password is now set + account activated — sign in with the same creds.
+      ensureDeviceId();
       const signInResult = await signIn('credentials', {
         email: result.user.email,
         password,

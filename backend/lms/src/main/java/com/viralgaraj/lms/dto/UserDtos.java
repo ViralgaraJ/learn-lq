@@ -27,7 +27,11 @@ public final class UserDtos {
             Instant lastLogin,
             Instant createdAt,
             Instant updatedAt,
-            boolean awaitingApproval) {
+            boolean awaitingApproval,
+            /** False for accounts that must never be emailed (demo / test). */
+            boolean emailEnabled,
+            /** When the person joined the company (drives their learning schedule); not the account creation date. */
+            java.time.LocalDate joinedAt) {
 
         public static UserResponse from(User u) {
             return new UserResponse(
@@ -43,7 +47,9 @@ public final class UserDtos {
                     u.getLastLoginAt(),
                     u.getCreatedAt(),
                     u.getUpdatedAt(),
-                    u.isAwaitingApproval());
+                    u.isAwaitingApproval(),
+                    !u.isEmailSuppressed(),
+                    u.getJoinedAt());
         }
     }
 
@@ -64,14 +70,21 @@ public final class UserDtos {
             @Size(min = 2, max = 100) String fullName,
             @Email @Size(max = 255) String email,
             /** Moves the user to another company; the department is reset unless one is sent too. */
-            java.util.UUID companyId) {
+            java.util.UUID companyId,
+            /** False = never email this person (demo / test accounts). */
+            Boolean emailEnabled) {
+
+        public UpdateUserRequest(String role, String status, String department, String fullName, String email,
+                                 java.util.UUID companyId) {
+            this(role, status, department, fullName, email, companyId, null);
+        }
 
         public UpdateUserRequest(String role, String status, String department) {
-            this(role, status, department, null, null, null);
+            this(role, status, department, null, null, null, null);
         }
 
         public UpdateUserRequest(String role, String status, String department, String fullName, String email) {
-            this(role, status, department, fullName, email, null);
+            this(role, status, department, fullName, email, null, null);
         }
     }
 }

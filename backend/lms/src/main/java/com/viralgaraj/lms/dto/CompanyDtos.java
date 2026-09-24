@@ -11,10 +11,27 @@ public final class CompanyDtos {
     private CompanyDtos() {
     }
 
+    /**
+     * {@code catalogIds}: standard departments to create with the company;
+     * {@code customDepartments}: names of company-only departments. Both optional.
+     */
     public record CreateCompanyRequest(
             @NotBlank String name,
             String domain,
-            String logoUrl) {
+            String logoUrl,
+            @jakarta.validation.constraints.Size(max = 100) java.util.List<java.util.UUID> catalogIds,
+            @jakarta.validation.constraints.Size(max = 50) java.util.List<String> customDepartments,
+            /** Courses the company gets access to straight away (slugs). */
+            @jakarta.validation.constraints.Size(max = 500) java.util.List<String> courseSlugs) {
+
+        public CreateCompanyRequest(String name, String domain, String logoUrl) {
+            this(name, domain, logoUrl, null, null, null);
+        }
+
+        public CreateCompanyRequest(String name, String domain, String logoUrl,
+                                    java.util.List<java.util.UUID> catalogIds, java.util.List<String> customDepartments) {
+            this(name, domain, logoUrl, catalogIds, customDepartments, null);
+        }
     }
 
     public record UpdateCompanyRequest(

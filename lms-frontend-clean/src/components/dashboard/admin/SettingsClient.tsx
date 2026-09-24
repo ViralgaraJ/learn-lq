@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 
 import { Button, Card, Field, Input, PageHeader } from '@/components/ui';
+import { SessionPolicySettings } from '@/components/dashboard/admin/SessionPolicySettings';
 import { ApiError, settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -193,13 +194,15 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
         </div>
       </SectionCard>
 
+      <SessionPolicySettings />
+
       <SectionCard icon={Cpu} tone="bg-rose/10 text-rose" title="System status"
         subtitle="Live health of the services behind the platform (read-only).">
         <ul className="divide-y divide-border">
           <StatusRow ok={system.database} label="Database" detail={system.database ? 'Connected' : 'Unreachable'} />
           <StatusRow ok={system.storage} label="Video storage" detail={system.storage ? 'Object storage ready' : 'Not configured'} />
           <StatusRow ok={system.emailDelivery} warn label="Email delivery" detail={system.emailDelivery ? 'SMTP configured' : 'SMTP not configured'} />
-          <StatusRow ok={system.deadlineJob} warn label="Daily deadline emails" detail={system.deadlineJob ? `Scheduled (${system.timezone})` : 'Off. Enable DEADLINE_EMAILS_ENABLED'} />
+          <StatusRow ok={system.deadlineJob} warn label="Daily deadline emails" detail={system.deadlineJob ? `Scheduled (${system.timezone})` : 'Off. Turn it on in Email alerts'} />
         </ul>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[

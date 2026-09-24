@@ -9,11 +9,9 @@ import com.viralgaraj.lms.dto.EmailSettingsDtos.EmailTemplateDto;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.PreviewRequest;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.PreviewResponse;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.TemplateInput;
-import com.viralgaraj.lms.dto.EmailSettingsDtos.TestEmailResponse;
 import com.viralgaraj.lms.dto.EmailSettingsDtos.UpdateEmailSettingsRequest;
 import com.viralgaraj.lms.repository.CompanyEmailSettingsRepository;
 import com.viralgaraj.lms.repository.CompanyRepository;
-import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -97,11 +95,18 @@ public class EmailSettingsService {
         return EmailTemplates.render(subjectFor(s, type), bodyFor(s, type), vars, ctaLabel(type), ctaUrl(type));
     }
 
+    /** A bundled email: the template for the most urgent item, plus the others listed below it. */
+    public EmailTemplates.Rendered render(CompanyEmailSettings s, DeadlineEmailType type, Map<String, String> vars,
+                                          String moreHeading, java.util.List<String> moreLines) {
+        return EmailTemplates.render(subjectFor(s, type), bodyFor(s, type), vars, ctaLabel(type), ctaUrl(type),
+                moreHeading, moreLines);
+    }
+
     public String dashboardLink(DeadlineEmailType type) {
         return ctaUrl(type);
     }
 
-    // ── Preview / test ───────────────────────────────────────────────────────
+    // ── Preview ─────────────────────────────────────────────────────────────
 
     /** Render with sample data, using unsaved editor text when supplied. */
     @Transactional(readOnly = true)
@@ -109,24 +114,6 @@ public class EmailSettingsService {
         Company company = resolveCompany(requestedCompanyId);
         DeadlineEmailType type = parseType(req.type());
         return renderSample(company, type, req);
-    }
-
-    /** Send the sample email to the calling user's own address. */
-    @Transactional(readOnly = true)
-    public TestEmailResponse sendTest(UUID requestedCompanyId, PreviewRequest req) {
-        Company company = resolveCompany(requestedCompanyId);
-        DeadlineEmailType type = parseType(req.type());
-        AuthPrincipal me = SecurityUtils.currentPrincipal();
-        if (!emailService.isDeliveryEnabled()) {
-            return new TestEmailResponse(false,
-                    "Email delivery is turned off on this server (MAIL_ENABLED / SMTP not configured), so nothing was sent.");
-        }
-        PreviewResponse rendered = renderSample(company, type, req);
-        boolean sent = emailService.sendHtml(me.email(), "[Test] " + rendered.subject(), rendered.html(),
-                "test " + type.apiKey());
-        return sent
-                ? new TestEmailResponse(true, "Test email sent to " + me.email() + ".")
-                : new TestEmailResponse(false, "The mail server rejected the message. Check the server logs.");
     }
 
     private PreviewResponse renderSample(Company company, DeadlineEmailType type, PreviewRequest req) {

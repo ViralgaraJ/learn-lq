@@ -27,6 +27,21 @@ public class Department {
     @Column(nullable = false)
     private String name;
 
+    /** The standard department this is the company's copy of; null for a company-only department. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "catalog_id")
+    private DepartmentCatalog catalog;
+
+    /** The company renamed its copy, so a catalogue rename no longer changes it. */
+    @Column(name = "name_customised", nullable = false)
+    @Builder.Default
+    private boolean nameCustomised = false;
+
+    /** Name to use when comparing across companies: the catalogue name when linked. */
+    public String standardName() {
+        return catalog != null ? catalog.getName() : name;
+    }
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

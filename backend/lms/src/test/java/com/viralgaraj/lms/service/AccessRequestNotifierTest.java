@@ -30,20 +30,31 @@ class AccessRequestNotifierTest {
     private final Company acme = Fixtures.company("Acme");
 
     @Test
-    void notifiesActiveHrAndAdminsButNotTheRequesterOrInactiveStaff() {
+    void notifiesTheCompanysActiveHrOnly() {
         User requester = Fixtures.user(acme, Role.EMPLOYEE, "New Hire");
         User hr = Fixtures.user(acme, Role.HR, "Hana Boss");
-        User admin = Fixtures.user(acme, Role.ADMIN, "Root Admin");
         User inactiveHr = Fixtures.user(acme, Role.HR, "Old Hr");
         inactiveHr.setStatus(UserStatus.INACTIVE);
         when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.HR))
                 .thenReturn(List.of(hr, inactiveHr));
-        when(userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN)).thenReturn(List.of(admin));
 
         notifier.notifyApprovers(requester);
 
         verify(emailService).sendAccessRequestNotice(hr, requester);
-        verify(emailService).sendAccessRequestNotice(admin, requester);
         verify(emailService, never()).sendAccessRequestNotice(eq(inactiveHr), any());
+        // Admins aren't emailed while the company has HR to decide.
+        verify(userRepository, never()).findByRoleOrderByFullNameAsc(Role.ADMIN);
+    }
+
+    @Test
+    void fallsBackToAdminsWhenTheCompanyHasNoActiveHr() {
+        User requester = Fixtures.user(acme, Role.EMPLOYEE, "New Hire");
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root Admin");
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.HR)).thenReturn(List.of());
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN)).thenReturn(List.of(admin));
+
+        notifier.notifyApprovers(requester);
+
+        verify(emailService).sendAccessRequestNotice(admin, requester);
     }
 }

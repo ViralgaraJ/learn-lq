@@ -27,6 +27,7 @@ public class DepartmentService {
     private final DepartmentRepository departmentRepository;
     private final CompanyService companyService;
     private final UserRepository userRepository;
+    private final DepartmentProvisioner provisioner;
 
     /**
      * Department names for a company. HR/EMPLOYEE are forced to their own
@@ -37,8 +38,10 @@ public class DepartmentService {
     public List<String> list(UUID companyId) {
         UUID scope = SecurityUtils.resolveCompanyScope(companyId);
         if (scope == null) {
+            // Across companies, a company's copy of a standard department is listed under
+            // the catalogue name, so "Tech" (Acme's Engineering) groups with Engineering.
             return departmentRepository.findAll().stream()
-                    .map(Department::getName).distinct().sorted().toList();
+                    .map(Department::standardName).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
         }
         return departmentRepository.findByCompanyOrderByNameAsc(companyService.requireById(scope))
                 .stream().map(Department::getName).toList();
@@ -61,7 +64,9 @@ public class DepartmentService {
                 .map(d -> {
                     long[] c = counts.getOrDefault(d.getId(), new long[]{0, 0});
                     return new DepartmentDetail(d.getId().toString(), d.getName(), d.getCompany().getId().toString(),
-                            d.getCompany().getName(), (int) c[0], (int) c[1], d.getCreatedAt());
+                            d.getCompany().getName(), (int) c[0], (int) c[1], d.getCreatedAt(),
+                            d.getCatalog() != null ? d.getCatalog().getId().toString() : null,
+                            d.getCatalog() != null ? d.getCatalog().getName() : null);
                 })
                 .toList();
     }
@@ -76,6 +81,10 @@ public class DepartmentService {
                     throw new ConflictException("Department already exists: " + trimmed);
                 });
         department.setName(trimmed);
+        // A local rename of a standard department stays linked (reports still count it),
+        // but catalogue renames stop overwriting it. Renaming back re-syncs it.
+        department.setNameCustomised(department.getCatalog() != null
+                && !trimmed.equals(department.getCatalog().getName()));
         return detail(department);
     }
 
@@ -109,11 +118,8 @@ public class DepartmentService {
     @Transactional
     public List<String> create(String name, UUID companyId) {
         Company company = resolveCompany(companyId);
-        String trimmed = validName(name);
-        if (departmentRepository.existsByCompanyAndNameIgnoreCase(company, trimmed)) {
-            throw new ConflictException("Department already exists: " + trimmed);
-        }
-        departmentRepository.save(Department.builder().company(company).name(trimmed).build());
+        // Links to the catalogue automatically when the name is a standard department.
+        provisioner.addByName(company, name);
         return list(company.getId());
     }
 
@@ -140,15 +146,13 @@ public class DepartmentService {
 
     private DepartmentDetail detail(Department d) {
         return new DepartmentDetail(d.getId().toString(), d.getName(), d.getCompany().getId().toString(),
-                d.getCompany().getName(), 0, 0, d.getCreatedAt());
+                d.getCompany().getName(), 0, 0, d.getCreatedAt(),
+                d.getCatalog() != null ? d.getCatalog().getId().toString() : null,
+                d.getCatalog() != null ? d.getCatalog().getName() : null);
     }
 
     private static String validName(String raw) {
-        String name = raw == null ? "" : raw.trim().replaceAll("\\s+", " ");
-        if (name.length() < 2 || name.length() > MAX_NAME) {
-            throw new BadRequestException("Department name must be between 2 and " + MAX_NAME + " characters.");
-        }
-        return name;
+        return DepartmentProvisioner.validName(raw);
     }
 
     /** ADMIN targets the supplied company; everyone else uses their own. */

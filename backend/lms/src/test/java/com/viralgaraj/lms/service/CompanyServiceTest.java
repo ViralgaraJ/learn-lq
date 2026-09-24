@@ -29,6 +29,10 @@ class CompanyServiceTest {
 
     @Mock CompanyRepository companyRepository;
     @Mock com.viralgaraj.lms.repository.UserRepository userRepository;
+    @Mock SessionService sessionService;
+    @Mock DepartmentProvisioner departmentProvisioner;
+    @Mock com.viralgaraj.lms.repository.CourseRepository courseRepository;
+    @Mock com.viralgaraj.lms.repository.CompanyCourseRepository companyCourseRepository;
     @InjectMocks CompanyService companyService;
 
     private Company withId(Company c) {
@@ -207,5 +211,30 @@ class CompanyServiceTest {
         assertThat(acme.getName()).isEqualTo("Acme");
         assertThat(acme.getDomain()).isEqualTo(originalDomain);
         assertThat(acme.isActive()).isTrue();
+    }
+
+    @Test
+    void createGrantsThePickedCoursesAndRejectsUnknownOnes() {
+        org.mockito.Mockito.when(companyRepository.save(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> {
+                    com.viralgaraj.lms.domain.Company c = inv.getArgument(0);
+                    c.setId(java.util.UUID.randomUUID());
+                    return c;
+                });
+        com.viralgaraj.lms.domain.Course course = new com.viralgaraj.lms.domain.Course();
+        course.setSlug("safety");
+        org.mockito.Mockito.when(courseRepository.findBySlug("safety")).thenReturn(java.util.Optional.of(course));
+
+        companyService.create(new CreateCompanyRequest("Umbrella", null, null, null, null,
+                java.util.List.of("safety", "safety")));
+
+        // Duplicates are ignored: one grant per course.
+        org.mockito.Mockito.verify(companyCourseRepository, org.mockito.Mockito.times(1))
+                .save(org.mockito.ArgumentMatchers.any());
+
+        org.mockito.Mockito.when(courseRepository.findBySlug("nope")).thenReturn(java.util.Optional.empty());
+        assertThatThrownBy(() -> companyService.create(new CreateCompanyRequest("Other", null, null, null, null,
+                java.util.List.of("nope"))))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.ResourceNotFoundException.class);
     }
 }

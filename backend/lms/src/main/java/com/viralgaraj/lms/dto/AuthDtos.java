@@ -13,9 +13,21 @@ public final class AuthDtos {
     private AuthDtos() {
     }
 
+    /**
+     * {@code deviceId}: the browser's stable random id, so signing in again on the same
+     * browser replaces its session instead of using up a device slot.
+     * {@code evictSessionIds}: devices the user chose to sign out on the sign-in page
+     * after hitting a BLOCK_NEW device limit.
+     */
     public record LoginRequest(
             @Email @NotBlank String email,
-            @NotBlank String password) {
+            @NotBlank String password,
+            @Size(max = 64) String deviceId,
+            @Size(max = 20) java.util.List<java.util.UUID> evictSessionIds) {
+
+        public LoginRequest(String email, String password) {
+            this(email, password, null, null);
+        }
     }
 
     public record RegisterRequest(
@@ -30,7 +42,14 @@ public final class AuthDtos {
             String name,
             String image,
             @NotBlank String provider,
-            String providerAccountId) {
+            String providerAccountId,
+            @Size(max = 64) String deviceId,
+            /** True for the sign-in gate: run every check (including the device limit) but open no session. */
+            Boolean checkOnly) {
+
+        public OAuthCallbackRequest(String email, String name, String image, String provider, String providerAccountId) {
+            this(email, name, image, provider, providerAccountId, null, null);
+        }
     }
 
     public record RefreshRequest(@NotBlank String refreshToken) {

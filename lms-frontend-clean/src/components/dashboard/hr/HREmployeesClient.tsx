@@ -12,7 +12,7 @@ import {
 import { summarizeEmployee, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
 import type { Course } from '@/data/courses';
 import { accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, type BulkImportResult } from '@/lib/services';
-import { cn } from '@/lib/utils';
+import { cn, localDateString } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
 
@@ -43,7 +43,7 @@ function exportCsv(rows: EmployeeSummary[]) {
   const lines = rows.map((s) => [
     s.employee.fullName, s.employee.email, s.employee.department,
     ACCOUNT_LABEL[(s.employee.status ?? 'ACTIVE') as AccountStatus], s.overallPercent, s.totalOverdue,
-    new Date(s.employee.joinedAt).toISOString().slice(0, 10),
+    s.employee.joinedAt,
   ].map(esc).join(','));
   const blob = new Blob([[head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -115,7 +115,7 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
       .sort((a, b) =>
         sort === 'NAME' ? a.employee.fullName.localeCompare(b.employee.fullName)
           : sort === 'PROGRESS' ? b.overallPercent - a.overallPercent
-            : sort === 'JOINED' ? new Date(b.employee.joinedAt).getTime() - new Date(b.employee.joinedAt).getTime()
+            : sort === 'JOINED' ? b.employee.joinedAt.localeCompare(a.employee.joinedAt)
               : b.totalOverdue - a.totalOverdue);
   }, [summaries, search, dept, statusTab, sort]);
 
@@ -351,7 +351,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('');
-  const [joinedAt, setJoinedAt] = useState(new Date().toISOString().slice(0, 10));
+  const [joinedAt, setJoinedAt] = useState(localDateString());
   const [departments, setDepartments] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -459,7 +459,8 @@ function ImportCsvModal({ onClose, onImported }: { onClose: () => void; onImport
           {!result && (
             <>
               <p className="text-[12.5px] font-medium text-text2">
-                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today).{' '}
+                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today). Header names like “Name” or “Date joined” work too, and dates
+                can be 2025-09-15, 15/09/2025 or 15-Sep-2025.{' '}
                 <button type="button" onClick={downloadCsvTemplate} className="font-bold text-cyan hover:underline">Download template</button>
               </p>
               <Field label="CSV file">

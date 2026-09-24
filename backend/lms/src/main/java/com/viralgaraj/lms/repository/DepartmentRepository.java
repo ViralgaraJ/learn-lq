@@ -15,4 +15,8 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID> {
     Optional<Department> findByCompanyAndNameIgnoreCase(Company company, String name);
 
     boolean existsByCompanyAndNameIgnoreCase(Company company, String name);
+
+    Optional<Department> findByCompanyAndCatalog_Id(Company company, UUID catalogId);
+
+    List<Department> findByCatalog_Id(UUID catalogId);
 }

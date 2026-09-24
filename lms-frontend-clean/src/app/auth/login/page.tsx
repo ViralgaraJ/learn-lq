@@ -2,7 +2,8 @@ import Link from 'next/link';
 
 import { LoginForm } from '@/components/auth/LoginForm';
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: { searchParams: { reason?: string; error?: string; expired?: string } }) {
+  const reason = searchParams.reason ?? (searchParams.expired ? 'EXPIRED' : undefined);
   return (
     <main className="relative z-20 flex min-h-screen items-center justify-center px-4 py-6">
       <div className="w-full max-w-[420px] space-y-5 rounded-cin-xl bg-panel p-8 shadow-glow panel-glass animate-panel-in">
@@ -21,7 +22,7 @@ export default function LoginPage() {
         </div>
 
         {/* Credentials form */}
-        <LoginForm />
+        <LoginForm reason={reason} errorCode={searchParams.error} />
 
         {/* Signup link */}
         <p className="text-center text-sm font-semibold text-text2">

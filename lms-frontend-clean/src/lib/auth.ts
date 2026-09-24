@@ -1,9 +1,11 @@
 import { type NextAuthOptions } from 'next-auth';
 import type { JWT } from 'next-auth/jwt';
+import { cookies, headers } from 'next/headers';
 import GoogleProvider from 'next-auth/providers/google';
 import AzureADProvider from 'next-auth/providers/azure-ad';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import type { UserRole } from '@/types';
+import { DEVICE_ID_COOKIE, SESSION_REVOKED_HEADER, encodeSessionLimit } from '@/lib/deviceSession';
 
 /**
  * Server-side base URL for the Spring Boot backend. authOptions and the BFF
@@ -13,6 +15,27 @@ import type { UserRole } from '@/types';
  */
 const BACKEND_URL =
   process.env.BACKEND_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081';
+
+/**
+ * Sign-in calls reach the backend from this server, so tell it about the real
+ * browser: its device id (the `lms_did` cookie), User-Agent and IP. The backend
+ * uses them to name the device and to apply the device limit.
+ */
+function clientContext(): { deviceId: string | undefined; headers: Record<string, string> } {
+  const out: Record<string, string> = { 'Content-Type': 'application/json' };
+  let deviceId: string | undefined;
+  try {
+    const h = headers();
+    const ua = h.get('user-agent');
+    if (ua) out['X-Client-User-Agent'] = ua;
+    const ip = h.get('x-forwarded-for') ?? h.get('x-real-ip');
+    if (ip) out['X-Forwarded-For'] = ip;
+    deviceId = cookies().get(DEVICE_ID_COOKIE)?.value;
+  } catch {
+    /* Outside a request scope (shouldn't happen for auth routes): send what we have. */
+  }
+  return { deviceId, headers: out };
+}
 
 /**
  * The backend access token lives ~1h while the NextAuth session lasts 30 days.
@@ -26,10 +49,15 @@ async function refreshBackendToken(token: JWT): Promise<JWT> {
   try {
     const res = await fetch(`${BACKEND_URL}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: clientContext().headers,
       body: JSON.stringify({ refreshToken: token.refreshToken }),
     });
-    if (!res.ok) return { ...token, error: 'RefreshAccessTokenError' };
+    if (!res.ok) {
+      // The device session ended (another device took its slot, an admin signed it
+      // out…): remember why so the client can sign out and explain it.
+      const revoked = res.headers.get(SESSION_REVOKED_HEADER);
+      return { ...token, error: revoked ? `SessionRevoked:${revoked}` : 'RefreshAccessTokenError' };
+    }
     const data = await res.json(); // AuthResultResponse
     return {
       ...token,
@@ -50,40 +78,55 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: 'Email', type: 'text' },
         password: { label: 'Password', type: 'password' },
+        /** Comma-separated session ids the user chose to sign out after hitting the device limit. */
+        evictSessionIds: { label: 'Sign out devices', type: 'text' },
       },
       async authorize(credentials) {
         const email = credentials?.email?.trim();
         const password = credentials?.password;
         if (!email || !password) return null;
 
+        const { deviceId, headers: h } = clientContext();
+        const evictSessionIds = (credentials?.evictSessionIds ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+
+        let res: Response;
         try {
-          const res = await fetch(`${BACKEND_URL}/auth/login`, {
+          res = await fetch(`${BACKEND_URL}/auth/login`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }),
+            headers: h,
+            body: JSON.stringify({ email, password, deviceId, evictSessionIds }),
           });
-          if (!res.ok) return null;
-
-          // AuthResultResponse: { user, accessToken, refreshToken, expiresIn }
-          const data = await res.json();
-          const u = data.user;
-          if (!u) return null;
-
-          return {
-            id: u.id,
-            name: u.fullName,
-            email: u.email,
-            image: u.avatarUrl ?? null,
-            role: u.role as UserRole,
-            companyId: u.companyId,
-            department: u.department,
-            accessToken: data.accessToken,
-            refreshToken: data.refreshToken,
-            expiresIn: data.expiresIn,
-          };
         } catch {
           return null;
         }
+        if (res.status === 409) {
+          // Device limit (BLOCK_NEW): hand the device list to the sign-in page.
+          const body = await res.json().catch(() => null);
+          if (body?.code === 'SESSION_LIMIT_REACHED') {
+            throw new Error(encodeSessionLimit({
+              message: body.message, maxDevices: body.maxDevices, devices: body.devices ?? [],
+            }));
+          }
+        }
+        if (!res.ok) return null;
+
+        // AuthResultResponse: { user, accessToken, refreshToken, expiresIn }
+        const data = await res.json().catch(() => null);
+        const u = data?.user;
+        if (!u) return null;
+
+        return {
+          id: u.id,
+          name: u.fullName,
+          email: u.email,
+          image: u.avatarUrl ?? null,
+          role: u.role as UserRole,
+          companyId: u.companyId,
+          department: u.department,
+          accessToken: data.accessToken,
+          refreshToken: data.refreshToken,
+          expiresIn: data.expiresIn,
+        };
       },
     }),
     GoogleProvider({
@@ -109,24 +152,30 @@ export const authOptions: NextAuthOptions = {
       if (account?.provider === 'credentials') {
         return true;
       }
+      // Gate only (checkOnly): registration, approval and the device limit are
+      // checked here; the session itself is opened once, in jwt() below.
       try {
+        const { deviceId, headers: h } = clientContext();
         const res = await fetch(
           `${BACKEND_URL}/auth/oauth-callback`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: h,
             body: JSON.stringify({
               email: user.email,
               name: user.name,
               image: user.image,
               provider: account?.provider,
               providerAccountId: account?.providerAccountId,
+              deviceId,
+              checkOnly: true,
             }),
           }
         );
 
         if (!res.ok) {
           const body = await res.json().catch(() => null);
+          if (body?.code === 'SESSION_LIMIT_REACHED') return '/auth/login?error=SessionLimitOAuth';
           return body?.code === 'AWAITING_APPROVAL' ? '/auth/pending-approval' : '/auth/not-registered';
         }
 
@@ -137,7 +186,13 @@ export const authOptions: NextAuthOptions = {
       }
     },
 
-    async jwt({ token, user, account }) {
+    async jwt({ token, user, account, trigger, session }) {
+      // Profile page changed the photo: useSession().update({ image }).
+      if (trigger === 'update' && session && 'image' in session) {
+        const image = (session as { image?: unknown }).image;
+        token.picture = typeof image === 'string' ? image : null;
+        return token;
+      }
       // Initial credentials sign-in: authorize() already returned the backend
       // tokens + profile.
       if (account?.provider === 'credentials' && user) {
@@ -150,21 +205,24 @@ export const authOptions: NextAuthOptions = {
         token.accessTokenExpires =
           Date.now() + ((user as { expiresIn?: number }).expiresIn ?? 3600) * 1000;
         token.provider = 'credentials';
+        token.error = undefined;
         return token;
       }
       // Initial OAuth sign-in: exchange the verified identity for a backend
       // session (JWT) so the BFF proxy can authorize OAuth users too.
       if (account && user) {
         try {
+          const { deviceId, headers: h } = clientContext();
           const res = await fetch(`${BACKEND_URL}/auth/oauth-callback`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: h,
             body: JSON.stringify({
               email: user.email,
               name: user.name,
               image: (user as { image?: string }).image,
               provider: account.provider,
               providerAccountId: account.providerAccountId,
+              deviceId,
             }),
           });
           if (res.ok) {
@@ -176,11 +234,16 @@ export const authOptions: NextAuthOptions = {
             token.accessToken = data.accessToken;
             token.refreshToken = data.refreshToken;
             token.accessTokenExpires = Date.now() + (data.expiresIn ?? 3600) * 1000;
+            token.error = undefined;
           }
         } catch {
           /* Leave the token without backend access; signIn() gates registration. */
         }
         token.provider = account.provider;
+        return token;
+      }
+      // The device session already ended: don't keep retrying the refresh.
+      if (typeof token.error === 'string' && token.error.startsWith('SessionRevoked:')) {
         return token;
       }
       // Subsequent requests: keep the backend access token fresh. Refresh a
@@ -206,6 +269,8 @@ export const authOptions: NextAuthOptions = {
       // Exposed so React Server Components can call auth-protected backend
       // endpoints directly (server-side) via getServerSession.
       session.accessToken = token.accessToken;
+      // Lets the client notice a dead backend session and sign out (SessionGuard).
+      session.error = token.error;
       return session;
     },
 
@@ -213,6 +278,23 @@ export const authOptions: NextAuthOptions = {
       if (url.startsWith('/')) return `${baseUrl}${url}`;
       if (url.startsWith(baseUrl)) return url;
       return baseUrl;
+    },
+  },
+
+  events: {
+    // End the device session on the backend too; otherwise its refresh token
+    // would stay valid (and keep using a device slot) until it expires.
+    async signOut({ token }) {
+      if (!token?.refreshToken) return;
+      try {
+        await fetch(`${BACKEND_URL}/auth/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: token.refreshToken }),
+        });
+      } catch {
+        /* Best effort: the session still expires on its own. */
+      }
     },
   },
 

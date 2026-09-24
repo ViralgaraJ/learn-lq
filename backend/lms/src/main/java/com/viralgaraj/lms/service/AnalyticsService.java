@@ -1,6 +1,7 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.User;
@@ -136,9 +137,13 @@ public class AnalyticsService {
     @Transactional(readOnly = true)
     public List<DeptRow> byDepartment(UUID companyId, String department) {
         List<EmployeeSummaryView> summaries = summaries(companyId, department);
+        // Across companies, group by the standard (catalogue) name so each company's copy of
+        // e.g. Engineering lands in one row even where a company renamed it locally.
+        boolean crossCompany = SecurityUtils.resolveCompanyScope(companyId) == null;
         Map<String, List<EmployeeSummaryView>> byDept = new LinkedHashMap<>();
         for (EmployeeSummaryView s : summaries) {
-            String dept = s.employee().getDepartment() != null ? s.employee().getDepartment().getName() : "Unassigned";
+            Department d = s.employee().getDepartment();
+            String dept = d == null ? "Unassigned" : crossCompany ? d.standardName() : d.getName();
             byDept.computeIfAbsent(dept, k -> new ArrayList<>()).add(s);
         }
         List<DeptRow> rows = new ArrayList<>();
@@ -277,7 +282,9 @@ public class AnalyticsService {
                 : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
         if (department != null && !department.isBlank()) {
             employees = employees.stream()
-                    .filter(u -> u.getDepartment() != null && u.getDepartment().getName().equalsIgnoreCase(department))
+                    .filter(u -> u.getDepartment() != null
+                            && (u.getDepartment().getName().equalsIgnoreCase(department)
+                                || u.getDepartment().standardName().equalsIgnoreCase(department)))
                     .toList();
         }
         return employees;

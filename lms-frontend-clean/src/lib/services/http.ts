@@ -1,4 +1,5 @@
 import { API_BASE } from './client';
+import { SESSION_REVOKED_HEADER, sessionEndedUrl } from '@/lib/deviceSession';
 
 /**
  * Thin fetch wrapper for the Spring Boot backend. Unwraps the
@@ -24,6 +25,12 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
   });
 
   if (!res.ok) {
+    // This device's session was ended (signed in elsewhere, signed out by an admin…):
+    // leave the page and explain why on the sign-in screen.
+    const revoked = res.status === 401 ? res.headers.get(SESSION_REVOKED_HEADER) : null;
+    if (revoked && typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth/')) {
+      window.location.assign(sessionEndedUrl(revoked));
+    }
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();

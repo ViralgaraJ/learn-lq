@@ -19,6 +19,10 @@ export interface User {
   department?: string;
   /** A self-registered request still waiting for an admin / HR decision. */
   awaitingApproval?: boolean;
+  /** False for accounts that must never be emailed (demo / test). */
+  emailEnabled?: boolean;
+  /** When the person joined the company (YYYY-MM-DD); not the account creation date. */
+  joinedAt?: string;
   lastLogin?: string;
   createdAt: string;
   updatedAt: string;

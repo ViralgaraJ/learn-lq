@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { SessionGuard } from './SessionGuard';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { cn } from '@/lib/utils';
@@ -10,7 +11,7 @@ import type { UserRole } from '@/types';
 
 export interface AppShellProps {
   role: UserRole;
-  user: { name?: string | null; email?: string | null };
+  user: { name?: string | null; email?: string | null; image?: string | null };
   children: React.ReactNode;
 }
 
@@ -36,6 +37,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
 
   return (
     <div className="flex h-screen overflow-hidden text-text">
+      <SessionGuard />
       {/* Desktop rail */}
       <div className="hidden lg:flex">
         <Sidebar role={role} user={user} />

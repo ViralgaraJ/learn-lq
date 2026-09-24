@@ -50,7 +50,8 @@ export function EmployeeNotificationsClient() {
     });
   };
   const markAllRead = () => {
-    const next = new Set((alerts ?? []).map((a) => a.id));
+    // Merge, don't replace: the set also holds announcement ids read from the bell.
+    const next = new Set(Array.from(read).concat((alerts ?? []).map((a) => a.id)));
     setRead(next);
     writeNotifReadSet(storageKey, next);
   };

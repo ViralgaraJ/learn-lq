@@ -24,7 +24,7 @@ public class AuthController {
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
-        return authService.login(req, http.getHeader("User-Agent"), http.getRemoteAddr());
+        return authService.login(req, clientUserAgent(http), clientKey(http));
     }
 
     /** Public: lets the sign-up page say up front whether self-registration is open. */
@@ -46,6 +46,15 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * The browser's User-Agent. Sign-in calls come from the Next.js server, whose own
+     * User-Agent is meaningless here, so it forwards the browser's as X-Client-User-Agent.
+     */
+    private static String clientUserAgent(HttpServletRequest http) {
+        String forwarded = http.getHeader("X-Client-User-Agent");
+        return forwarded != null && !forwarded.isBlank() ? forwarded : http.getHeader("User-Agent");
+    }
+
     /** Client IP, honouring X-Forwarded-For when the frontend proxy sets it. */
     private static String clientKey(HttpServletRequest http) {
         String forwarded = http.getHeader("X-Forwarded-For");
@@ -57,7 +66,7 @@ public class AuthController {
 
     @PostMapping("/oauth-callback")
     public AuthResultResponse oauthCallback(@Valid @RequestBody OAuthCallbackRequest req, HttpServletRequest http) {
-        return authService.oauthCallback(req, http.getHeader("User-Agent"), http.getRemoteAddr());
+        return authService.oauthCallback(req, clientUserAgent(http), clientKey(http));
     }
 
     @GetMapping("/me")
@@ -67,7 +76,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public AuthResultResponse refresh(@Valid @RequestBody RefreshRequest req, HttpServletRequest http) {
-        return authService.refresh(req.refreshToken(), http.getHeader("User-Agent"), http.getRemoteAddr());
+        return authService.refresh(req.refreshToken(), clientUserAgent(http), clientKey(http));
     }
 
     @PostMapping("/logout")

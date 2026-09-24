@@ -69,6 +69,15 @@ public class User extends Auditable {
     @Builder.Default
     private boolean awaitingApproval = false;
 
+    /** Never email this person (demo / test accounts). Set by an admin. */
+    @Column(name = "email_suppressed", nullable = false)
+    @Builder.Default
+    private boolean emailSuppressed = false;
+
+    /** Per-user device limit exception; null = use the company/platform policy. */
+    @Column(name = "max_devices_override")
+    private Integer maxDevicesOverride;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 }

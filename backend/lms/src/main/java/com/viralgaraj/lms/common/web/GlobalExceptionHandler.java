@@ -59,6 +59,24 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), "TOO_MANY_REQUESTS", null, req);
     }
 
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.SessionLimitException.class)
+    public ResponseEntity<com.viralgaraj.lms.dto.SessionDtos.SessionLimitErrorResponse> handleSessionLimit(
+            com.viralgaraj.lms.common.exception.SessionLimitException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new com.viralgaraj.lms.dto.SessionDtos.SessionLimitErrorResponse(
+                ex.getMessage(), "SESSION_LIMIT_REACHED", HttpStatus.CONFLICT.value(), ex.getMaxDevices(),
+                ex.getDevices(), java.time.Instant.now()));
+    }
+
+    /** Session ended: 401 plus a header naming the reason, so the frontend can explain the sign-out. */
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.SessionRevokedException.class)
+    public ResponseEntity<ApiErrorResponse> handleSessionRevoked(
+            com.viralgaraj.lms.common.exception.SessionRevokedException ex, HttpServletRequest req) {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .header(com.viralgaraj.lms.security.JwtAuthenticationFilter.SESSION_REVOKED_HEADER, ex.getReason().name())
+                .body(ApiErrorResponse.of(ex.getMessage(), "SESSION_REVOKED", ex.getReason().name(),
+                        HttpStatus.UNAUTHORIZED.value(), req.getRequestURI()));
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), "UNAUTHORIZED", null, req);

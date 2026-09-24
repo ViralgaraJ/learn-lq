@@ -1,8 +1,10 @@
 // NOTE: server-only module. Import strictly from React Server Components — never
 // from a 'use client' component (it reads the session via getServerSession).
 import { getServerSession } from 'next-auth';
+import { redirect } from 'next/navigation';
 
 import { authOptions } from '@/lib/auth';
+import { SESSION_REVOKED_HEADER, sessionEndedUrl } from '@/lib/deviceSession';
 
 /**
  * Server-side data fetch for React Server Components. Reads the backend JWT from
@@ -18,6 +20,8 @@ export async function serverGet<T>(path: string): Promise<T> {
   if (session?.accessToken) headers['Authorization'] = `Bearer ${session.accessToken}`;
 
   const res = await fetch(`${BACKEND_URL}${path}`, { headers, cache: 'no-store' });
+  const revoked = res.status === 401 ? res.headers.get(SESSION_REVOKED_HEADER) : null;
+  if (revoked) redirect(sessionEndedUrl(revoked));
   if (!res.ok) {
     throw new Error(`Backend GET ${path} failed: ${res.status}`);
   }
@@ -31,7 +35,15 @@ export async function serverGet<T>(path: string): Promise<T> {
 export async function serverGetOrNull<T>(path: string): Promise<T | null> {
   try {
     return await serverGet<T>(path);
-  } catch {
+  } catch (e) {
+    // redirect() works by throwing; let the "session ended" redirect through.
+    if (isRedirectError(e)) throw e;
     return null;
   }
+}
+
+function isRedirectError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && 'digest' in e
+    && typeof (e as { digest: unknown }).digest === 'string'
+    && (e as { digest: string }).digest.startsWith('NEXT_REDIRECT');
 }

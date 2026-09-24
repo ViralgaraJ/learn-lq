@@ -53,8 +53,13 @@ services:
       # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged.
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       MAIL_ENABLED: ${MAIL_ENABLED:-false}
-      # Daily overdue/reminder emails to employees + HR. Off by default because the
-      # demo seed users have real-looking addresses; set true once real users exist.
+      # live = email every real user (production). sandbox = only MAIL_SANDBOX_ALLOW
+      # (comma-separated addresses or @domains) is emailed. Demo accounts never are.
+      MAIL_MODE: ${MAIL_MODE:-live}
+      MAIL_SANDBOX_ALLOW: ${MAIL_SANDBOX_ALLOW:-}
+      MAIL_MAX_PER_MINUTE: ${MAIL_MAX_PER_MINUTE:-30}
+      # Daily overdue/reminder emails: switched on/off and timed in Admin → Email
+      # alerts. This only applies until an admin sets it there.
       DEADLINE_EMAILS_ENABLED: ${DEADLINE_EMAILS_ENABLED:-false}
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       MAIL_HOST: ${MAIL_HOST:-}

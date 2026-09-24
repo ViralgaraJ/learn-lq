@@ -1,0 +1,69 @@
+/**
+ * Shared bits of the device-session feature, safe to import from both server
+ * and client code.
+ *
+ * The browser keeps a stable random id in the `lms_did` cookie. The backend uses
+ * it to recognise "the same browser signing in again" (its old session is
+ * replaced) versus "a new device" (which counts against the device limit).
+ */
+export const DEVICE_ID_COOKIE = 'lms_did';
+
+/** Header the backend sets on a 401 when the device session ended (value = reason). */
+export const SESSION_REVOKED_HEADER = 'x-session-revoked';
+
+/** Where every "your session ended" path lands; it signs out and shows the reason on the login page. */
+export function sessionEndedUrl(reason: string | null | undefined): string {
+  return `/auth/session-ended?reason=${encodeURIComponent(reason || 'EXPIRED')}`;
+}
+
+/** Login-page explanation for each backend SessionRevokeReason. */
+export const SESSION_END_MESSAGES: Record<string, string> = {
+  LIMIT_EVICTED: 'You were signed out because your account was signed in on another device.',
+  SIGNED_OUT_ELSEWHERE: 'This device was signed out from another device.',
+  ADMIN: 'An administrator signed this device out.',
+  PASSWORD_CHANGED: 'Your password was changed. Sign in with your new password.',
+  ACCOUNT_CHANGED: 'Your account was updated. Please sign in again.',
+  REUSE_DETECTED: 'For your security we signed you out. Please sign in again.',
+  REPLACED: 'You signed in again on this browser, so the older sign-in ended.',
+  LOGOUT: 'You have been signed out.',
+  EXPIRED: 'Your session expired. Please sign in again.',
+};
+
+/** Client only: the browser's device id, created on first use (kept for 2 years). */
+export function ensureDeviceId(): string {
+  const existing = document.cookie.split('; ').find((c) => c.startsWith(`${DEVICE_ID_COOKIE}=`));
+  if (existing) return decodeURIComponent(existing.split('=')[1]);
+  const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  document.cookie = `${DEVICE_ID_COOKIE}=${encodeURIComponent(id)}; Path=/; Max-Age=${60 * 60 * 24 * 730}; SameSite=Lax`;
+  return id;
+}
+
+/** A device offered on the sign-in page when a BLOCK_NEW limit refuses the sign-in. */
+export interface LimitDevice {
+  id: string;
+  deviceLabel: string;
+  ip: string | null;
+  lastSeenAt: string;
+}
+
+/**
+ * NextAuth only passes an error *string* back from authorize(), so the device
+ * list for the sign-in page travels inside it with this prefix.
+ */
+export const SESSION_LIMIT_ERROR_PREFIX = 'SESSION_LIMIT:';
+
+export function encodeSessionLimit(payload: { message: string; maxDevices: number; devices: LimitDevice[] }): string {
+  return SESSION_LIMIT_ERROR_PREFIX + JSON.stringify(payload);
+}
+
+export function decodeSessionLimit(error: string | null | undefined):
+  { message: string; maxDevices: number; devices: LimitDevice[] } | null {
+  if (!error?.startsWith(SESSION_LIMIT_ERROR_PREFIX)) return null;
+  try {
+    return JSON.parse(error.slice(SESSION_LIMIT_ERROR_PREFIX.length));
+  } catch {
+    return null;
+  }
+}

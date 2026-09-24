@@ -23,6 +23,11 @@ public class RefreshToken {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
+    /** The device session this token belongs to; null only for tokens issued before sessions existed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id")
+    private UserSession session;
+
     @Column(name = "token_hash", nullable = false, unique = true)
     private String tokenHash;
 

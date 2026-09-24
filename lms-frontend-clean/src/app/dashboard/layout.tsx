@@ -11,7 +11,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role = session.user.role ?? 'EMPLOYEE';
 
   return (
-    <AppShell role={role} user={{ name: session.user.name, email: session.user.email }}>
+    <AppShell role={role} user={{ name: session.user.name, email: session.user.email, image: session.user.image }}>
       {children}
     </AppShell>
   );

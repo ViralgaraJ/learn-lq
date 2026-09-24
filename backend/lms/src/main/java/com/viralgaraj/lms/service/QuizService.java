@@ -55,6 +55,9 @@ public class QuizService {
         Set<UUID> visibleCourseIds = companyId == null ? null : companyCourseRepository.findCourseIdsByCompanyId(companyId);
         return quizRepository.findAll().stream()
                 .filter(q -> visibleCourseIds == null || visibleCourseIds.contains(q.getCourse().getId()))
+                .sorted(Comparator
+                        .comparingInt((Quiz q) -> q.getCourse().getPhase())
+                        .thenComparingInt(q -> q.getSection().getPosition()))
                 .map(q -> QuizResponse.from(q, includeCorrect))
                 .toList();
     }

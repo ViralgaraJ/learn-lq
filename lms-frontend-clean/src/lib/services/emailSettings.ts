@@ -53,12 +53,20 @@ export interface CompanyEmailRow {
   lastSentAt?: string | null;
 }
 
+export type MailMode = 'LIVE' | 'SANDBOX' | 'OFF';
+
 export interface EmailOverview {
+  /** Daily deadline-email job on/off (set by an admin; the server's default until then). */
   schedulerEnabled: boolean;
-  cron: string;
+  /** Hour of day (0–23, in `timezone`) the daily job runs. */
+  runHour: number;
+  lastRunDate?: string | null;
   timezone: string;
   nextRunAt?: string | null;
   deliveryEnabled: boolean;
+  /** LIVE = every real user is emailed; SANDBOX = only the allow-list; OFF = nothing is sent. */
+  mailMode: MailMode;
+  sandboxAllowList: string[];
   sentToday: number;
   sent7d: number;
   sent30d: number;
@@ -95,12 +103,40 @@ export interface RunSummary {
   hrDigests: number;
   hrItems: number;
   skippedDuplicates: number;
+  /** Recorded but not sent (sandbox mode, reserved address). */
+  suppressed: number;
   failed: number;
   message: string;
 }
 
+export type OutboxStatus = 'QUEUED' | 'SENDING' | 'SENT' | 'FAILED' | 'SUPPRESSED';
+
+/** One email the platform sent, is sending, or deliberately didn't send. */
+export interface OutboxRow {
+  id: string;
+  kind: string;
+  recipient: string;
+  subject: string;
+  status: OutboxStatus;
+  suppressReason?: string | null;
+  attempts: number;
+  lastError?: string | null;
+  createdAt: string;
+  sentAt?: string | null;
+  nextAttemptAt?: string | null;
+  canResend: boolean;
+}
+
+export interface OutboxPage {
+  items: OutboxRow[];
+  page: number;
+  size: number;
+  total: number;
+  /** Count per status over the last 24 hours. */
+  last24h: Partial<Record<OutboxStatus, number>>;
+}
+
 export interface EmailPreview { subject: string; html: string }
-export interface TestEmailResult { sent: boolean; message: string }
 
 const q = (companyId: string) => `?companyId=${encodeURIComponent(companyId)}`;
 
@@ -123,6 +159,16 @@ export const emailSettingsApi = {
     http<EmailSettings>(`/email-settings${q(companyId)}`, { method: 'PUT', body: JSON.stringify(input) }),
   preview: (companyId: string, type: EmailKind, subject: string, body: string) =>
     http<EmailPreview>(`/email-settings/preview${q(companyId)}`, { method: 'POST', body: JSON.stringify({ type, subject, body }) }),
-  sendTest: (companyId: string, type: EmailKind, subject: string, body: string) =>
-    http<TestEmailResult>(`/email-settings/test${q(companyId)}`, { method: 'POST', body: JSON.stringify({ type, subject, body }) }),
+  /** Switch the daily job on/off and choose the hour it runs. */
+  schedule: (enabled: boolean, hour: number) =>
+    http<EmailOverview>('/email-settings/schedule', { method: 'PUT', body: JSON.stringify({ enabled, hour }) }),
+  outbox: (params: { status?: OutboxStatus; q?: string; page?: number; size?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (params.status) p.set('status', params.status);
+    if (params.q) p.set('q', params.q);
+    p.set('page', String(params.page ?? 0));
+    p.set('size', String(params.size ?? 20));
+    return http<OutboxPage>(`/email-settings/outbox?${p.toString()}`);
+  },
+  resend: (id: string) => http<void>(`/email-settings/outbox/${id}/resend`, { method: 'POST' }),
 };

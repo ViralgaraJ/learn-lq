@@ -9,13 +9,12 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 /**
- * Tells a company's HR users and every platform admin that a self-registration
- * request is waiting, in the background — real SMTP can take several seconds
- * per recipient, and submitting a request must never block on that (it used
- * to: a company with two HR contacts plus an admin took 15+ seconds to respond).
+ * Tells the people who can approve a self-registration request that it is waiting:
+ * the company's HR users, or the platform admins when the company has no active HR
+ * (admins don't need an email for every request of every company). Runs in the
+ * background so submitting a request never waits on the database round-trips.
  */
 @Service
 @RequiredArgsConstructor
@@ -26,13 +25,19 @@ public class AccessRequestNotifier {
 
     @Async
     public void notifyApprovers(User requester) {
-        List<User> hr = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(
-                requester.getCompany().getId(), Role.HR);
-        List<User> admins = userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN);
-        Stream.concat(hr.stream(), admins.stream())
+        List<User> approvers = active(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(
+                requester.getCompany().getId(), Role.HR), requester);
+        if (approvers.isEmpty()) {
+            approvers = active(userRepository.findByRoleOrderByFullNameAsc(Role.ADMIN), requester);
+        }
+        approvers.forEach(approver -> emailService.sendAccessRequestNotice(approver, requester));
+    }
+
+    private static List<User> active(List<User> users, User requester) {
+        return users.stream()
                 .filter(u -> u.getStatus() == UserStatus.ACTIVE)
                 .filter(u -> !u.getId().equals(requester.getId()))
                 .distinct()
-                .forEach(approver -> emailService.sendAccessRequestNotice(approver, requester));
+                .toList();
     }
 }

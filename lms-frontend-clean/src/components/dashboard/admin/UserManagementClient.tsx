@@ -11,11 +11,12 @@ import {
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, Select, StatCard,
+  Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, Select, StatCard, Switch,
   type BadgeTone,
 } from '@/components/ui';
+import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatDate, localDateString } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -49,11 +50,12 @@ function lastSeen(iso?: string): string {
 
 function exportCsv(rows: LMSUser[]) {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const head = ['Name', 'Email', 'Company', 'Role', 'Department', 'Status', 'Joined', 'Last login'];
+  const head = ['Name', 'Email', 'Company', 'Role', 'Department', 'Status', 'Joined', 'Account created', 'Last login'];
   const lines = rows.map((u) => [
     u.fullName, u.email, u.companyName ?? '', ROLE_LABEL[u.role], u.department ?? '',
     u.awaitingApproval ? 'Awaiting approval' : STATUS_LABEL[u.status],
-    u.createdAt ? new Date(u.createdAt).toISOString().slice(0, 10) : '',
+    u.joinedAt ?? '',
+    u.createdAt ? localDateString(new Date(u.createdAt)) : '',
     u.lastLogin ? new Date(u.lastLogin).toISOString() : '',
   ].map(esc).join(','));
   const blob = new Blob([[head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
@@ -344,7 +346,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
-                        <Avatar name={user.fullName} size="sm" tone={user.awaitingApproval ? 'amber' : 'cyan'} />
+                        <Avatar name={user.fullName} src={user.avatarUrl} size="sm" tone={user.awaitingApproval ? 'amber' : 'cyan'} />
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-bold text-text">{user.fullName}</div>
                           <div className="truncate text-[11.5px] font-semibold text-text3">{user.email}</div>
@@ -548,7 +550,7 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
     <Drawer
       open
       onClose={onClose}
-      leading={<Avatar name={user.fullName} size="lg" tone={request ? 'amber' : 'cyan'} />}
+      leading={<Avatar name={user.fullName} src={user.avatarUrl} size="lg" tone={request ? 'amber' : 'cyan'} />}
       title={user.fullName}
       subtitle={
         <span className="flex flex-wrap items-center gap-2">
@@ -600,7 +602,9 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
         <div className="grid grid-cols-2 gap-3">
           <InfoItem icon={Building2} label="Company">{user.companyName ?? '—'}</InfoItem>
           <InfoItem icon={Briefcase} label="Department">{user.department ?? '—'}</InfoItem>
-          <InfoItem icon={Calendar} label={request ? 'Requested' : 'Joined'}>{formatDate(user.createdAt)}</InfoItem>
+          <InfoItem icon={Calendar} label={request ? 'Requested' : 'Joined'}>
+            {formatDate(!request && user.joinedAt ? user.joinedAt : user.createdAt)}
+          </InfoItem>
           <InfoItem icon={Clock} label="Last active">{lastSeen(user.lastLogin)}</InfoItem>
         </div>
 
@@ -666,6 +670,15 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
                 )}
               </Select>
             </Field>
+          </section>
+        )}
+
+        <EmailDeliverySwitch user={user} />
+
+        {!request && user.status !== 'PENDING' && (
+          <section className="space-y-3 rounded-cin-lg border border-border p-4">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Signed-in devices</h3>
+            <UserDevicesPanel userId={user.id} canEditLimit />
           </section>
         )}
 
@@ -905,7 +918,8 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
                 </Select>
               </Field>
               <p className="text-[12.5px] font-medium text-text2">
-                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today).{' '}
+                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today). Header names like “Name” or “Date joined” work too, and dates
+                can be 2025-09-15, 15/09/2025 or 15-Sep-2025.{' '}
                 <button type="button" onClick={downloadCsvTemplate} className="font-bold text-cyan hover:underline">Download template</button>
               </p>
               <Field label="CSV file">
@@ -967,5 +981,42 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
         </div>
       </Card>
     </div>
+  );
+}
+
+/** "Send emails to this person": off for demo / test accounts, saved right away. */
+function EmailDeliverySwitch({ user }: { user: LMSUser }) {
+  const [enabled, setEnabled] = useState(user.emailEnabled !== false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await userApi.update(user.id, { emailEnabled: next });
+      setEnabled(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="rounded-cin-lg border border-border p-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Send emails to this person</h3>
+          <p className="mt-1 text-[12px] font-medium text-text3">
+            {enabled
+              ? 'Invites, password resets, reminders and broadcasts are emailed to this address.'
+              : 'Nothing is emailed to this address (use this for demo and test accounts). Emails are still listed as “not sent” in the Email log.'}
+          </p>
+          {error && <p role="alert" className="mt-1 text-[12px] font-semibold text-rose">{error}</p>}
+        </div>
+        <Switch checked={enabled} loading={busy} onChange={toggle} aria-label="Send emails to this person" />
+      </div>
+    </section>
   );
 }

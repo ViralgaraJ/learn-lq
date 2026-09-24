@@ -90,7 +90,8 @@ export function HRNotificationsClient() {
     });
   };
   const markAllRead = () => {
-    const next = new Set(notifications.map((n) => n.id));
+    // Merge, don't replace: the set also holds announcement ids read from the bell.
+    const next = new Set(Array.from(read).concat(notifications.map((n) => n.id)));
     setRead(next);
     writeNotifReadSet(storageKey, next);
   };

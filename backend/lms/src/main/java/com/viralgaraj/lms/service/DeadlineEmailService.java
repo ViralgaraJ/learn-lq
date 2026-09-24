@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -30,15 +31,21 @@ import java.util.UUID;
 /**
  * The daily job behind the automatic deadline emails:
  * <ul>
- *   <li>REMINDER — to a employee whose current lesson is due within the company's
- *       "days before" window;</li>
- *   <li>OVERDUE_EMPLOYEE — to a employee whose current lesson is past its deadline;</li>
+ *   <li>REMINDER — to an employee whose current lesson is due within the company's
+ *       "days before" window (sent once per lesson and deadline);</li>
+ *   <li>OVERDUE_EMPLOYEE — to an employee whose current lesson is past its deadline
+ *       (sent once per lesson and deadline);</li>
  *   <li>OVERDUE_HR — one digest per HR user listing employees who have newly become overdue.</li>
  * </ul>
- * Every delivered email is written to {@code email_notification_log}, keyed by
- * (type, employee, lesson, deadline, recipient), so re-running the job (or a
- * restart) never sends the same email twice. A failed send is not logged, so the
- * next run retries it.
+ * An employee gets at most one reminder and one overdue email per run: when several
+ * courses need attention, the most urgent lesson fills the company's template and the
+ * others are listed below it.
+ * <p>
+ * Every lesson emailed about is written to {@code email_notification_log}, keyed by
+ * (type, employee, lesson, deadline, recipient), so re-running the job (or a restart)
+ * never emails about the same lesson twice. People whose email is turned off (demo /
+ * test accounts) are skipped entirely. Delivery itself (retries, rate limit) is the
+ * outbox's job.
  */
 @Slf4j
 @Service
@@ -64,9 +71,9 @@ public class DeadlineEmailService {
     public RunSummary run(LocalDate today, boolean dryRun, UUID onlyCompanyId) {
         boolean delivery = emailService.isDeliveryEnabled();
         if (!delivery && !dryRun) {
-            String msg = "Email delivery is disabled (MAIL_ENABLED / SMTP not configured); skipped. Use dryRun to preview.";
+            String msg = "Email delivery is off on this server (MAIL_ENABLED / SMTP not configured); skipped. Use a preview instead.";
             log.info("Deadline emails: {}", msg);
-            return new RunSummary(false, false, 0, 0, 0, 0, 0, 0, 0, msg);
+            return new RunSummary(false, false, 0, 0, 0, 0, 0, 0, 0, 0, msg);
         }
 
         List<Company> companies = onlyCompanyId != null
@@ -88,11 +95,11 @@ public class DeadlineEmailService {
             }
         }
 
-        log.info("Deadline emails{}: companies={} reminders={} overdue={} hrDigests={} duplicatesSkipped={} failed={}",
+        log.info("Deadline emails{}: companies={} reminders={} overdue={} hrDigests={} suppressed={} duplicatesSkipped={} failed={}",
                 dryRun ? " (dry run)" : "", c.companies, c.reminders, c.overdueEmployee, c.hrDigests,
-                c.skippedDuplicates, c.failed);
+                c.suppressed, c.skippedDuplicates, c.failed);
         return new RunSummary(dryRun, delivery, c.companies, c.reminders, c.overdueEmployee, c.hrDigests,
-                c.hrItems, c.skippedDuplicates, c.failed, null);
+                c.hrItems, c.skippedDuplicates, c.suppressed, c.failed, null);
     }
 
     private void processCompany(Company company, List<Course> courses, LocalDate today, boolean dryRun, Counters c) {
@@ -108,31 +115,34 @@ public class DeadlineEmailService {
         for (User employee : employees) {
             List<AlertResponse> alerts = alertService.alertsForEmployee(
                     employee, courses, today, settings.getReminderDaysBefore());
+            List<Item> overdue = new ArrayList<>();
+            List<Item> dueSoon = new ArrayList<>();
             for (AlertResponse a : alerts) {
-                LocalDate deadline = today.plusDays(a.daysUntilDeadline());
+                Item item = new Item(a, today.plusDays(a.daysUntilDeadline()));
                 if ("overdue".equals(a.type())) {
-                    if (settings.isOverdueEmployeeEnabled()) {
-                        Map<String, String> vars = employeeVars(company, employee, a, deadline);
-                        vars.put("daysOverdue", plural(Math.max(1, -a.daysUntilDeadline()), "day"));
-                        sendToEmployee(DeadlineEmailType.OVERDUE_EMPLOYEE, settings, company, employee, a, deadline,
-                                vars, dryRun, c);
-                    }
+                    overdue.add(item);
                     if (settings.isOverdueHrEnabled()) {
-                        overdueItems.add(new OverdueItem(employee, a, deadline));
+                        overdueItems.add(new OverdueItem(employee, a, item.deadline()));
                     }
-                } else if (settings.isReminderEnabled()) {
-                    Map<String, String> vars = employeeVars(company, employee, a, deadline);
-                    vars.put("daysLeft", String.valueOf(a.daysUntilDeadline()));
-                    vars.put("dueWhen", a.daysUntilDeadline() <= 0 ? "today"
-                            : a.daysUntilDeadline() == 1 ? "tomorrow" : "in " + a.daysUntilDeadline() + " days");
-                    sendToEmployee(DeadlineEmailType.REMINDER, settings, company, employee, a, deadline, vars, dryRun, c);
+                } else {
+                    dueSoon.add(item);
                 }
+            }
+            // Demo / test accounts never get email; HR still hears about them in the digest.
+            if (employee.isEmailSuppressed()) {
+                continue;
+            }
+            if (settings.isOverdueEmployeeEnabled()) {
+                sendToEmployee(DeadlineEmailType.OVERDUE_EMPLOYEE, settings, company, employee, overdue, dryRun, c);
+            }
+            if (settings.isReminderEnabled()) {
+                sendToEmployee(DeadlineEmailType.REMINDER, settings, company, employee, dueSoon, dryRun, c);
             }
         }
 
         if (!overdueItems.isEmpty()) {
             List<User> hrUsers = userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(company.getId(), Role.HR)
-                    .stream().filter(u -> u.getStatus() == UserStatus.ACTIVE).toList();
+                    .stream().filter(u -> u.getStatus() == UserStatus.ACTIVE && !u.isEmailSuppressed()).toList();
             for (User hr : hrUsers) {
                 sendHrDigest(settings, company, hr, overdueItems, dryRun, c);
             }
@@ -141,27 +151,62 @@ public class DeadlineEmailService {
 
     // ── Employee emails ───────────────────────────────────────────────────────
 
+    /** One email covering every lesson of this type that hasn't been emailed about yet. */
     private void sendToEmployee(DeadlineEmailType type, CompanyEmailSettings settings, Company company, User employee,
-                               AlertResponse a, LocalDate deadline, Map<String, String> vars,
-                               boolean dryRun, Counters c) {
+                                List<Item> items, boolean dryRun, Counters c) {
         String to = employee.getEmail();
-        if (alreadySent(type, employee.getId(), a.courseSlug(), a.sectionPosition(), deadline, to)) {
-            c.skippedDuplicates++;
+        List<Item> fresh = new ArrayList<>();
+        for (Item item : items) {
+            if (alreadySent(type, employee.getId(), item.alert().courseSlug(), item.alert().sectionPosition(),
+                    item.deadline(), to)) {
+                c.skippedDuplicates++;
+            } else {
+                fresh.add(item);
+            }
+        }
+        if (fresh.isEmpty()) {
             return;
         }
+        // Most urgent first: the template describes it, the rest are listed below.
+        fresh.sort(Comparator.comparingInt((Item i) -> i.alert().daysUntilDeadline()));
+        Item first = fresh.get(0);
+
         if (!dryRun) {
-            EmailTemplates.Rendered mail = settingsService.render(settings, type, vars);
-            if (!emailService.sendHtml(to, mail.subject(), mail.html(), type.apiKey())) {
-                c.failed++;
+            Map<String, String> vars = employeeVars(company, employee, first.alert(), first.deadline());
+            int d = first.alert().daysUntilDeadline();
+            if (type == DeadlineEmailType.REMINDER) {
+                vars.put("daysLeft", String.valueOf(d));
+                vars.put("dueWhen", d <= 0 ? "today" : d == 1 ? "tomorrow" : "in " + d + " days");
+            } else {
+                vars.put("daysOverdue", plural(Math.max(1, -d), "day"));
+            }
+            List<String> more = fresh.subList(1, fresh.size()).stream().map(i -> describe(type, i)).toList();
+            String heading = type == DeadlineEmailType.REMINDER ? "Also coming up" : "Also overdue";
+            EmailTemplates.Rendered mail = settingsService.render(settings, type, vars, heading, more);
+            EmailService.Outcome outcome = emailService.queue(to, mail.subject(), mail.html(), type.apiKey());
+            // Suppressed (sandbox, reserved address) is final too: don't retry it every day.
+            for (Item item : fresh) {
+                record(type, company, employee, to, item.alert().courseSlug(), item.alert().sectionPosition(),
+                        item.deadline());
+            }
+            if (outcome == EmailService.Outcome.SUPPRESSED) {
+                c.suppressed++;
                 return;
             }
-            record(type, company, employee, to, a.courseSlug(), a.sectionPosition(), deadline);
         }
         if (type == DeadlineEmailType.REMINDER) {
             c.reminders++;
         } else {
             c.overdueEmployee++;
         }
+    }
+
+    private static String describe(DeadlineEmailType type, Item i) {
+        int d = i.alert().daysUntilDeadline();
+        String when = type == DeadlineEmailType.REMINDER
+                ? (d <= 0 ? "due today" : d == 1 ? "due tomorrow" : "due in " + d + " days")
+                : plural(Math.max(1, -d), "day") + " overdue";
+        return i.alert().sectionTitle() + " — " + i.alert().courseTitle() + " (" + when + ", " + DATE.format(i.deadline()) + ")";
     }
 
     private Map<String, String> employeeVars(Company company, User employee, AlertResponse a, LocalDate deadline) {
@@ -200,13 +245,14 @@ public class DeadlineEmailService {
             vars.put("overdueList", digestList(fresh));
             vars.put("dashboardLink", settingsService.dashboardLink(DeadlineEmailType.OVERDUE_HR));
             EmailTemplates.Rendered mail = settingsService.render(settings, DeadlineEmailType.OVERDUE_HR, vars);
-            if (!emailService.sendHtml(hr.getEmail(), mail.subject(), mail.html(), "hr digest")) {
-                c.failed++;
-                return;
-            }
+            EmailService.Outcome outcome = emailService.queue(hr.getEmail(), mail.subject(), mail.html(), "hr digest");
             for (OverdueItem item : fresh) {
                 record(DeadlineEmailType.OVERDUE_HR, company, item.employee(), hr.getEmail(),
                         item.alert().courseSlug(), item.alert().sectionPosition(), item.deadline());
+            }
+            if (outcome == EmailService.Outcome.SUPPRESSED) {
+                c.suppressed++;
+                return;
             }
         }
         c.hrDigests++;
@@ -253,6 +299,9 @@ public class DeadlineEmailService {
         return n + " " + unit + (n == 1 ? "" : "s");
     }
 
+    private record Item(AlertResponse alert, LocalDate deadline) {
+    }
+
     private record OverdueItem(User employee, AlertResponse alert, LocalDate deadline) {
     }
 
@@ -263,6 +312,7 @@ public class DeadlineEmailService {
         int hrDigests;
         int hrItems;
         int skippedDuplicates;
+        int suppressed;
         int failed;
     }
 }

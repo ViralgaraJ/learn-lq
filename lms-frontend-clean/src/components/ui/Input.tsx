@@ -8,6 +8,8 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
   icon?: LucideIcon;
   /** Render in an error (rose) state. */
   invalid?: boolean;
+  /** Optional trailing element (e.g. a show/hide button). */
+  trailing?: React.ReactNode;
 }
 
 /**
@@ -15,7 +17,7 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
  * Maps to the reference `.srch` field styling.
  */
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { icon: Icon, invalid = false, className, ...props },
+  { icon: Icon, invalid = false, trailing, className, ...props },
   ref,
 ) {
   return (
@@ -39,6 +41,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         )}
         {...props}
       />
+      {trailing}
     </div>
   );
 });

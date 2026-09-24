@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.domain;
 
+import com.viralgaraj.lms.domain.enums.SessionLimitMode;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -30,6 +31,17 @@ public class Company {
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private boolean active = true;
+
+    // Device-policy overrides; null = use the platform value.
+    @Column(name = "employee_max_devices")
+    private Integer employeeMaxDevices;
+
+    @Column(name = "hr_max_devices")
+    private Integer hrMaxDevices;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "session_limit_mode", length = 20)
+    private SessionLimitMode sessionLimitMode;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

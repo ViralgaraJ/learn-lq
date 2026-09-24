@@ -4,6 +4,8 @@ import com.viralgaraj.lms.common.exception.AwaitingApprovalException;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
+import com.viralgaraj.lms.common.exception.SessionLimitException;
+import com.viralgaraj.lms.common.exception.SessionRevokedException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.domain.AuthToken;
 import com.viralgaraj.lms.domain.Company;
@@ -12,8 +14,10 @@ import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.OAuthAccount;
 import com.viralgaraj.lms.domain.RefreshToken;
 import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.UserSession;
 import com.viralgaraj.lms.domain.enums.AuthTokenPurpose;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.AuthDtos.*;
 import com.viralgaraj.lms.repository.AuthTokenRepository;
@@ -25,6 +29,7 @@ import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.security.JwtProperties;
 import com.viralgaraj.lms.security.JwtService;
+import com.viralgaraj.lms.service.SessionService.ClientInfo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -63,6 +68,13 @@ public class AuthService {
     private final DepartmentRepository departmentRepository;
     private final EmployeeScheduleRepository scheduleRepository;
     private final AccessRequestNotifier accessRequestNotifier;
+    private final SessionService sessionService;
+
+    /**
+     * A refresh token that was rotated this recently may be presented again without
+     * counting as theft: parallel requests from one browser can race to refresh.
+     */
+    static final java.time.Duration REFRESH_REUSE_GRACE = java.time.Duration.ofSeconds(60);
 
     @Value("${app.mail.invite-ttl-seconds:604800}")
     private long inviteTtlSeconds;
@@ -71,7 +83,7 @@ public class AuthService {
     @Value("${app.mail.email-change-ttl-seconds:1800}")
     private long emailChangeTtlSeconds;
 
-    @Transactional
+    @Transactional(noRollbackFor = SessionLimitException.class)
     public AuthResultResponse login(LoginRequest req, String userAgent, String ip) {
         User user = userRepository.findByEmailIgnoreCase(req.email())
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
@@ -83,8 +95,10 @@ public class AuthService {
         }
         // Checked after the password so an outsider can't probe which companies are deactivated.
         assertCompanyActive(user);
+        UserSession session = sessionService.start(user,
+                new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds());
         user.setLastLoginAt(Instant.now());
-        return issueTokens(user, userAgent, ip);
+        return issueTokens(user, session);
     }
 
     /**
@@ -150,7 +164,7 @@ public class AuthService {
         return company;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = SessionLimitException.class)
     public AuthResultResponse oauthCallback(OAuthCallbackRequest req, String userAgent, String ip) {
         User user = userRepository.findByEmailIgnoreCase(req.email())
                 .orElseThrow(() -> new AccessDeniedException("This account is not registered"));
@@ -175,8 +189,14 @@ public class AuthService {
         if (user.getStatus() == UserStatus.PENDING) {
             user.setStatus(UserStatus.ACTIVE);
         }
+        ClientInfo client = new ClientInfo(req.deviceId(), userAgent, ip);
+        if (Boolean.TRUE.equals(req.checkOnly())) {
+            sessionService.assertCanStart(user, client);
+            return new AuthResultResponse(UserResponse.from(user), null, null, 0);
+        }
+        UserSession session = sessionService.start(user, client, null);
         user.setLastLoginAt(Instant.now());
-        return issueTokens(user, userAgent, ip);
+        return issueTokens(user, session);
     }
 
     /** Platform admins are exempt; everyone else needs their company to be active. */
@@ -197,25 +217,63 @@ public class AuthService {
                 .orElseThrow(() -> ResourceNotFoundException.of("User", email));
     }
 
-    @Transactional
+    /**
+     * Rotates a refresh token inside its device session. Presenting a token that was
+     * rotated more than {@link #REFRESH_REUSE_GRACE} ago means it was copied, so the
+     * whole session is ended. Tokens from before sessions existed are moved into a
+     * new session on their first refresh.
+     */
+    @Transactional(noRollbackFor = SessionRevokedException.class)
     public AuthResultResponse refresh(String rawRefreshToken, String userAgent, String ip) {
         RefreshToken token = refreshTokenRepository.findByTokenHash(hash(rawRefreshToken))
                 .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
-        if (!token.isActive()) {
-            throw new UnauthorizedException("Refresh token expired or revoked");
+        User user = token.getUser();
+        Instant now = Instant.now();
+        UserSession session = token.getSession();
+
+        if (session == null) {
+            if (!token.isActive()) {
+                throw new UnauthorizedException("Refresh token expired or revoked");
+            }
+            assertCompanyActive(user);
+            token.setRevokedAt(now);
+            return issueTokens(user, sessionService.start(user, new ClientInfo(null, userAgent, ip), null));
         }
-        assertCompanyActive(token.getUser());
-        token.setRevokedAt(Instant.now()); // rotate
-        return issueTokens(token.getUser(), userAgent, ip);
+
+        if (!session.isActive()) {
+            throw new SessionRevokedException(session.getRevokedReason() != null
+                    ? session.getRevokedReason() : SessionRevokeReason.EXPIRED);
+        }
+        if (token.getRevokedAt() != null) {
+            if (token.getRevokedAt().isBefore(now.minus(REFRESH_REUSE_GRACE))) {
+                sessionService.revoke(session, SessionRevokeReason.REUSE_DETECTED, null);
+                throw new SessionRevokedException(SessionRevokeReason.REUSE_DETECTED);
+            }
+        } else if (!token.getExpiresAt().isAfter(now)) {
+            throw new SessionRevokedException(SessionRevokeReason.EXPIRED);
+        }
+        if (user.getStatus() != UserStatus.ACTIVE || isCompanyDeactivated(user)) {
+            sessionService.revoke(session, SessionRevokeReason.ACCOUNT_CHANGED, null);
+            throw new SessionRevokedException(SessionRevokeReason.ACCOUNT_CHANGED);
+        }
+        if (token.getRevokedAt() == null) {
+            token.setRevokedAt(now); // rotate
+        }
+        return issueTokens(user, session);
     }
 
+    /** Ends the device session the refresh token belongs to (or just the token, for pre-session tokens). */
     @Transactional
     public void logout(String rawRefreshToken) {
         if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
             return;
         }
-        refreshTokenRepository.findByTokenHash(hash(rawRefreshToken))
-                .ifPresent(t -> t.setRevokedAt(Instant.now()));
+        refreshTokenRepository.findByTokenHash(hash(rawRefreshToken)).ifPresent(t -> {
+            t.setRevokedAt(Instant.now());
+            if (t.getSession() != null) {
+                sessionService.revoke(t.getSession(), SessionRevokeReason.LOGOUT, t.getUser().getId());
+            }
+        });
     }
 
     /**
@@ -250,7 +308,8 @@ public class AuthService {
         User user = token.getUser();
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setStatus(UserStatus.ACTIVE);
-        return issueTokens(user, null, null);
+        // No session here: the frontend signs in right after, which opens one for this browser.
+        return new AuthResultResponse(UserResponse.from(user), null, null, 0);
     }
 
     @Transactional
@@ -276,7 +335,7 @@ public class AuthService {
         if (user.getStatus() == UserStatus.PENDING) {
             user.setStatus(UserStatus.ACTIVE);
         }
-        refreshTokenRepository.revokeAllForUser(user, Instant.now());
+        sessionService.revokeAllForUser(user, SessionRevokeReason.PASSWORD_CHANGED, user.getId(), null);
     }
 
     /**
@@ -292,7 +351,7 @@ public class AuthService {
             throw new UnauthorizedException("Current password is incorrect");
         }
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
-        refreshTokenRepository.revokeAllForUser(user, Instant.now());
+        sessionService.revokeAllForUser(user, SessionRevokeReason.PASSWORD_CHANGED, user.getId(), null);
     }
 
     /**
@@ -349,20 +408,26 @@ public class AuthService {
         }
         user.setEmail(newEmail);
         user.setPendingEmail(null);
-        refreshTokenRepository.revokeAllForUser(user, Instant.now());
+        // Access tokens carry the old email; every device signs in again.
+        sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED, user.getId(), null);
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
-    private AuthResultResponse issueTokens(User user, String userAgent, String ip) {
-        String accessToken = jwtService.generateAccessToken(user);
+    private AuthResultResponse issueTokens(User user, UserSession session) {
+        String accessToken = jwtService.generateAccessToken(user, session.getId());
         String rawRefresh = randomToken();
+        Instant expires = Instant.now().plusSeconds(jwtProperties.refreshTokenTtlSeconds());
+        if (session.getExpiresAt() != null && session.getExpiresAt().isBefore(expires)) {
+            expires = session.getExpiresAt(); // never outlive the session
+        }
         refreshTokenRepository.save(RefreshToken.builder()
                 .user(user)
+                .session(session)
                 .tokenHash(hash(rawRefresh))
-                .expiresAt(Instant.now().plusSeconds(jwtProperties.refreshTokenTtlSeconds()))
-                .userAgent(userAgent)
-                .ip(ip)
+                .expiresAt(expires)
+                .userAgent(session.getUserAgent())
+                .ip(session.getIp())
                 .build());
         return new AuthResultResponse(UserResponse.from(user), accessToken, rawRefresh, jwtService.getAccessTtlSeconds());
     }

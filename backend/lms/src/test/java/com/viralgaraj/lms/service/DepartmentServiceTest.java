@@ -11,7 +11,6 @@ import com.viralgaraj.lms.repository.DepartmentRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -30,7 +29,14 @@ class DepartmentServiceTest {
     @Mock DepartmentRepository departmentRepository;
     @Mock CompanyService companyService;
     @Mock com.viralgaraj.lms.repository.UserRepository userRepository;
-    @InjectMocks DepartmentService departmentService;
+    @Mock com.viralgaraj.lms.repository.DepartmentCatalogRepository catalogRepository;
+    DepartmentService departmentService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setup() {
+        departmentService = new DepartmentService(departmentRepository, companyService, userRepository,
+                new DepartmentProvisioner(departmentRepository, catalogRepository));
+    }
 
     private final Company acme = Fixtures.company("Acme");
 
@@ -209,5 +215,33 @@ class DepartmentServiceTest {
         when(departmentRepository.findByCompanyOrderByNameAsc(acme)).thenReturn(List.of());
         departmentService.remove("Engineering", null); // HR ignores passed id, uses own company
         verify(departmentRepository).delete(eng);
+    }
+
+    @Test
+    void renamingAStandardDepartmentLocallyKeepsTheLinkButStopsCatalogueSync() {
+        TestSecurity.asAdmin();
+        var eng = com.viralgaraj.lms.domain.DepartmentCatalog.builder().id(java.util.UUID.randomUUID()).name("Engineering").build();
+        Department d = Fixtures.department(acme, "Engineering");
+        d.setCatalog(eng);
+        when(departmentRepository.findById(d.getId())).thenReturn(java.util.Optional.of(d));
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(any(), any())).thenReturn(java.util.Optional.empty());
+
+        var renamed = departmentService.rename(d.getId(), "Tech");
+        assertThat(d.getCatalog()).isSameAs(eng);
+        assertThat(d.isNameCustomised()).isTrue();
+        assertThat(renamed.standardName()).isEqualTo("Engineering");
+
+        departmentService.rename(d.getId(), "Engineering");
+        assertThat(d.isNameCustomised()).isFalse();
+    }
+
+    @Test
+    void acrossCompaniesARenamedCopyIsListedUnderItsStandardName() {
+        TestSecurity.asAdmin();
+        var eng = com.viralgaraj.lms.domain.DepartmentCatalog.builder().id(java.util.UUID.randomUUID()).name("Engineering").build();
+        Department tech = Fixtures.department(Fixtures.company("Beta"), "Tech");
+        tech.setCatalog(eng);
+        when(departmentRepository.findAll()).thenReturn(List.of(Fixtures.department(acme, "Engineering"), tech));
+        assertThat(departmentService.list(null)).containsExactly("Engineering");
     }
 }

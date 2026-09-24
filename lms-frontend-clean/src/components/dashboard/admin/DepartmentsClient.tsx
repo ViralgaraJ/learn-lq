@@ -12,6 +12,7 @@ import {
   Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard,
   type BadgeTone,
 } from '@/components/ui';
+import { DepartmentCatalogPanel } from '@/components/dashboard/admin/DepartmentCatalogPanel';
 import { ApiError, departmentAdminApi, departmentApi, type DepartmentDetail } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -74,7 +75,10 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [catalogCreateOpen, setCatalogCreateOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Catalogue = standard departments shared by all companies; By company = each company's own list.
+  const [view, setView] = useState<'CATALOGUE' | 'COMPANY'>('CATALOGUE');
 
   const selected = departments.find((d) => d.id === selectedId) ?? null;
 
@@ -120,9 +124,30 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
     <div className="space-y-6 py-1">
       <PageHeader
         title="Departments"
-        subtitle="Departments are per company. Create, rename and reorganise them, and see who is in each."
-        actions={<Button size="lg" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add department</Button>}
+        subtitle={view === 'CATALOGUE'
+          ? 'Standard departments, defined once and added to any number of companies.'
+          : 'Each company’s departments. Create, rename and reorganise them, and see who is in each.'}
+        actions={view === 'CATALOGUE'
+          ? <Button size="lg" onClick={() => setCatalogCreateOpen(true)}><Plus size={15} /> New standard department</Button>
+          : <Button size="lg" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add department</Button>}
       />
+
+      <div role="tablist" aria-label="Department view" className="inline-flex gap-1 rounded-cin-lg border border-border bg-cyan-dimmer p-1">
+        {([['CATALOGUE', 'Catalogue'], ['COMPANY', 'By company']] as const).map(([key, label]) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={view === key}
+            onClick={() => setView(key)}
+            className={cn(
+              'rounded-cin px-4 py-1.5 text-[13px] font-bold transition-colors',
+              view === key ? 'bg-cyan-dim text-cyan shadow-glow' : 'text-text3 hover:text-text',
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       {notice && (
         <div role="status" className="flex items-center gap-3 rounded-cin-lg border border-teal/30 bg-teal/10 px-4 py-3 text-sm font-semibold text-teal">
@@ -132,6 +157,14 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
         </div>
       )}
 
+      {view === 'CATALOGUE' ? (
+        <DepartmentCatalogPanel
+          companies={companies}
+          createOpen={catalogCreateOpen}
+          onCreateClose={() => setCatalogCreateOpen(false)}
+          onChanged={refresh}
+        />
+      ) : (<>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={Layers} tone="cyan" value={counts.ALL} label="Departments"
           hint={`across ${plural(new Set(departments.map((d) => d.companyId)).size, 'company').replace('companys', 'companies')}`} />
@@ -209,7 +242,12 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
                         <div className="flex items-center gap-3">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan"><Layers size={16} /></span>
                           <div className="min-w-0">
-                            <div className="truncate text-[13.5px] font-bold text-text">{d.name}</div>
+                            <div className="flex items-center gap-2">
+                              <span className="truncate text-[13.5px] font-bold text-text">{d.name}</span>
+                              {d.catalogId
+                                ? <Badge tone="cyan">{d.standardName && d.standardName !== d.name ? `Standard: ${d.standardName}` : 'Standard'}</Badge>
+                                : <Badge tone="neutral">Custom</Badge>}
+                            </div>
                             <div className="text-[11.5px] font-semibold text-text3">
                               {d.members === 0 ? 'No members' : plural(d.members, 'member')}
                               {d.members > d.employees && ` · ${d.members - d.employees} non-employee`}
@@ -259,6 +297,7 @@ export function DepartmentsClient({ departments, people, companies, stats }: {
           </div>
         )}
       </Card>
+      </>)}
 
       <DepartmentDrawer
         key={selected?.id ?? 'none'}

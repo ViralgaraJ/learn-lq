@@ -7,6 +7,7 @@ import { AlertCircle, ArrowLeft, CalendarClock, Mail, Power, Send, Trash2 } from
 
 import { Avatar, Badge, Button, Card, type BadgeTone } from '@/components/ui';
 import { EmployeeScheduleClient } from '@/components/dashboard/hr/EmployeeScheduleClient';
+import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { summarizeEmployee, type EmployeeRecord } from '@/data/employees';
 import type { Course } from '@/data/courses';
 import { ApiError, courseApi, employeeApi } from '@/lib/services';
@@ -129,6 +130,13 @@ export default function HREmployeeDetailPage() {
           <div className="mt-4"><Badge tone="rose">{summary.totalOverdue} overdue sections across courses</Badge></div>
         )}
       </Card>
+
+      {account !== 'PENDING' && (
+        <Card padding="lg" className="space-y-3">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Signed-in devices</h3>
+          <UserDevicesPanel userId={employee.id} canEditLimit={false} />
+        </Card>
+      )}
 
       <Card padding="lg">
         <h3 className="mb-1 text-[12px] font-extrabold uppercase tracking-wider text-text2">Account</h3>

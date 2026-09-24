@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /** Payloads for a company's automatic deadline-email settings. */
 public final class EmailSettingsDtos {
@@ -85,13 +86,19 @@ public final class EmailSettingsDtos {
 
     /** Platform-wide health of the automatic deadline emails. */
     public record EmailOverview(
-            /** Whether the daily job is scheduled (DEADLINE_EMAILS_ENABLED). */
+            /** Whether the daily job runs (set by the admin; DEADLINE_EMAILS_ENABLED until then). */
             boolean schedulerEnabled,
-            String cron,
+            /** Hour of day (0–23, platform timezone) the daily job runs. */
+            int runHour,
+            LocalDate lastRunDate,
             String timezone,
             /** Next scheduled run; null when the scheduler is off. */
             Instant nextRunAt,
             boolean deliveryEnabled,
+            /** LIVE | SANDBOX | OFF */
+            String mailMode,
+            /** Sandbox only: the addresses / @domains that are actually emailed. */
+            List<String> sandboxAllowList,
             int sentToday,
             int sent7d,
             int sent30d,
@@ -119,9 +126,6 @@ public final class EmailSettingsDtos {
     public record EmailLogPage(List<EmailLogRow> items, int page, int size, long total) {
     }
 
-    public record TestEmailResponse(boolean sent, String message) {
-    }
-
     public record RunSummary(
             boolean dryRun,
             boolean deliveryEnabled,
@@ -131,7 +135,34 @@ public final class EmailSettingsDtos {
             int hrDigests,
             int hrItems,
             int skippedDuplicates,
+            /** Recorded but not sent (sandbox mode, reserved address). */
+            int suppressed,
             int failed,
             String message) {
+    }
+
+    /** Admin: switch the daily job on/off and choose its hour (platform timezone). */
+    public record UpdateScheduleRequest(boolean enabled, @Min(0) @Max(23) int hour) {
+    }
+
+    /** One row of the outbox (every email the platform sent or deliberately didn't). */
+    public record OutboxRow(
+            String id,
+            String kind,
+            String recipient,
+            String subject,
+            /** QUEUED | SENDING | SENT | FAILED | SUPPRESSED */
+            String status,
+            String suppressReason,
+            int attempts,
+            String lastError,
+            Instant createdAt,
+            Instant sentAt,
+            Instant nextAttemptAt,
+            /** False for emails with one-time links (invites, resets) and ones still in flight. */
+            boolean canResend) {
+    }
+
+    public record OutboxPage(List<OutboxRow> items, int page, int size, long total, Map<String, Long> last24h) {
     }
 }

@@ -8,6 +8,7 @@ import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportRowResult;
@@ -32,8 +33,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +58,8 @@ public class EmployeeService {
     private final CompanyService companyService;
     private final EmployeeScheduleRepository scheduleRepository;
     private final AuthService authService;
+    private final SessionService sessionService;
+    private final DepartmentProvisioner departmentProvisioner;
 
     /**
      * Company-scoped roster. ADMIN sees all companies (or the one passed in
@@ -126,6 +129,10 @@ public class EmployeeService {
      * — joinedAt is optional and defaults to today). Every row is validated
      * before anything is persisted, so one bad row can't roll back the rest:
      * this is a batch report, not an all-or-nothing transaction.
+     *
+     * <p>Spreadsheet exports are accepted as they come: common header names
+     * ("Name", "Email address", "Joined", "Start date"…), Excel's UTF-8 BOM, and
+     * the usual date styles (see {@link ImportDates}).
      */
     @Transactional
     public BulkImportResponse bulkImport(MultipartFile file, UUID companyIdParam) {
@@ -136,30 +143,41 @@ public class EmployeeService {
         Company company = companyService.requireById(companyId);
 
         List<CSVRecord> records;
+        Map<String, Integer> columns;
         try (CSVParser parser = CSVFormat.DEFAULT.builder()
-                .setHeader().setSkipHeaderRecord(true).setIgnoreSurroundingSpaces(true).setTrim(true)
-                .setIgnoreHeaderCase(true)
+                .setIgnoreSurroundingSpaces(true).setTrim(true).setIgnoreEmptyLines(true)
                 .build()
-                .parse(new InputStreamReader(file.getInputStream(), StandardCharsets.UTF_8))) {
-            if (!parser.getHeaderNames().stream().map(h -> h.toLowerCase().trim()).collect(java.util.stream.Collectors.toSet())
-                    .containsAll(REQUIRED_HEADERS)) {
-                throw new BadRequestException("CSV must have fullName, email, and department columns (joinedAt is optional).");
-            }
-            records = parser.getRecords();
-        } catch (IOException e) {
+                .parse(new InputStreamReader(new BOMStripper(file.getInputStream()), StandardCharsets.UTF_8))) {
+            records = new ArrayList<>(parser.getRecords());
+        } catch (IOException | java.io.UncheckedIOException e) {
             throw new BadRequestException("Could not read the uploaded file.");
         }
+        if (records.isEmpty()) {
+            throw new BadRequestException("The file is empty.");
+        }
+        columns = mapColumns(records.remove(0));
+        if (!columns.keySet().containsAll(REQUIRED_HEADERS)) {
+            throw new BadRequestException("CSV must have fullName, email, and department columns (joinedAt is optional).");
+        }
+
+        // Day/month order is decided once for the whole file, from its unambiguous dates.
+        ImportDates.Order dateOrder = ImportDates.detectOrder(
+                records.stream().map(r -> cell(r, columns, "joinedat")).toList());
 
         List<BulkImportRowResult> results = new ArrayList<>();
         List<User> toCreate = new ArrayList<>();
         Set<String> seenInBatch = new HashSet<>();
+        Map<String, Department> departments = new HashMap<>();
 
         for (CSVRecord record : records) {
-            int row = (int) record.getRecordNumber() + 1; // +1 so the header counts as row 1
-            String fullName = trimToNull(record, "fullName");
-            String rawEmail = trimToNull(record, "email");
-            String department = trimToNull(record, "department");
-            String joinedAtRaw = trimToNull(record, "joinedAt");
+            int row = (int) record.getRecordNumber(); // the header is row 1
+            String fullName = cell(record, columns, "fullname");
+            String rawEmail = cell(record, columns, "email");
+            String department = cell(record, columns, "department");
+            String joinedAtRaw = cell(record, columns, "joinedat");
+            if (fullName == null && rawEmail == null && department == null && joinedAtRaw == null) {
+                continue; // a blank spreadsheet row
+            }
 
             String email = rawEmail == null ? null : rawEmail.toLowerCase();
             String reason = null;
@@ -177,10 +195,11 @@ public class EmployeeService {
 
             LocalDate joinedAt = LocalDate.now();
             if (reason == null && joinedAtRaw != null) {
-                try {
-                    joinedAt = LocalDate.parse(joinedAtRaw);
-                } catch (DateTimeParseException e) {
-                    reason = "Invalid joinedAt (use YYYY-MM-DD): " + joinedAtRaw;
+                ImportDates.Result parsed = ImportDates.parse(joinedAtRaw, dateOrder);
+                if (parsed.error() != null) {
+                    reason = "Joined date: " + parsed.error();
+                } else {
+                    joinedAt = parsed.date();
                 }
             }
 
@@ -189,9 +208,10 @@ public class EmployeeService {
                 continue;
             }
 
-            Department dept = departmentRepository.findByCompanyAndNameIgnoreCase(company, department)
-                    .orElseGet(() -> departmentRepository.save(
-                            Department.builder().company(company).name(department).build()));
+            Department dept = departments.computeIfAbsent(department.toLowerCase(java.util.Locale.ROOT), k ->
+                    departmentRepository.findByCompanyAndNameIgnoreCase(company, department)
+                            // New names link to the department catalogue when they match a standard one.
+                            .orElseGet(() -> departmentProvisioner.addByName(company, department)));
             toCreate.add(User.builder()
                     .company(company)
                     .email(email)
@@ -222,16 +242,54 @@ public class EmployeeService {
         return new BulkImportResponse((int) created, results.size() - (int) created, results);
     }
 
-    private static String trimToNull(CSVRecord record, String header) {
-        if (!record.isMapped(header)) {
+    /** Header aliases (compared lower-case, letters and digits only). */
+    private static final Map<String, String> HEADER_ALIASES = Map.ofEntries(
+            Map.entry("fullname", "fullname"), Map.entry("name", "fullname"), Map.entry("employeename", "fullname"),
+            Map.entry("employee", "fullname"), Map.entry("fullnames", "fullname"),
+            Map.entry("email", "email"), Map.entry("emailaddress", "email"), Map.entry("workemail", "email"),
+            Map.entry("mail", "email"), Map.entry("emailid", "email"),
+            Map.entry("department", "department"), Map.entry("dept", "department"), Map.entry("team", "department"),
+            Map.entry("joinedat", "joinedat"), Map.entry("joined", "joinedat"), Map.entry("joindate", "joinedat"),
+            Map.entry("joiningdate", "joinedat"), Map.entry("datejoined", "joinedat"),
+            Map.entry("dateofjoining", "joinedat"), Map.entry("startdate", "joinedat"), Map.entry("hiredate", "joinedat"),
+            Map.entry("joinedon", "joinedat"));
+
+    private static Map<String, Integer> mapColumns(CSVRecord header) {
+        Map<String, Integer> out = new HashMap<>();
+        for (int i = 0; i < header.size(); i++) {
+            String key = header.get(i).toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+            String canonical = HEADER_ALIASES.get(key);
+            if (canonical != null) {
+                out.putIfAbsent(canonical, i);
+            }
+        }
+        return out;
+    }
+
+    private static String cell(CSVRecord record, Map<String, Integer> columns, String column) {
+        Integer i = columns.get(column);
+        if (i == null || i >= record.size()) {
             return null;
         }
-        String value = record.get(header);
+        String value = record.get(i);
         if (value == null) {
             return null;
         }
-        value = value.trim();
+        value = value.strip();
         return value.isEmpty() ? null : value;
+    }
+
+    /** Drops the UTF-8 byte-order mark Excel writes at the start of "CSV UTF-8" files. */
+    private static final class BOMStripper extends java.io.PushbackInputStream {
+        BOMStripper(java.io.InputStream in) throws IOException {
+            super(in, 3);
+            byte[] head = new byte[3];
+            int n = readNBytes(head, 0, 3);
+            boolean bom = n == 3 && (head[0] & 0xFF) == 0xEF && (head[1] & 0xFF) == 0xBB && (head[2] & 0xFF) == 0xBF;
+            if (!bom && n > 0) {
+                unread(head, 0, n);
+            }
+        }
     }
 
     private EmployeeResponse toResponse(User user, List<Course> courses, LocalDate today) {
@@ -272,6 +330,10 @@ public class EmployeeService {
             throw new BadRequestException("This employee hasn't set a password yet — they become active automatically once they do.");
         }
         user.setStatus(next);
+        if (next != UserStatus.ACTIVE) {
+            sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED,
+                    SecurityUtils.currentPrincipal().userId(), null);
+        }
         return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }
 

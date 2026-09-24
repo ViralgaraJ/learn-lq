@@ -2,83 +2,113 @@ package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.domain.EmailOutbox;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
-import jakarta.mail.internet.MimeMessage;
+import com.viralgaraj.lms.repository.EmailOutboxRepository;
+import com.viralgaraj.lms.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+/** EmailService decides who may be emailed and queues to the outbox; it never talks to SMTP. */
 @SuppressWarnings("unchecked")
 class EmailServiceTest {
 
     private final Company acme = Fixtures.company("Acme");
     private final User user = Fixtures.user(acme, Role.EMPLOYEE, "Al Ice");
+    private final EmailOutboxRepository outbox = mock(EmailOutboxRepository.class);
+    private final UserRepository users = mock(UserRepository.class);
 
-    private ObjectProvider<JavaMailSender> providerOf(JavaMailSender sender) {
+    private EmailService service(boolean enabled, String mode, String allow, boolean smtp) {
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
-        when(provider.getIfAvailable()).thenReturn(sender);
-        return provider;
+        when(provider.getIfAvailable()).thenReturn(smtp ? mock(JavaMailSender.class) : null);
+        when(users.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
+        return new EmailService(new MailPolicy(provider, enabled, mode, allow), outbox, users, "http://localhost:3000/");
+    }
+
+    private EmailOutbox saved() {
+        ArgumentCaptor<EmailOutbox> c = ArgumentCaptor.forClass(EmailOutbox.class);
+        verify(outbox).save(c.capture());
+        return c.getValue();
+    }
+
+    @Test
+    void liveModeQueuesRealUsers() {
+        EmailService s = service(true, "live", "", true);
+        assertThat(s.queue("someone@realco.com", "Hi", "<p>x</p>", "reminder")).isEqualTo(EmailService.Outcome.QUEUED);
+        EmailOutbox o = saved();
+        assertThat(o.getStatus()).isEqualTo(EmailOutbox.Status.QUEUED);
+        assertThat(o.getHtml()).isEqualTo("<p>x</p>");
+        assertThat(o.isSensitive()).isFalse();
+    }
+
+    @Test
+    void demoAccountsAreNeverEmailed() {
+        EmailService s = service(true, "live", "", true);
+        user.setEmailSuppressed(true);
+        when(users.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+
+        s.sendInvite(user, "tok");
+
+        EmailOutbox o = saved();
+        assertThat(o.getStatus()).isEqualTo(EmailOutbox.Status.SUPPRESSED);
+        assertThat(o.getSuppressReason()).contains("turned off");
+        // A suppressed invite never keeps its one-time link.
+        assertThat(o.getHtml()).isNull();
+        assertThat(o.getUserId()).isEqualTo(user.getId());
+    }
+
+    @Test
+    void sandboxOnlyEmailsTheAllowList() {
+        EmailService s = service(true, "sandbox", "me@gmail.com, @mycompany.lk", true);
+        assertThat(s.queue("me@gmail.com", "s", "h", "k")).isEqualTo(EmailService.Outcome.QUEUED);
+        assertThat(s.queue("anyone@mycompany.lk", "s", "h", "k")).isEqualTo(EmailService.Outcome.QUEUED);
+        assertThat(s.queue("stranger@gmail.com", "s", "h", "k")).isEqualTo(EmailService.Outcome.SUPPRESSED);
     }
 
     @Test
     void reservedDomainsAreNeverMailed() {
-        JavaMailSender sender = mock(JavaMailSender.class);
-        EmailService service = new EmailService(providerOf(sender), true, "from@x.com", "http://localhost:3000");
-
-        org.assertj.core.api.Assertions.assertThat(service.sendHtml("qa@example.invalid", "s", "<p>x</p>", "test")).isFalse();
-        org.assertj.core.api.Assertions.assertThat(service.sendHtml("qa@example.com", "s", "<p>x</p>", "test")).isFalse();
-        verify(sender, never()).send(any(MimeMessage.class));
+        EmailService s = service(true, "live", "", true);
+        assertThat(s.sendHtml("qa@example.invalid", "s", "<p>x</p>", "test")).isFalse();
+        assertThat(saved().getSuppressReason()).contains("Reserved");
     }
 
     @Test
-    void doesNotSendWhenDisabled() {
-        JavaMailSender sender = mock(JavaMailSender.class);
-        EmailService service = new EmailService(providerOf(sender), false, "from@x.com", "http://localhost:3000");
-        service.sendInvite(user, "tok");
-        verify(sender, never()).send(any(MimeMessage.class));
+    void offWhenDisabledOrNoSmtp() {
+        assertThat(service(false, "live", "", true).mode()).isEqualTo(MailPolicy.Mode.OFF);
+        EmailService noSmtp = service(true, "live", "", false);
+        assertThat(noSmtp.mode()).isEqualTo(MailPolicy.Mode.OFF);
+        assertThat(noSmtp.isDeliveryEnabled()).isFalse();
+        noSmtp.sendPasswordReset(user, "tok");
+        assertThat(saved().getStatus()).isEqualTo(EmailOutbox.Status.SUPPRESSED);
     }
 
     @Test
-    void doesNotSendWhenNoMailSenderConfigured() {
-        EmailService service = new EmailService(providerOf(null), true, "from@x.com", "http://localhost:3000");
-        assertThatCode(() -> service.sendInvite(user, "tok")).doesNotThrowAnyException();
+    void oneTimeLinkEmailsAreMarkedSensitive() {
+        EmailService s = service(true, "live", "", true);
+        s.sendPasswordReset(user, "tok");
+        EmailOutbox o = saved();
+        assertThat(o.getStatus()).isEqualTo(EmailOutbox.Status.QUEUED);
+        assertThat(o.isSensitive()).isTrue();
+        assertThat(o.getHtml()).contains("http://localhost:3000/auth/reset-password?token=tok");
     }
 
     @Test
-    void sendsInviteWhenEnabled() {
-        JavaMailSender sender = mock(JavaMailSender.class);
-        when(sender.createMimeMessage()).thenReturn(new MimeMessage((jakarta.mail.Session) null));
-        EmailService service = new EmailService(providerOf(sender), true, "from@x.com", "http://localhost:3000/");
-        service.sendInvite(user, "tok");
-        verify(sender).send(any(MimeMessage.class));
-    }
-
-    @Test
-    void sendsPasswordReset() {
-        JavaMailSender sender = mock(JavaMailSender.class);
-        when(sender.createMimeMessage()).thenReturn(new MimeMessage((jakarta.mail.Session) null));
-        EmailService service = new EmailService(providerOf(sender), true, "from@x.com", "http://localhost:3000");
-        service.sendPasswordReset(user, "tok");
-        verify(sender).send(any(MimeMessage.class));
-    }
-
-    @Test
-    void swallowsSendFailures() {
-        JavaMailSender sender = mock(JavaMailSender.class);
-        when(sender.createMimeMessage()).thenReturn(new MimeMessage((jakarta.mail.Session) null));
-        doThrow(new MailSendException("smtp down")).when(sender).send(any(MimeMessage.class));
-        EmailService service = new EmailService(providerOf(sender), true, "from@x.com", "http://localhost:3000");
-        // A delivery failure must never propagate (would otherwise roll back user creation).
-        assertThatCode(() -> service.sendInvite(user, "tok")).doesNotThrowAnyException();
+    void queuingNeverThrows() {
+        EmailService s = service(true, "live", "", true);
+        when(outbox.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        s.sendInvite(user, "tok");
+        verify(outbox).save(any());
     }
 }

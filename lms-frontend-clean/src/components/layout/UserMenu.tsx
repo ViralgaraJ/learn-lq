@@ -18,10 +18,11 @@ const PROFILE_HREF: Record<UserRole, string> = {
 interface UserMenuProps {
   name: string;
   email?: string;
+  image?: string | null;
   role: UserRole;
 }
 
-export function UserMenu({ name, email, role }: UserMenuProps) {
+export function UserMenu({ name, email, image, role }: UserMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -52,7 +53,7 @@ export function UserMenu({ name, email, role }: UserMenuProps) {
           open && 'shadow-glow',
         )}
       >
-        <Avatar name={name} size="md" />
+        <Avatar name={name} src={image} size="md" />
       </button>
 
       {open && (
@@ -61,7 +62,7 @@ export function UserMenu({ name, email, role }: UserMenuProps) {
           className="absolute right-0 top-full z-50 mt-2 w-[260px] origin-top-right overflow-hidden rounded-cin-lg border border-border2 bg-[#0A1020] p-2 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(56,182,255,0.06)] animate-panel-in"
         >
           <div className="mb-1.5 flex items-center gap-3 rounded-cin border border-border bg-cyan-dimmer px-3 py-3">
-            <Avatar name={name} size="md" />
+            <Avatar name={name} src={image} size="md" />
             <div className="min-w-0">
               <div className="truncate text-[13px] font-extrabold text-text">{name}</div>
               {email && <div className="mt-0.5 truncate text-[11.5px] font-semibold text-text2">{email}</div>}

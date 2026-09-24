@@ -1,5 +1,12 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.common.exception.SessionLimitException;
+import com.viralgaraj.lms.common.exception.SessionRevokedException;
+import com.viralgaraj.lms.domain.UserSession;
+import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
+import java.util.List;
+import java.util.UUID;
+import static org.mockito.ArgumentMatchers.isNull;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
@@ -63,6 +70,7 @@ class AuthServiceTest {
     @Mock DepartmentRepository departmentRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
     @Mock AccessRequestNotifier accessRequestNotifier;
+    @Mock SessionService sessionService;
 
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
@@ -72,12 +80,25 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
-                companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier);
+                companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier, sessionService);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
-        lenient().when(jwtService.generateAccessToken(any())).thenReturn("access-token");
+        lenient().when(jwtService.generateAccessToken(any(), any())).thenReturn("access-token");
+        lenient().when(sessionService.start(any(), any(), any()))
+                .thenAnswer(inv -> liveSession(inv.getArgument(0)));
         lenient().when(jwtService.getAccessTtlSeconds()).thenReturn(3600L);
+    }
+
+    private static UserSession liveSession(User user) {
+        return UserSession.builder().id(UUID.randomUUID()).user(user)
+                .createdAt(Instant.now()).lastSeenAt(Instant.now())
+                .expiresAt(Instant.now().plusSeconds(3600)).build();
+    }
+
+    private RefreshToken tokenIn(UserSession session, Instant revokedAt) {
+        return RefreshToken.builder().user(session.getUser()).session(session).tokenHash("hash")
+                .expiresAt(Instant.now().plusSeconds(1000)).revokedAt(revokedAt).build();
     }
 
     private User activeUser(String hash) {
@@ -271,7 +292,7 @@ class AuthServiceTest {
 
         authService.confirmPasswordReset(new PasswordResetConfirmRequest("tok", "newpw"));
         assertThat(u.getPasswordHash()).isEqualTo("newhash");
-        verify(refreshTokenRepository).revokeAllForUser(any(User.class), any(Instant.class));
+        verify(sessionService).revokeAllForUser(eq(u), eq(SessionRevokeReason.PASSWORD_CHANGED), any(), isNull());
     }
 
     @Test
@@ -372,5 +393,150 @@ class AuthServiceTest {
         verify(authTokenRepository).save(any());
         verify(emailService).sendApproval(eq(user), anyString());
         verify(emailService, never()).sendInvite(any(), any());
+    }
+
+    // ── Device sessions ──────────────────────────────────────────────────────
+
+    @Test
+    void loginOpensASessionForTheBrowserAndPutsItInTheToken() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        List<UUID> evict = List.of(UUID.randomUUID());
+
+        authService.login(new LoginRequest("a@x.com", "pw", "device-1", evict), "Chrome UA", "1.2.3.4");
+
+        ArgumentCaptor<SessionService.ClientInfo> client = ArgumentCaptor.forClass(SessionService.ClientInfo.class);
+        verify(sessionService).start(eq(u), client.capture(), eq(evict));
+        assertThat(client.getValue()).isEqualTo(new SessionService.ClientInfo("device-1", "Chrome UA", "1.2.3.4"));
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().getSession()).isNotNull();
+        verify(jwtService).generateAccessToken(eq(u), eq(saved.getValue().getSession().getId()));
+    }
+
+    @Test
+    void loginRefusedByTheDeviceLimitDoesNotRecordALastLogin() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        when(sessionService.start(any(), any(), any())).thenThrow(new SessionLimitException(1, List.of()));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "pw"), "ua", "ip"))
+                .isInstanceOf(SessionLimitException.class);
+        assertThat(u.getLastLoginAt()).isNull();
+        verify(refreshTokenRepository, never()).save(any());
+    }
+
+    @Test
+    void oauthCheckOnlyRunsTheLimitCheckWithoutOpeningASession() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(u.getEmail())).thenReturn(Optional.of(u));
+        when(oauthAccountRepository.existsByUserAndProvider(u, "google")).thenReturn(true);
+
+        var result = authService.oauthCallback(new com.viralgaraj.lms.dto.AuthDtos.OAuthCallbackRequest(
+                u.getEmail(), "n", null, "google", "g", "device-1", true), "ua", "ip");
+
+        verify(sessionService).assertCanStart(eq(u), any());
+        verify(sessionService, never()).start(any(), any(), any());
+        assertThat(result.accessToken()).isNull();
+    }
+
+    @Test
+    void refreshRotatesInsideTheSameSession() {
+        UserSession session = liveSession(activeUser("h"));
+        RefreshToken token = tokenIn(session, null);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+
+        authService.refresh("raw", "ua", "ip");
+
+        assertThat(token.getRevokedAt()).isNotNull();
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().getSession()).isSameAs(session);
+        verify(sessionService, never()).start(any(), any(), any());
+    }
+
+    @Test
+    void refreshTokenNeverOutlivesItsSession() {
+        UserSession session = liveSession(activeUser("h"));
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+
+        authService.refresh("raw", "ua", "ip");
+
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().getExpiresAt()).isEqualTo(session.getExpiresAt());
+    }
+
+    @Test
+    void refreshWithAJustRotatedTokenIsToleratedForParallelRequests() {
+        UserSession session = liveSession(activeUser("h"));
+        when(refreshTokenRepository.findByTokenHash(anyString()))
+                .thenReturn(Optional.of(tokenIn(session, Instant.now().minusSeconds(5))));
+
+        assertThat(authService.refresh("raw", "ua", "ip").accessToken()).isEqualTo("access-token");
+        verify(sessionService, never()).revoke(any(), any(), any());
+    }
+
+    @Test
+    void reusingAnOldRotatedTokenEndsTheWholeSession() {
+        UserSession session = liveSession(activeUser("h"));
+        when(refreshTokenRepository.findByTokenHash(anyString()))
+                .thenReturn(Optional.of(tokenIn(session, Instant.now().minusSeconds(600))));
+
+        assertThatThrownBy(() -> authService.refresh("raw", "ua", "ip"))
+                .isInstanceOf(SessionRevokedException.class)
+                .extracting(e -> ((SessionRevokedException) e).getReason())
+                .isEqualTo(SessionRevokeReason.REUSE_DETECTED);
+        verify(sessionService).revoke(session, SessionRevokeReason.REUSE_DETECTED, null);
+    }
+
+    @Test
+    void refreshInARevokedSessionReportsWhy() {
+        UserSession session = liveSession(activeUser("h"));
+        session.setRevokedAt(Instant.now());
+        session.setRevokedReason(SessionRevokeReason.LIMIT_EVICTED);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+
+        assertThatThrownBy(() -> authService.refresh("raw", "ua", "ip"))
+                .isInstanceOf(SessionRevokedException.class)
+                .extracting(e -> ((SessionRevokedException) e).getReason())
+                .isEqualTo(SessionRevokeReason.LIMIT_EVICTED);
+    }
+
+    @Test
+    void refreshEndsTheSessionOfADeactivatedAccount() {
+        User u = activeUser("h");
+        UserSession session = liveSession(u);
+        u.setStatus(UserStatus.INACTIVE);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+
+        assertThatThrownBy(() -> authService.refresh("raw", "ua", "ip")).isInstanceOf(SessionRevokedException.class);
+        verify(sessionService).revoke(session, SessionRevokeReason.ACCOUNT_CHANGED, null);
+    }
+
+    @Test
+    void logoutEndsTheDeviceSession() {
+        UserSession session = liveSession(activeUser("h"));
+        RefreshToken token = tokenIn(session, null);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(token));
+
+        authService.logout("raw");
+
+        verify(sessionService).revoke(eq(session), eq(SessionRevokeReason.LOGOUT), any());
+    }
+
+    @Test
+    void acceptInviteOpensNoSession() {
+        User pending = Fixtures.user(acme, Role.EMPLOYEE, "New Hire");
+        AuthToken invite = AuthToken.builder().user(pending).purpose(AuthTokenPurpose.INVITE)
+                .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).build();
+        when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invite));
+
+        var result = authService.acceptInvite(new InviteAcceptRequest("tok", "newpw"));
+
+        assertThat(result.accessToken()).isNull();
+        verify(sessionService, never()).start(any(), any(), any());
     }
 }

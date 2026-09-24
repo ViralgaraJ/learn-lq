@@ -12,6 +12,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
+import { Avatar } from '@/components/ui';
 import { accessRequestApi, courseApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -103,15 +104,9 @@ const PROFILE_HREF: Record<UserRole, string> = {
 
 const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', '/dashboard/employee/courses'];
 
-function initials(name?: string | null): string {
-  if (!name) return 'U';
-  const p = name.trim().split(/\s+/);
-  return ((p[0]?.[0] ?? '') + (p.length > 1 ? p[p.length - 1]![0] : '')).toUpperCase() || 'U';
-}
-
 export interface SidebarProps {
   role: UserRole;
-  user: { name?: string | null; email?: string | null };
+  user: { name?: string | null; email?: string | null; image?: string | null };
   /** Called when a nav link is clicked (used to close the mobile drawer). */
   onNavigate?: () => void;
 }
@@ -220,9 +215,8 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
         title="View profile"
         className="relative z-10 flex items-center gap-2.5 border-t border-border bg-cyan/[0.03] px-4 py-3 outline-none transition-colors hover:bg-cyan/[0.06] focus-visible:bg-cyan/[0.06]"
       >
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/45 to-violet/35 text-[11px] font-bold text-white shadow-glow">
-          {initials(user.name)}
-        </div>
+        <Avatar name={user.name ?? undefined} src={user.image} size="sm"
+          className="text-[11px] from-cyan/45 to-violet/35" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[12.5px] font-semibold text-text2">{user.name ?? 'User'}</div>
           {user.email && <div className="truncate text-[10.5px] text-text3">{user.email}</div>}

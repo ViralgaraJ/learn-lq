@@ -7,6 +7,7 @@ import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
@@ -33,6 +34,7 @@ public class UserService {
     private final CompanyService companyService;
     private final AuthService authService;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final SessionService sessionService;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID companyId) {
@@ -104,11 +106,18 @@ public class UserService {
                 user.setEmail(email);
             }
         }
+        if (req.emailEnabled() != null) {
+            user.setEmailSuppressed(!req.emailEnabled());
+        }
         if (user.isAwaitingApproval() && (req.role() != null || req.status() != null)) {
             throw new BadRequestException("This is a pending access request. Approve or reject it first.");
         }
+        boolean signOut = false;
         if (req.role() != null) {
-            user.setRole(parseRole(req.role()));
+            Role nextRole = parseRole(req.role());
+            // Access tokens carry the role, so a role change signs every device out.
+            signOut = nextRole != user.getRole();
+            user.setRole(nextRole);
         }
         if (req.status() != null) {
             UserStatus next = parseStatus(req.status());
@@ -123,6 +132,9 @@ public class UserService {
                 authService.sendInvite(user);
             } else {
                 user.setStatus(next);
+            }
+            if (user.getStatus() != UserStatus.ACTIVE) {
+                signOut = true;
             }
         }
         boolean moved = false;
@@ -146,9 +158,9 @@ public class UserService {
         if (req.department() != null) {
             user.setDepartment(resolveDepartment(user.getCompany(), req.department()));
         }
-        if (moved) {
-            // Access tokens carry the company; force a fresh sign-in under the new tenant.
-            refreshTokenRepository.revokeAllForUser(user, Instant.now());
+        if (moved || signOut) {
+            // Access tokens carry the company and role; force a fresh sign-in on every device.
+            sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED, actorId, null);
         }
         return UserResponse.from(user);
     }

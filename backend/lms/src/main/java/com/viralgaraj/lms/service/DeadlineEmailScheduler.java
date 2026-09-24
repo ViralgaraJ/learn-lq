@@ -2,35 +2,33 @@ package com.viralgaraj.lms.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 /**
- * Runs the deadline-email job once a day (default 08:00, {@code app.notifications.timezone}).
- * Only active when {@code DEADLINE_EMAILS_ENABLED=true}.
+ * Runs the deadline-email job once a day at the hour set in Admin → Email alerts.
+ * Checks every 5 minutes, so a server that was down at that hour catches up the
+ * same day; {@link DeadlineJobSettings#claimRun} makes sure it runs only once a day.
  */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "app.notifications.deadline-emails-enabled", havingValue = "true")
 @RequiredArgsConstructor
 public class DeadlineEmailScheduler {
 
     private final DeadlineEmailService deadlineEmailService;
+    private final DeadlineJobSettings jobSettings;
 
-    @Value("${app.notifications.timezone:Asia/Colombo}")
-    private String timezone;
-
-    @Scheduled(cron = "${app.notifications.email-cron:0 0 8 * * *}", zone = "${app.notifications.timezone:Asia/Colombo}")
-    public void runDaily() {
+    @Scheduled(cron = "0 */5 * * * *")
+    public void tick() {
         try {
-            deadlineEmailService.run(LocalDate.now(ZoneId.of(timezone)), false, null);
+            ZonedDateTime now = ZonedDateTime.now(jobSettings.zone());
+            if (jobSettings.claimRun(now)) {
+                deadlineEmailService.run(now.toLocalDate(), false, null);
+            }
         } catch (RuntimeException ex) {
-            // A scheduled task must never die: the next day's run should still fire.
+            // A scheduled task must never die: the next check should still fire.
             log.error("Daily deadline email run failed: {}", ex.getMessage(), ex);
         }
     }

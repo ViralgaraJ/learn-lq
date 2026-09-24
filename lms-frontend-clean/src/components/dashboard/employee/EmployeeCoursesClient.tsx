@@ -21,7 +21,7 @@ interface Row extends EmployeeCourseProgress {
 }
 
 type StatusFilter = 'all' | EmployeeCourseProgress['status'];
-type SortKey = 'priority' | 'progress' | 'title';
+type SortKey = 'phase' | 'priority' | 'progress' | 'title';
 
 const STATUS_META: Record<Row['status'], { tone: BadgeTone; label: string }> = {
   completed: { tone: 'teal', label: 'Completed' },
@@ -38,7 +38,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
   const [courseCount, setCourseCount] = useState(initialCourses.length);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
-  const [sort, setSort] = useState<SortKey>('priority');
+  const [sort, setSort] = useState<SortKey>('phase');
 
   useEffect(() => {
     if (!userId) return;
@@ -105,6 +105,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
       (!q || r.title.toLowerCase().includes(q) || r.level.toLowerCase().includes(q))
       && (status === 'all' || r.status === status));
     return [...list].sort((a, b) => {
+      if (sort === 'phase') return a.phase - b.phase;
       if (sort === 'title') return a.title.localeCompare(b.title);
       if (sort === 'progress') return b.percent - a.percent;
       // "Needs attention first": most overdue, then in-progress, then curriculum order.
@@ -140,6 +141,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
               <option value="completed">Completed</option>
             </Select>
             <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="sm:w-52" aria-label="Sort courses">
+              <option value="phase">Curriculum order</option>
               <option value="priority">Needs attention first</option>
               <option value="progress">Highest progress</option>
               <option value="title">Title A–Z</option>

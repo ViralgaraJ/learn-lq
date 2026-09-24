@@ -27,6 +27,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -64,6 +65,8 @@ class DeadlineEmailServiceTest {
         lenient().when(settingsService.dashboardLink(any())).thenReturn("http://x/dash");
         lenient().when(settingsService.render(any(), any(), anyMap()))
                 .thenReturn(new EmailTemplates.Rendered("subject", "<p>html</p>"));
+        lenient().when(settingsService.render(any(), any(), anyMap(), any(), anyList()))
+                .thenReturn(new EmailTemplates.Rendered("subject", "<p>html</p>"));
         lenient().when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE))
                 .thenReturn(List.of(mia));
         lenient().when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.HR))
@@ -72,7 +75,8 @@ class DeadlineEmailServiceTest {
                         .existsByTypeAndUserIdAndCourseSlugAndSectionPositionAndDeadlineAndRecipientIgnoreCase(
                                 anyString(), any(), anyString(), anyInt(), any(), anyString()))
                 .thenReturn(false);
-        lenient().when(emailService.sendHtml(anyString(), anyString(), anyString(), anyString())).thenReturn(true);
+        lenient().when(emailService.queue(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(EmailService.Outcome.QUEUED);
     }
 
     private AlertResponse alert(String type, int daysUntil) {
@@ -93,7 +97,7 @@ class DeadlineEmailServiceTest {
 
         assertThat(r.reminders()).isEqualTo(1);
         assertThat(r.hrDigests()).isZero();
-        verify(emailService).sendHtml(eq(mia.getEmail()), anyString(), anyString(), anyString());
+        verify(emailService).queue(eq(mia.getEmail()), anyString(), anyString(), anyString());
         ArgumentCaptor<EmailNotificationLog> saved = ArgumentCaptor.forClass(EmailNotificationLog.class);
         verify(logRepository).save(saved.capture());
         assertThat(saved.getValue().getType()).isEqualTo("REMINDER");
@@ -110,13 +114,12 @@ class DeadlineEmailServiceTest {
         assertThat(r.overdueEmployee()).isEqualTo(1);
         assertThat(r.hrDigests()).isEqualTo(1);
         assertThat(r.hrItems()).isEqualTo(1);
-        verify(emailService).sendHtml(eq(mia.getEmail()), anyString(), anyString(), anyString());
-        verify(emailService).sendHtml(eq(hr.getEmail()), anyString(), anyString(), anyString());
+        verify(emailService).queue(eq(mia.getEmail()), anyString(), anyString(), anyString());
+        verify(emailService).queue(eq(hr.getEmail()), anyString(), anyString(), anyString());
 
         ArgumentCaptor<Map<String, String>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(settingsService, times(2)).render(any(), any(), vars.capture());
-        Map<String, String> hrVars = vars.getAllValues().stream()
-                .filter(m -> m.containsKey("overdueList")).findFirst().orElseThrow();
+        verify(settingsService).render(any(), any(), vars.capture());
+        Map<String, String> hrVars = vars.getValue();
         assertThat(hrVars.get("overdueList")).contains("Mia Perera").contains("Lesson Three").contains("3 days overdue");
         assertThat(hrVars.get("overdueCount")).isEqualTo("1");
     }
@@ -132,20 +135,57 @@ class DeadlineEmailServiceTest {
         assertThat(r.overdueEmployee()).isZero();
         assertThat(r.hrDigests()).isZero();
         assertThat(r.skippedDuplicates()).isEqualTo(2);
-        verify(emailService, never()).sendHtml(anyString(), anyString(), anyString(), anyString());
+        verify(emailService, never()).queue(anyString(), anyString(), anyString(), anyString());
         verify(logRepository, never()).save(any());
     }
 
     @Test
-    void failedSendIsNotLoggedSoItRetries() {
+    void suppressedEmailIsRecordedSoItIsNotRetriedDaily() {
         alerts(alert("due-soon", 1));
-        when(emailService.sendHtml(anyString(), anyString(), anyString(), anyString())).thenReturn(false);
+        when(emailService.queue(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(EmailService.Outcome.SUPPRESSED);
 
         RunSummary r = service.run(today, false, null);
 
         assertThat(r.reminders()).isZero();
-        assertThat(r.failed()).isEqualTo(1);
-        verify(logRepository, never()).save(any());
+        assertThat(r.suppressed()).isEqualTo(1);
+        verify(logRepository).save(any());
+    }
+
+    @Test
+    void severalLessonsAreBundledIntoOneEmail() {
+        AlertResponse soon = new AlertResponse("i2", "due-soon", "t", "b", mia.getId().toString(), null,
+                "c2", "Course Two", 1, "Intro", 2);
+        AlertResponse sooner = new AlertResponse("i3", "due-soon", "t", "b", mia.getId().toString(), null,
+                "c3", "Course Three", 4, "Wrap-up", 1);
+        alerts(soon, sooner);
+
+        RunSummary r = service.run(today, false, null);
+
+        assertThat(r.reminders()).isEqualTo(1);
+        verify(emailService, times(1)).queue(eq(mia.getEmail()), anyString(), anyString(), anyString());
+        ArgumentCaptor<Map<String, String>> vars = ArgumentCaptor.forClass(Map.class);
+        ArgumentCaptor<List<String>> more = ArgumentCaptor.forClass(List.class);
+        verify(settingsService).render(any(), eq(DeadlineEmailType.REMINDER), vars.capture(), anyString(), more.capture());
+        // The most urgent lesson fills the template; the other is listed below it.
+        assertThat(vars.getValue().get("lessonTitle")).isEqualTo("Wrap-up");
+        assertThat(vars.getValue().get("dueWhen")).isEqualTo("tomorrow");
+        assertThat(more.getValue()).singleElement().asString().contains("Intro").contains("Course Two");
+        // Both lessons are logged, so neither is emailed about again.
+        verify(logRepository, times(2)).save(any());
+    }
+
+    @Test
+    void demoAccountsAreNotEmailedButStillReachTheHrDigest() {
+        mia.setEmailSuppressed(true);
+        alerts(alert("overdue", -3));
+
+        RunSummary r = service.run(today, false, null);
+
+        assertThat(r.overdueEmployee()).isZero();
+        assertThat(r.hrDigests()).isEqualTo(1);
+        verify(emailService, never()).queue(eq(mia.getEmail()), anyString(), anyString(), anyString());
+        verify(emailService).queue(eq(hr.getEmail()), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -158,7 +198,7 @@ class DeadlineEmailServiceTest {
         assertThat(r.reminders()).isEqualTo(1);
         assertThat(r.overdueEmployee()).isEqualTo(1);
         assertThat(r.hrDigests()).isEqualTo(1);
-        verify(emailService, never()).sendHtml(anyString(), anyString(), anyString(), anyString());
+        verify(emailService, never()).queue(anyString(), anyString(), anyString(), anyString());
         verify(logRepository, never()).save(any());
     }
 
@@ -194,7 +234,7 @@ class DeadlineEmailServiceTest {
 
         assertThat(r.overdueEmployee()).isEqualTo(1);
         assertThat(r.hrDigests()).isZero();
-        verify(emailService, never()).sendHtml(eq(hr.getEmail()), anyString(), anyString(), anyString());
+        verify(emailService, never()).queue(eq(hr.getEmail()), anyString(), anyString(), anyString());
     }
 
     @Test

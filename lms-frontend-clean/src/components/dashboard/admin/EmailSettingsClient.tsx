@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlarmClock, AlertOctagon, CheckCircle2, Clock, Eye, EyeOff, Mail, RotateCcw, Send, TriangleAlert } from 'lucide-react';
+import { AlarmClock, AlertOctagon, CheckCircle2, Clock, Eye, EyeOff, Mail, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import { Button, Card, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
-import { ActivityLog, CompaniesOverview, RunControls, StatusStrip } from './EmailAlertsPanels';
+import { ActivityLog, CompaniesOverview, OutboxLog, RunControls, StatusStrip } from './EmailAlertsPanels';
 import { emailSettingsApi, type EmailKind, type EmailSettings, type EmailSettingsInput, type EmailTemplate } from '@/lib/services';
 import type { EmailLogPage, EmailOverview } from '@/lib/services/emailSettings';
 import { cn } from '@/lib/utils';
@@ -103,8 +103,6 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
   const [showPreview, setShowPreview] = useState(false);
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  const [testing, setTesting] = useState(false);
-  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const isDefault = value.subject === template.defaultSubject && value.body === template.defaultBody;
 
@@ -133,19 +131,6 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
       el.focus();
       el.setSelectionRange(start + token.length, start + token.length);
     });
-  };
-
-  const sendTest = async () => {
-    setTesting(true);
-    setTestMsg(null);
-    try {
-      const r = await emailSettingsApi.sendTest(companyId, def.kind, value.subject, value.body);
-      setTestMsg({ ok: r.sent, text: r.message });
-    } catch (e) {
-      setTestMsg({ ok: false, text: e instanceof Error ? e.message : 'Could not send test email' });
-    } finally {
-      setTesting(false);
-    }
   };
 
   return (
@@ -207,9 +192,6 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
             <Button size="sm" variant="secondary" onClick={() => setShowPreview((v) => !v)}>
               {showPreview ? <EyeOff size={14} /> : <Eye size={14} />} {showPreview ? 'Hide preview' : 'Preview'}
             </Button>
-            <Button size="sm" variant="secondary" loading={testing} onClick={sendTest}>
-              <Send size={14} /> Send test to me
-            </Button>
             <Button
               size="sm"
               variant="ghost"
@@ -219,10 +201,6 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
               <RotateCcw size={14} /> Reset to default
             </Button>
           </div>
-
-          {testMsg && (
-            <p className={cn('text-[12.5px] font-semibold', testMsg.ok ? 'text-teal' : 'text-amber')}>{testMsg.text}</p>
-          )}
 
           {showPreview && (
             <div className="overflow-hidden rounded-cin border border-border">
@@ -250,7 +228,7 @@ function TemplateCard({ companyId, def, template, value, enabled, onEnabled, onC
   );
 }
 
-type Tab = 'OVERVIEW' | 'TEMPLATES' | 'ACTIVITY';
+type Tab = 'OVERVIEW' | 'TEMPLATES' | 'ACTIVITY' | 'OUTBOX';
 
 export function EmailSettingsClient({ companies, initial, overview, initialLog }: {
   companies: { id: string; name: string }[];
@@ -331,10 +309,10 @@ export function EmailSettingsClient({ companies, initial, overview, initialLog }
         actions={<RunControls deliveryEnabled={overview.deliveryEnabled} onRan={() => { setLogKey((k) => k + 1); router.refresh(); }} />}
       />
 
-      <StatusStrip o={overview} />
+      <StatusStrip o={overview} onChanged={() => router.refresh()} />
 
       <div role="tablist" aria-label="Email alerts sections" className="flex gap-1.5">
-        {([['OVERVIEW', 'Overview'], ['TEMPLATES', 'Templates & settings'], ['ACTIVITY', 'Sent emails']] as const).map(([key, label]) => (
+        {([['OVERVIEW', 'Overview'], ['TEMPLATES', 'Templates & settings'], ['ACTIVITY', 'Deadline emails'], ['OUTBOX', 'Email log']] as const).map(([key, label]) => (
           <button
             key={key}
             role="tab"
@@ -354,11 +332,13 @@ export function EmailSettingsClient({ companies, initial, overview, initialLog }
 
       {tab === 'ACTIVITY' && <ActivityLog initial={initialLog} companies={companies} refreshKey={logKey} />}
 
+      {tab === 'OUTBOX' && <OutboxLog />}
+
       {tab === 'TEMPLATES' && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-[12.5px] font-medium text-text3">
-              <Mail size={14} /> Emails only go to active users in the selected company. The test email goes to your own address.
+              <Mail size={14} /> Emails only go to active users in the selected company. Use Preview to see exactly what they’ll receive.
             </div>
             <div className="flex items-center gap-3">
               <Select value={companyId} onChange={(e) => switchCompany(e.target.value)} className="w-52" aria-label="Company">

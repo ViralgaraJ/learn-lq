@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { AlertCircle, CheckCircle2, KeyRound, Mail, X } from 'lucide-react';
 
-import { Button, Card, Field, Input } from '@/components/ui';
+import { Button, Card, Field, Input, PasswordInput } from '@/components/ui';
 import { accountApi } from '@/lib/services';
 import { ApiError } from '@/lib/services/http';
 
@@ -94,15 +94,15 @@ function PasswordCard() {
 
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="Current password" className="sm:col-span-2">
-          <Input type="password" autoComplete="current-password" required
+          <PasswordInput autoComplete="current-password" required
             value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         </Field>
         <Field label="New password" hint="At least 8 characters">
-          <Input type="password" autoComplete="new-password" required
+          <PasswordInput autoComplete="new-password" required
             value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </Field>
         <Field label="Confirm new password">
-          <Input type="password" autoComplete="new-password" required
+          <PasswordInput autoComplete="new-password" required
             value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">
@@ -200,7 +200,7 @@ function EmailCard({ email, initialPendingEmail }: { email: string; initialPendi
             value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@company.com" />
         </Field>
         <Field label="Current password">
-          <Input type="password" autoComplete="current-password" required
+          <PasswordInput autoComplete="current-password" required
             value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">

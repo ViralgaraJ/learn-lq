@@ -18,6 +18,8 @@ export interface UpdateUserInput {
   email?: string;
   /** Moves the user to another company (department is reset unless sent too). */
   companyId?: string;
+  /** False = never email this person (demo / test accounts). */
+  emailEnabled?: boolean;
 }
 
 /**

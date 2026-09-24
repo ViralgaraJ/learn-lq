@@ -34,6 +34,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -53,6 +55,8 @@ class EmployeeServiceTest {
     @Mock CompanyService companyService;
     @Mock EmployeeScheduleRepository scheduleRepository;
     @Mock AuthService authService;
+    @Mock SessionService sessionService;
+    @Mock DepartmentProvisioner departmentProvisioner;
     @InjectMocks EmployeeService employeeService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -209,7 +213,7 @@ class EmployeeServiceTest {
         assertThat(res.rows().get(0).email()).isEqualTo("new.hire@acme.com");
         assertThat(res.rows().get(1).reason()).isEqualTo("Missing full name");
         assertThat(res.rows().get(2).reason()).isEqualTo("An account with this email already exists");
-        assertThat(res.rows().get(3).reason()).contains("Invalid joinedAt");
+        assertThat(res.rows().get(3).reason()).contains("Joined date");
 
         verify(scheduleRepository, times(1)).save(any());
         verify(authService, times(1)).sendInvite(any(User.class));
@@ -247,6 +251,58 @@ class EmployeeServiceTest {
     }
 
     @Test
+    void bulkImportReadsSpreadsheetStyleHeadersAndDates() {
+        TestSecurity.asHr(acme.getId());
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(any(), any())).thenReturn(Optional.empty());
+        when(departmentProvisioner.addByName(any(), any())).thenAnswer(inv -> Fixtures.department(acme, inv.getArgument(1)));
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.saveAll(any())).thenAnswer(inv -> {
+            List<User> users = inv.getArgument(0);
+            users.forEach(u -> u.setId(UUID.randomUUID()));
+            return users;
+        });
+
+        // Excel "CSV UTF-8": BOM, friendly headers, day-first dates (proved by 25/08), a blank row.
+        String content = "\uFEFFName,Email Address,Dept,Date Joined\n"
+                + "Ann One,ann@acme.com,Engineering,25/08/2025\n"
+                + "Ben Two,ben@acme.com,Engineering,03/04/2025\n"
+                + ",,,\n"
+                + "Cal Three,cal@acme.com,Finance,15-Sep-2024\n"
+                + "Dee Four,dee@acme.com,Finance,2025-01-15\n";
+
+        BulkImportResponse res = employeeService.bulkImport(csv(content), null);
+
+        assertThat(res.created()).isEqualTo(4);
+        org.mockito.ArgumentCaptor<List<User>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(userRepository).saveAll(saved.capture());
+        assertThat(saved.getValue()).extracting(User::getJoinedAt).containsExactly(
+                LocalDate.of(2025, 8, 25), LocalDate.of(2025, 4, 3), LocalDate.of(2024, 9, 15), LocalDate.of(2025, 1, 15));
+        // One department per distinct name, even across rows.
+        verify(departmentProvisioner, times(2)).addByName(any(), any());
+    }
+
+    @Test
+    void bulkImportRejectsDatesItCannotReadSafely() {
+        TestSecurity.asHr(acme.getId());
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        String content = "fullName,email,department,joinedAt\n"
+                + "Amb,amb@acme.com,Eng,03/04/2025\n"   // can't tell 3 April from 4 March
+                + "Bad,bad@acme.com,Eng,2025-02-31\n"   // no such day
+                + "Far,far@acme.com,Eng,2099-01-01\n";  // implausible
+
+        BulkImportResponse res = employeeService.bulkImport(csv(content), null);
+
+        assertThat(res.created()).isZero();
+        assertThat(res.rows().get(0).reason()).contains("Ambiguous");
+        assertThat(res.rows().get(1).reason()).contains("Invalid date");
+        assertThat(res.rows().get(2).reason()).contains("looks wrong");
+    }
+
+    @Test
     void setStatusDeactivatesEmployeeInOwnCompany() {
         TestSecurity.asHr(acme.getId());
         stubSummarize();
@@ -257,6 +313,9 @@ class EmployeeServiceTest {
 
         assertThat(out.status()).isEqualTo("INACTIVE");
         assertThat(alice.getStatus()).isEqualTo(UserStatus.INACTIVE);
+        // Deactivation signs the employee out everywhere, not at token expiry.
+        verify(sessionService).revokeAllForUser(eq(alice),
+                eq(com.viralgaraj.lms.domain.enums.SessionRevokeReason.ACCOUNT_CHANGED), any(), isNull());
     }
 
     @Test

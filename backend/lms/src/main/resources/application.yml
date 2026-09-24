@@ -69,6 +69,16 @@ app:
   mail:
     # When false (or SMTP host unset), emails are logged instead of sent.
     enabled: ${MAIL_ENABLED:false}
+    # live    = production: every real user is emailed.
+    # sandbox = dev / staging: only MAIL_SANDBOX_ALLOW (comma-separated addresses or
+    #           @domains) is emailed; everyone else is recorded as suppressed.
+    mode: ${MAIL_MODE:live}
+    sandbox-allow: ${MAIL_SANDBOX_ALLOW:}
+    # Outbox delivery: rate limit (Gmail allows ~20/min, ~500/day on a normal account),
+    # poll interval, and how long sent/suppressed emails are kept in the log.
+    max-per-minute: ${MAIL_MAX_PER_MINUTE:30}
+    poll-ms: ${MAIL_POLL_MS:5000}
+    retention-days: ${MAIL_RETENTION_DAYS:90}
     from: ${MAIL_FROM:LearnIQ <no-reply@learniq.local>}
     invite-ttl-seconds: ${INVITE_TTL:604800}
     reset-ttl-seconds: ${RESET_TTL:3600}
@@ -76,10 +86,9 @@ app:
     # A lesson counts as "about to be overdue" within this many days of its deadline.
     due-soon-days: ${DUE_SOON_DAYS:3}
     # Daily job that emails due-soon reminders, overdue notices and the HR digest.
-    # Off by default: demo seed data uses real-looking addresses, so turn this on
-    # only once real users are loaded (and SMTP is configured).
+    # Admins switch it on/off and pick its hour in Admin → Email alerts; this value
+    # only applies until they do. Demo accounts are never emailed.
     deadline-emails-enabled: ${DEADLINE_EMAILS_ENABLED:false}
-    email-cron: ${DEADLINE_EMAIL_CRON:0 0 8 * * *}
     timezone: ${APP_TIMEZONE:Asia/Colombo}
   jwt:
     # Override in every real environment. Must be >= 32 bytes for HS256.

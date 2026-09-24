@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +41,7 @@ class UserServiceTest {
     @Mock CompanyService companyService;
     @Mock AuthService authService;
     @Mock com.viralgaraj.lms.repository.RefreshTokenRepository refreshTokenRepository;
+    @Mock SessionService sessionService;
     @InjectMocks UserService userService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -123,6 +126,8 @@ class UserServiceTest {
         assertThat(user.getRole()).isEqualTo(Role.HR);
         assertThat(user.getStatus()).isEqualTo(UserStatus.INACTIVE);
         assertThat(user.getDepartment().getName()).isEqualTo("Sales");
+        verify(sessionService).revokeAllForUser(eq(user),
+                eq(com.viralgaraj.lms.domain.enums.SessionRevokeReason.ACCOUNT_CHANGED), any(), isNull());
     }
 
     @Test
@@ -259,7 +264,8 @@ class UserServiceTest {
 
         assertThat(user.getCompany()).isSameAs(beta);
         assertThat(user.getDepartment()).isNull();
-        verify(refreshTokenRepository).revokeAllForUser(any(), any());
+        verify(sessionService).revokeAllForUser(eq(user),
+                eq(com.viralgaraj.lms.domain.enums.SessionRevokeReason.ACCOUNT_CHANGED), any(), isNull());
     }
 
     @Test

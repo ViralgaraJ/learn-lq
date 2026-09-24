@@ -55,7 +55,7 @@ async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
   // that matter for media + range requests. Never buffer as text — that would
   // corrupt video segments.
   const passHeaders = new Headers();
-  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified']) {
+  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified', 'x-session-revoked']) {
     const v = res.headers.get(h);
     if (v) passHeaders.set(h, v);
   }

@@ -38,7 +38,7 @@ public class DataSeeder implements ApplicationRunner {
     private static final String DEFAULT_PASSWORD = "password";
 
     private final CompanyRepository companyRepository;
-    private final DepartmentRepository departmentRepository;
+    private final com.viralgaraj.lms.service.DepartmentProvisioner departmentProvisioner;
     private final UserRepository userRepository;
     private final PresenterRepository presenterRepository;
     private final CourseRepository courseRepository;
@@ -66,11 +66,10 @@ public class DataSeeder implements ApplicationRunner {
         // The Platform tenant owns the single global super-admin.
         Company platform = companyRepository.save(Company.builder()
                 .name("LearnIQ Platform").domain("learniq.local").active(true).build());
-        Department platformOps = departmentRepository.save(
-                Department.builder().company(platform).name("People Operations").build());
+        Department platformOps = departmentProvisioner.addByName(platform, "People Operations");
         userRepository.save(User.builder()
                 .company(platform).email("admin@company.com").fullName("Admin Coordinator")
-                .role(Role.ADMIN).status(UserStatus.ACTIVE).passwordHash(passwordEncoder.encode(DEFAULT_PASSWORD))
+                .role(Role.ADMIN).status(UserStatus.ACTIVE).emailSuppressed(true).passwordHash(passwordEncoder.encode(DEFAULT_PASSWORD))
                 .department(platformOps).joinedAt(LocalDate.of(2025, 1, 10))
                 .build());
 
@@ -374,23 +373,22 @@ public class DataSeeder implements ApplicationRunner {
                     .name(co.name()).domain(co.domain()).active(true).build());
 
             Map<String, Department> departments = new LinkedHashMap<>();
-            Department peopleOps = departmentRepository.save(
-                    Department.builder().company(company).name("People Operations").build());
+            Department peopleOps = departmentProvisioner.addByName(company, "People Operations");
             departments.put("People Operations", peopleOps);
 
             // Each company gets its own HR.
             userRepository.save(User.builder()
                     .company(company).email(co.hrEmail()).fullName(co.hrName())
-                    .role(Role.HR).status(UserStatus.ACTIVE).passwordHash(hash)
+                    .role(Role.HR).status(UserStatus.ACTIVE).emailSuppressed(true).passwordHash(hash)
                     .department(peopleOps).joinedAt(LocalDate.of(2025, 2, 1))
                     .build());
 
             for (E e : co.employees()) {
-                Department dept = departments.computeIfAbsent(e.dept(), n ->
-                        departmentRepository.save(Department.builder().company(company).name(n).build()));
+                // Standard names (Engineering, Finance…) link to the department catalogue.
+                Department dept = departments.computeIfAbsent(e.dept(), n -> departmentProvisioner.addByName(company, n));
                 User user = userRepository.save(User.builder()
                         .company(company).email(e.email()).fullName(e.name())
-                        .role(Role.EMPLOYEE).status(UserStatus.ACTIVE).passwordHash(hash)
+                        .role(Role.EMPLOYEE).status(UserStatus.ACTIVE).emailSuppressed(true).passwordHash(hash)
                         .department(dept).joinedAt(e.joined())
                         .build());
                 employees.add(user);

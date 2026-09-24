@@ -1,6 +1,7 @@
 package com.viralgaraj.lms.service;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -119,12 +120,35 @@ public final class EmailTemplates {
     /** Fill in a template and wrap it in the LearnIQ layout. {@code ctaLabel} null = no button. */
     public static Rendered render(String subjectTemplate, String bodyTemplate, Map<String, String> vars,
                                   String ctaLabel, String ctaUrl) {
+        return render(subjectTemplate, bodyTemplate, vars, ctaLabel, ctaUrl, null, List.of());
+    }
+
+    /**
+     * As above, for a bundled email: the template describes the most urgent item and
+     * {@code moreLines} (plain text, escaped here) lists the others under {@code moreHeading};
+     * the subject gets a "(+N more)" suffix.
+     */
+    public static Rendered render(String subjectTemplate, String bodyTemplate, Map<String, String> vars,
+                                  String ctaLabel, String ctaUrl, String moreHeading, List<String> moreLines) {
         String subject = substitute(subjectTemplate, vars, false).replaceAll("[\\r\\n]+", " ").trim();
+        if (!moreLines.isEmpty()) {
+            subject = subject + " (+" + moreLines.size() + " more)";
+        }
         if (subject.length() > MAX_SUBJECT) {
             subject = subject.substring(0, MAX_SUBJECT);
         }
         String body = substitute(bodyTemplate, vars, true);
         String html = linkify(body).replace("\r\n", "\n").replace("\n", "<br>");
+        if (!moreLines.isEmpty()) {
+            StringBuilder more = new StringBuilder(
+                    "<div style=\"margin-top:20px;padding:14px 16px;border-radius:8px;background:#f1f5f9\">")
+                    .append("<div style=\"font-weight:700;margin-bottom:6px\">").append(escapeHtml(moreHeading))
+                    .append("</div>");
+            for (String line : moreLines) {
+                more.append("<div>• ").append(escapeHtml(line)).append("</div>");
+            }
+            html = html + more.append("</div>");
+        }
         return new Rendered(subject, layout(html, ctaLabel, ctaUrl));
     }
 

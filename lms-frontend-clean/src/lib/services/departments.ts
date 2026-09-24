@@ -21,7 +21,69 @@ export interface DepartmentDetail {
   /** Just the employees among them. */
   employees: number;
   createdAt: string;
+  /** Catalogue entry this is the company's copy of; null for a company-only department. */
+  catalogId: string | null;
+  /** The catalogue name (differs from `name` when the company renamed its copy). */
+  standardName: string | null;
 }
+
+/** Where one standard department is in use. */
+export interface CatalogCompanyUse {
+  companyId: string;
+  companyName: string;
+  departmentId: string;
+  /** The company's own name for it (differs if renamed locally). */
+  localName: string;
+  members: number;
+}
+
+/** A standard department from the shared catalogue (GET /department-catalog). */
+export interface CatalogEntry {
+  id: string;
+  name: string;
+  code: string | null;
+  description: string | null;
+  /** Pre-ticked when a new company is created. */
+  isDefault: boolean;
+  /** Archived entries stay on existing companies but are no longer offered. */
+  active: boolean;
+  sortOrder: number;
+  companies: CatalogCompanyUse[];
+  totalMembers: number;
+}
+
+export interface CatalogEntryInput {
+  name?: string;
+  code?: string;
+  description?: string;
+  isDefault?: boolean;
+  active?: boolean;
+  sortOrder?: number;
+}
+
+/** Standard departments shared across companies (admin only). */
+export const departmentCatalogApi = {
+  list: () => http<CatalogEntry[]>('/department-catalog'),
+  create: (input: CatalogEntryInput) =>
+    http<CatalogEntry>('/department-catalog', { method: 'POST', body: JSON.stringify(input) }),
+  update: (id: string, input: CatalogEntryInput) =>
+    http<CatalogEntry>(`/department-catalog/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
+  /** Archives the entry; companies keep their departments. */
+  archive: (id: string) => http<void>(`/department-catalog/${id}`, { method: 'DELETE' }),
+  addToCompanies: (id: string, companyIds: string[]) =>
+    http<{ added: number; linked: number; alreadyHad: number }>(`/department-catalog/${id}/companies`, {
+      method: 'POST',
+      body: JSON.stringify({ companyIds }),
+    }),
+  /** People in the company's copy must be moved (`moveTo`) or explicitly left unassigned. */
+  removeFromCompany: (id: string, companyId: string, opts: { moveTo?: string; unassign?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.moveTo) q.set('moveTo', opts.moveTo);
+    if (opts.unassign) q.set('unassign', 'true');
+    const qs = q.toString();
+    return http<void>(`/department-catalog/${id}/companies/${companyId}${qs ? `?${qs}` : ''}`, { method: 'DELETE' });
+  },
+};
 
 /** Admin-only management calls, addressed by department id. */
 export const departmentAdminApi = {

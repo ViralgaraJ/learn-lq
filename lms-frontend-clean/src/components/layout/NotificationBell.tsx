@@ -140,6 +140,20 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   }, [open]);
   useEffect(() => { setOpen(false); }, [pathname]);
 
+  // Opening the full Notifications page counts as reading everything the bell
+  // shows, so the badge clears. Re-runs when a refresh brings in new items while
+  // the user is still on that page.
+  const onNotificationsPage = pathname === `${base}/notifications`;
+  useEffect(() => {
+    if (!onNotificationsPage || !items) return;
+    const current = readNotifReadSet(storageKey);
+    const unseen = items.filter((i) => !current.has(i.id));
+    if (unseen.length === 0) return;
+    unseen.forEach((i) => current.add(i.id));
+    setRead(current);
+    writeNotifReadSet(storageKey, current);
+  }, [onNotificationsPage, items, storageKey]);
+
   const visible = useMemo(() => (items ?? []).slice(0, MAX_ITEMS), [items]);
   const unread = useMemo(() => (items ?? []).filter((i) => !read.has(i.id)).length, [items, read]);
   const total = items?.length ?? 0;
@@ -183,7 +197,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
         <div
           role="dialog"
           aria-label="Notifications"
-          className="fixed inset-x-3 top-[68px] z-50 animate-panel-in overflow-hidden rounded-cin-lg border border-border2 bg-panel shadow-glow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[390px]"
+          className="fixed inset-x-3 top-[68px] z-50 animate-panel-in overflow-hidden rounded-cin-lg border border-border2 bg-void3 shadow-[0_16px_48px_rgba(0,0,0,0.6),0_0_0_1px_rgba(56,182,255,0.06)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[390px]"
         >
           <div className="flex items-center gap-2 border-b border-border px-4 py-3">
             <h2 className="font-display text-[15px] font-extrabold text-text">Notifications</h2>

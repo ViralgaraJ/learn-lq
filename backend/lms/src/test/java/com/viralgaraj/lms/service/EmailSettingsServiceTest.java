@@ -130,17 +130,6 @@ class EmailSettingsServiceTest {
     }
 
     @Test
-    void testEmailIsNotSentWhenDeliveryDisabled() {
-        TestSecurity.asHr(acme.getId());
-        when(emailService.isDeliveryEnabled()).thenReturn(false);
-
-        var r = service.sendTest(null, new PreviewRequest("reminder", null, null));
-
-        assertThat(r.sent()).isFalse();
-        verify(emailService, never()).sendHtml(any(), any(), any(), any());
-    }
-
-    @Test
     void anonymousCallerIsRejected() {
         assertThatThrownBy(() -> service.get(null)).isInstanceOf(AccessDeniedException.class);
     }
