@@ -67,6 +67,14 @@ class EmployeeServiceTest {
         TestSecurity.clear();
     }
 
+    @org.junit.jupiter.api.BeforeEach
+    void batchProgress() {
+        lenient().when(progressCalculationService.prefetch(any())).thenAnswer(inv -> ProgressCalculationService.Batch.of(
+                User::getJoinedAt, u -> java.util.Set.of(), (course, companyId) -> course.getSections()));
+        lenient().when(progressCalculationService.summarize(any(), any(), any(), any())).thenAnswer(inv ->
+                progressCalculationService.summarize((User) inv.getArgument(0), inv.getArgument(1), inv.getArgument(2)));
+    }
+
     private void stubSummarize() {
         when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of());
         lenient().when(progressCalculationService.summarize(any(), any(), any()))
@@ -160,17 +168,33 @@ class EmployeeServiceTest {
     }
 
     @Test
-    void adminCreateAutoCreatesDepartmentWhenMissing() {
+    void createRejectsADepartmentTheCompanyDoesNotHave() {
         TestSecurity.asAdmin();
-        stubSummarize();
         when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
         when(companyService.requireById(beta.getId())).thenReturn(beta);
         when(departmentRepository.findByCompanyAndNameIgnoreCase(beta, "NewDept")).thenReturn(Optional.empty());
-        when(departmentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(userRepository.save(any())).thenAnswer(inv -> { User u = inv.getArgument(0); u.setId(UUID.randomUUID()); return u; });
 
-        employeeService.create(new CreateEmployeeRequest("A", "a@x.com", "NewDept", LocalDate.now(), beta.getId()));
-        verify(departmentRepository).save(any(Department.class));
+        assertThatThrownBy(() -> employeeService.create(
+                new CreateEmployeeRequest("A", "a@x.com", "NewDept", LocalDate.now(), beta.getId())))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("isn't a department of");
+        verify(departmentRepository, never()).save(any(Department.class));
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void createRejectsAStartDateMoreThanAYearAhead() {
+        TestSecurity.asAdmin();
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(companyService.requireById(beta.getId())).thenReturn(beta);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(beta, "Sales"))
+                .thenReturn(Optional.of(Department.builder().company(beta).name("Sales").build()));
+
+        assertThatThrownBy(() -> employeeService.create(
+                new CreateEmployeeRequest("A", "a@x.com", "Sales", LocalDate.now().plusYears(4), beta.getId())))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("12 months in the future");
+        verify(userRepository, never()).save(any());
     }
 
     private static MultipartFile csv(String content) {

@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 
-import { Avatar, Badge, Card, ProgressBar, SectionStatusBadge, type BadgeTone } from '@/components/ui';
-import { buildSectionViews, type Course } from '@/data/courses';
+import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline';
+import { Avatar, Badge, Card, ProgressBar, type BadgeTone } from '@/components/ui';
+import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import { summarizeEmployee, rollupCourse, type EmployeeRecord } from '@/data/employees';
+import { lessonTeamStatus, summarizeEmployee, rollupCourse, type EmployeeRecord } from '@/data/employees';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
+import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
   params: { slug: string };
@@ -34,7 +36,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
   ]);
   if (!course) notFound();
 
-  const views = buildSectionViews(course);
+  const lessons = lessonTeamStatus(course, employees);
   const rollup = rollupCourse(course, employees, courses);
   const status: { tone: BadgeTone; label: string } =
     rollup.atRiskCount > 0 ? { tone: 'rose', label: `${rollup.atRiskCount} at risk` }
@@ -48,6 +50,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
 
   return (
     <div className="space-y-5 py-1">
+      <BreadcrumbLabel text={course.title} />
       <Link href="/dashboard/hr/courses" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
         <ArrowLeft size={13} />
         Back to courses
@@ -65,8 +68,8 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
           <h1 className="mt-1 font-display text-[24px] font-extrabold tracking-tight text-text">{course.title}</h1>
           <p className="mt-1 text-sm font-medium text-text2">
             Releases <strong className="text-cyan">{course.schedule.videosPerRelease}</strong> lessons every{' '}
-            <strong className="text-cyan">{course.schedule.releaseIntervalDays} days</strong> from{' '}
-            <strong className="text-cyan">{new Date(course.schedule.startDate).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</strong>.
+            <strong className="text-cyan">{course.schedule.releaseIntervalDays} days</strong>, starting{' '}
+            {course.phase === 1 ? 'on each employee’s program start date' : `${course.phase - 1} week${course.phase === 2 ? '' : 's'} after each employee’s program start`}.
           </p>
         </div>
         <div className="text-right">
@@ -85,20 +88,9 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card padding="none">
           <div className="border-b border-border px-5 py-4">
-            <h2 className="font-display text-[15px] font-extrabold text-text">Section timeline</h2>
+            <h2 className="font-display text-[15px] font-extrabold text-text">Lessons</h2>
           </div>
-          <ul className="space-y-2.5 px-5 py-3">
-            {views.map((view) => (
-              <li key={view.id} className="flex items-center gap-3 text-[12.5px]">
-                <span className="w-6 font-display text-[11px] font-extrabold text-text3">{view.id}</span>
-                <span className="flex-1 truncate font-semibold text-text2">{view.title}</span>
-                <span className="hidden text-[11px] font-bold tabular-nums text-text3 sm:inline">
-                  {formatShortDate(view.unlockAt)} → {formatShortDate(view.deadlineAt)}
-                </span>
-                <SectionStatusBadge timing={view} />
-              </li>
-            ))}
-          </ul>
+          <LessonTeamTimeline rows={lessons} className="px-5 py-4" />
         </Card>
 
         <Card padding="none">
@@ -139,8 +131,4 @@ function Stat({ label, value, color }: { label: string; value: number; color: st
       <div className="mt-1.5 text-[12px] font-bold text-text3">{label}</div>
     </Card>
   );
-}
-
-function formatShortDate(date: Date): string {
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

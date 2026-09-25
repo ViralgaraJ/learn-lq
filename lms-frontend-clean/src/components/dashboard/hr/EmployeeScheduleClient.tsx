@@ -1,31 +1,36 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarClock, CheckCircle2, Save } from 'lucide-react';
+import { AlertCircle, CalendarClock, CheckCircle2, Save } from 'lucide-react';
 
 import { Button, Card, Field, Input } from '@/components/ui';
-import { scheduleApi } from '@/lib/services';
+import { ApiError, scheduleApi } from '@/lib/services';
 
 interface EmployeeScheduleClientProps {
   employeeId: string;
   /** Fallback shown when HR hasn't set a date yet (the employee's joinedAt). */
   joinedAt: string;
+  /** Called after a successful save, so the page can re-derive progress on the new schedule. */
+  onSaved?: () => void;
 }
 
 /**
  * HR control: set the employee's program start date. All 7 courses then unlock
  * on the drip cascade from this date. Persists via scheduleApi.
  */
-export function EmployeeScheduleClient({ employeeId, joinedAt }: EmployeeScheduleClientProps) {
+export function EmployeeScheduleClient({ employeeId, joinedAt, onSaved }: EmployeeScheduleClientProps) {
   const [date, setDate] = useState(joinedAt.slice(0, 10));
   const [hasOverride, setHasOverride] = useState(false);
+  const [saved, setSaved] = useState(joinedAt.slice(0, 10));
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     scheduleApi.getForEmployee(employeeId).then((s) => {
       if (active && s) {
         setDate(s.programStartDate.slice(0, 10));
+        setSaved(s.programStartDate.slice(0, 10));
         setHasOverride(true);
       }
     });
@@ -35,11 +40,20 @@ export function EmployeeScheduleClient({ employeeId, joinedAt }: EmployeeSchedul
   }, [employeeId]);
 
   const handleSave = async () => {
+    if (!date) return setError('Pick a start date.');
     setStatus('saving');
-    await scheduleApi.setStartDate(employeeId, date);
-    setHasOverride(true);
-    setStatus('saved');
-    setTimeout(() => setStatus('idle'), 2000);
+    setError(null);
+    try {
+      await scheduleApi.setStartDate(employeeId, date);
+      setHasOverride(true);
+      setSaved(date);
+      setStatus('saved');
+      onSaved?.();
+      setTimeout(() => setStatus('idle'), 2000);
+    } catch (e) {
+      setStatus('idle');
+      setError(e instanceof ApiError ? e.message : 'Couldn’t save the start date. Try again.');
+    }
   };
 
   return (
@@ -58,10 +72,10 @@ export function EmployeeScheduleClient({ employeeId, joinedAt }: EmployeeSchedul
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field label="Program start date" className="sm:w-56">
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input type="date" value={date} onChange={(e) => { setDate(e.target.value); setError(null); }} />
         </Field>
         <div className="flex items-center gap-2.5 pb-0.5">
-          <Button onClick={handleSave} loading={status === 'saving'} disabled={status === 'saving'}>
+          <Button onClick={handleSave} loading={status === 'saving'} disabled={status === 'saving' || date === saved}>
             {status !== 'saving' && <Save size={14} />}
             Save schedule
           </Button>
@@ -72,6 +86,11 @@ export function EmployeeScheduleClient({ employeeId, joinedAt }: EmployeeSchedul
           )}
         </div>
       </div>
+      {error && (
+        <p role="alert" className="flex items-center gap-2 text-[12.5px] font-semibold text-rose">
+          <AlertCircle size={14} className="shrink-0" />{error}
+        </p>
+      )}
     </Card>
   );
 }

@@ -85,11 +85,11 @@ export function HRQuizzesClient({ quizzes }: { quizzes: QuizAdminRow[] }) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={ClipboardCheck} tone="cyan" value={quizzes.length} label="Quizzes"
           hint={totals.attempts ? `${plural(totals.attempts, 'attempt')} so far` : 'No attempts yet'} />
-        <StatCard icon={Target} tone="teal" value={totals.passRate === null ? '—' : `${totals.passRate}%`} label="Employee pass rate"
-          hint="Across all quizzes" />
+        <StatCard icon={Target} tone="teal" value={totals.passRate === null ? '—' : `${totals.passRate}%`} label="Employees who passed"
+          hint="On any attempt, across all quizzes" />
         <StatCard icon={ListChecks} tone="amber" value={totals.avgScore === null ? '—' : `${totals.avgScore}%`} label="Average score" hint="Across quizzes attempted" />
         <StatCard icon={AlertTriangle} tone="rose" value={totals.needsAttention} label="Needs attention"
-          hint={totals.needsAttention ? 'Pass rate under 40%' : 'All quizzes healthy'} />
+          hint={totals.needsAttention ? 'Under 40% of takers passed' : 'All quizzes healthy'} />
       </div>
 
       <Card padding="none" className="overflow-hidden">

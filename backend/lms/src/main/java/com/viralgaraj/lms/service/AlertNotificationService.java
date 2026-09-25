@@ -4,12 +4,10 @@ import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
-import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.dto.AlertDtos.AlertResponse;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.UserRepository;
-import com.viralgaraj.lms.repository.VideoProgressRepository;
 import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +22,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /**
  * Derives deadline alerts for lessons that are overdue or about to be overdue,
@@ -38,13 +35,29 @@ public class AlertNotificationService {
 
     private final UserRepository userRepository;
     private final CourseRepository courseRepository;
-    private final VideoProgressRepository videoProgressRepository;
     private final ProgressCalculationService progressCalculationService;
-    private final CompanyCatalogService companyCatalogService;
 
     /** How many days before its deadline a lesson counts as "about to be overdue". */
     @Value("${app.notifications.due-soon-days:3}")
     private int dueSoonDays;
+
+    /** Most alerts an HR / admin view gets at once; an employee always gets all of their own. */
+    static final int DEFAULT_ORG_LIMIT = 500;
+    static final int MAX_LIMIT = 2_000;
+
+    /**
+     * The caller's alerts, most urgent first, capped at {@code limit} (for HR and admins
+     * {@link #DEFAULT_ORG_LIMIT} when none is given), with totals across all of them.
+     */
+    @Transactional(readOnly = true)
+    public com.viralgaraj.lms.dto.AlertDtos.AlertPage alertPage(UUID companyId, Integer limit) {
+        List<AlertResponse> all = alertsForCurrentUser(companyId);
+        boolean employee = SecurityUtils.currentPrincipal().role() == Role.EMPLOYEE;
+        int cap = limit != null ? Math.max(1, Math.min(limit, MAX_LIMIT)) : (employee ? Integer.MAX_VALUE : DEFAULT_ORG_LIMIT);
+        int overdue = (int) all.stream().filter(a -> "overdue".equals(a.type())).count();
+        return new com.viralgaraj.lms.dto.AlertDtos.AlertPage(
+                all.size() > cap ? List.copyOf(all.subList(0, cap)) : all, all.size(), overdue, all.size() - overdue);
+    }
 
     @Transactional(readOnly = true)
     public List<AlertResponse> alertsForCurrentUser(UUID companyId) {
@@ -56,15 +69,17 @@ public class AlertNotificationService {
         if (principal.role() == Role.EMPLOYEE) {
             User me = userRepository.findById(principal.userId())
                     .orElseThrow(() -> ResourceNotFoundException.of("User", principal.userId()));
-            out.addAll(employeeAlerts(me, courses, today, false, dueSoonDays));
+            out.addAll(employeeAlerts(me, courses, today, false, dueSoonDays, progressCalculationService.prefetch(List.of(me))));
         } else {
             // HR is confined to its own company; ADMIN sees all (or one company).
             UUID scope = SecurityUtils.resolveCompanyScope(companyId);
             List<User> employees = scope == null
                     ? userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)
                     : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
+            // Everyone's schedule and progress in a few queries, not several per employee.
+            ProgressCalculationService.Batch batch = progressCalculationService.prefetch(employees);
             for (User e : employees) {
-                out.addAll(employeeAlerts(e, courses, today, true, dueSoonDays));
+                out.addAll(employeeAlerts(e, courses, today, true, dueSoonDays, batch));
             }
         }
 
@@ -80,21 +95,19 @@ public class AlertNotificationService {
      */
     @Transactional(readOnly = true)
     public List<AlertResponse> alertsForEmployee(User employee, List<Course> courses, LocalDate today, int dueSoonWindowDays) {
-        return employeeAlerts(employee, courses, today, false, dueSoonWindowDays);
+        return employeeAlerts(employee, courses, today, false, dueSoonWindowDays, progressCalculationService.prefetch(List.of(employee)));
     }
 
     private List<AlertResponse> employeeAlerts(User employee, List<Course> courses, LocalDate today,
-                                               boolean includeName, int dueSoonWindowDays) {
-        LocalDate programStart = progressCalculationService.programStartDate(employee);
-        Set<UUID> completed = videoProgressRepository.findByUser(employee).stream()
-                .filter(VideoProgress::isCompleted)
-                .map(vp -> vp.getSection().getId())
-                .collect(Collectors.toSet());
+                                               boolean includeName, int dueSoonWindowDays,
+                                               ProgressCalculationService.Batch batch) {
+        LocalDate programStart = batch.programStart(employee);
+        Set<UUID> completed = batch.completedSections(employee);
 
         UUID companyId = employee.getCompany() != null ? employee.getCompany().getId() : null;
         List<AlertResponse> out = new ArrayList<>();
         for (Course course : courses) {
-            List<Section> sections = companyCatalogService.effectiveSections(course, companyId);
+            List<Section> sections = batch.curriculum(course, companyId);
             // The lesson the employee is (or should be) working on: the first
             // incomplete one. Sequential gating means later lessons aren't
             // actionable yet, so this is the only deadline that applies.

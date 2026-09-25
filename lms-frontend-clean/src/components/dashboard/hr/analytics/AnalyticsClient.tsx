@@ -86,7 +86,7 @@ function buildInsights(d: AnalyticsBundle): Insight[] {
 
   const lowQuiz = [...d.quizStats].sort((a, b) => a.passRate - b.passRate)[0];
   if (lowQuiz && lowQuiz.passRate < 70) {
-    out.push({ tone: 'warn', text: `“${lowQuiz.quiz}” has a ${lowQuiz.passRate}% first-time pass rate. Review its questions or lesson video.` });
+    out.push({ tone: 'warn', text: `“${lowQuiz.quiz}” is passed first time by only ${lowQuiz.passRate}% of employees. Review its questions or lesson video.` });
   }
 
   const v = d.velocity;
@@ -228,7 +228,9 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
     overdue, velocity: velo, quizStats: quiz, atRisk } = data;
 
   const insights = useMemo(() => buildInsights(data), [data]);
-  const scopeLabel = company === 'all' ? (showCompanyFilter ? 'All companies' : 'My company') : companies.find((c) => c.id === company)?.name ?? '';
+  const scopeLabel = company === 'all'
+    ? (showCompanyFilter ? 'All companies' : companies[0]?.name ?? 'your company')
+    : companies.find((c) => c.id === company)?.name ?? '';
   const total = kpis.totalEmployees;
   const empty = total === 0;
 
@@ -394,12 +396,14 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
                 </BarChart>
               </ChartCard>
 
-              <ChartCard title="Enrollment status by course" subtitle="Employees per course by stage" empty={funnel.length === 0}>
+              <ChartCard title="Enrollment status by course" subtitle="Employees per course by stage, in phase order" empty={funnel.length === 0}>
                 <BarChart data={funnel} margin={{ left: -10, right: 8 }}>
                   <CartesianGrid vertical={false} stroke={GRID_STROKE} />
-                  <XAxis dataKey="shortLabel" tick={tick} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="shortLabel" tick={tick} axisLine={false} tickLine={false}
+                    tickFormatter={(v: string) => `Phase ${v.replace(/^P/, '')}`} />
                   <YAxis allowDecimals={false} tick={tick} axisLine={false} tickLine={false} />
-                  <Tooltip cursor={{ fill: 'rgba(56,182,255,0.06)' }} content={<ChartTooltip />} />
+                  <Tooltip cursor={{ fill: 'rgba(56,182,255,0.06)' }}
+                    content={<ChartTooltip labelFormatter={(l) => funnel.find((f) => f.shortLabel === l)?.title ?? l} />} />
                   <Legend wrapperStyle={{ fontSize: 11, color: 'rgba(170,200,230,0.66)' }} />
                   <Bar dataKey="completed" stackId="a" name="Completed" fill={SEMANTIC.completed} />
                   <Bar dataKey="inProgress" stackId="a" name="In progress" fill={SEMANTIC.inProgress} />
@@ -417,13 +421,13 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
                 </BarChart>
               </ChartCard>
 
-              <ChartCard title="Quiz pass rates" subtitle="First-time pass rate per quiz" empty={quiz.length === 0}>
-                <BarChart data={quiz} margin={{ left: -10, right: 8 }}>
-                  <CartesianGrid vertical={false} stroke={GRID_STROKE} />
-                  <XAxis dataKey="quiz" tick={{ ...tick, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
-                  <YAxis domain={[0, 100]} tick={tick} axisLine={false} tickLine={false} unit="%" />
+              <ChartCard title="Quiz first-attempt pass rates" subtitle="Share of employees who passed on their first try, per quiz" empty={quiz.length === 0}>
+                <BarChart data={quiz} layout="vertical" margin={{ left: 4, right: 16 }}>
+                  <CartesianGrid horizontal={false} stroke={GRID_STROKE} />
+                  <XAxis type="number" domain={[0, 100]} tick={tick} axisLine={false} tickLine={false} unit="%" />
+                  <YAxis type="category" dataKey="quiz" width={150} tick={{ ...tick, fontSize: 10 }} axisLine={false} tickLine={false} interval={0} />
                   <Tooltip cursor={{ fill: 'rgba(0,220,160,0.08)' }} content={<ChartTooltip suffix="%" />} />
-                  <Bar dataKey="passRate" name="Pass rate" fill={AURORA.teal} radius={[6, 6, 0, 0]} barSize={40} />
+                  <Bar dataKey="passRate" name="First-attempt pass rate" fill={AURORA.teal} radius={[0, 6, 6, 0]} barSize={14} />
                 </BarChart>
               </ChartCard>
             </div>

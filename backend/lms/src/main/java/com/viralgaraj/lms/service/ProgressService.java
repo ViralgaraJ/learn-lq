@@ -72,18 +72,21 @@ public class ProgressService {
             throw new BadRequestException("Quiz does not belong to course " + courseSlug);
         }
 
-        BigDecimal scorePct;
-        boolean passed;
-        if (req.answers() != null && !req.answers().isEmpty()) {
-            // Authoritative: re-grade server-side.
-            QuizService.GradeResult result = quizService.grade(quiz, req.answers());
-            scorePct = result.scorePct();
-            passed = result.passed();
-        } else {
-            // Advisory fallback when raw answers are not supplied.
-            scorePct = req.scorePct() != null ? req.scorePct() : BigDecimal.ZERO;
-            passed = req.passed() != null ? req.passed() : false;
+        // The quiz belongs to a lesson the employee can open, whose video they have watched.
+        Section section = quiz.getSection();
+        assertAccessible(user, course, section);
+        boolean videoWatched = videoProgressRepository.findByUserAndSection(user, section)
+                .map(VideoProgress::isCompleted).orElse(false);
+        if (!videoWatched) {
+            throw new BadRequestException("Watch the lesson video before taking its quiz.");
         }
+        if (req.answers() == null || req.answers().isEmpty()) {
+            throw new BadRequestException("Answer the questions to submit the quiz.");
+        }
+        // Graded here against the answer key; any score the browser sends is ignored.
+        QuizService.GradeResult result = quizService.grade(quiz, req.answers());
+        BigDecimal scorePct = result.scorePct();
+        boolean passed = result.passed();
 
         int attemptNumber = attemptRepository.countByUserAndQuiz(user, quiz) + 1;
         attemptRepository.save(QuizAttempt.builder()

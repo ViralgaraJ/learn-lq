@@ -13,14 +13,16 @@ interface ChartTooltipProps {
   label?: string | number;
   /** Appended to each value, e.g. "%". */
   suffix?: string;
+  /** Turns the axis value into the heading shown, e.g. "P1" into the course title. */
+  labelFormatter?: (label: string | number) => string | number;
 }
 
 /** Cinematic tooltip matching the panel/border/text tokens. */
-export function ChartTooltip({ active, payload, label, suffix = '' }: ChartTooltipProps) {
+export function ChartTooltip({ active, payload, label, suffix = '', labelFormatter }: ChartTooltipProps) {
   if (!active || !payload || payload.length === 0) return null;
   return (
     <div className="rounded-cin border border-border2 bg-panel2 px-3 py-2 shadow-glow backdrop-blur-lg">
-      {label != null && <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">{label}</div>}
+      {label != null && <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">{labelFormatter ? labelFormatter(label) : label}</div>}
       <ul className="space-y-0.5">
         {payload.map((p, i) => (
           <li key={i} className="flex items-center gap-2 text-[12px] font-semibold text-text">

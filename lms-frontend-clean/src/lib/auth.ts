@@ -5,7 +5,7 @@ import GoogleProvider from 'next-auth/providers/google';
 import AzureADProvider from 'next-auth/providers/azure-ad';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import type { UserRole } from '@/types';
-import { DEVICE_ID_COOKIE, SESSION_REVOKED_HEADER, encodeSessionLimit } from '@/lib/deviceSession';
+import { DEVICE_ID_COOKIE, SESSION_REVOKED_HEADER, encodeSessionLimit, encodeThrottled } from '@/lib/deviceSession';
 
 /**
  * Server-side base URL for the Spring Boot backend. authOptions and the BFF
@@ -23,6 +23,8 @@ const BACKEND_URL =
  */
 function clientContext(): { deviceId: string | undefined; headers: Record<string, string> } {
   const out: Record<string, string> = { 'Content-Type': 'application/json' };
+  // Proves to the backend that single sign-on calls come from this server.
+  if (process.env.INTERNAL_API_KEY) out['X-Internal-Key'] = process.env.INTERNAL_API_KEY;
   let deviceId: string | undefined;
   try {
     const h = headers();
@@ -107,6 +109,10 @@ export const authOptions: NextAuthOptions = {
               message: body.message, maxDevices: body.maxDevices, devices: body.devices ?? [],
             }));
           }
+        }
+        if (res.status === 429) {
+          const body = await res.json().catch(() => null);
+          throw new Error(encodeThrottled(body?.message ?? 'Too many failed sign-in attempts. Try again later.'));
         }
         if (!res.ok) return null;
 

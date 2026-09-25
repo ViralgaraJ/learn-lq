@@ -5,11 +5,12 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import type { UserRole } from '@/types';
 
-// Role → allowed path prefixes
+// Role → its own dashboard area. A bare '/dashboard' prefix must never be listed: it would
+// match every area and let any role open another role's pages.
 const ROLE_PATHS: Record<UserRole, string[]> = {
-  ADMIN: ['/dashboard/admin', '/dashboard'],
-  HR: ['/dashboard/hr', '/dashboard'],
-  EMPLOYEE: ['/dashboard/employee', '/dashboard'],
+  ADMIN: ['/dashboard/admin'],
+  HR: ['/dashboard/hr'],
+  EMPLOYEE: ['/dashboard/employee'],
 };
 
 // Role → default redirect after login
@@ -192,7 +193,7 @@ export default withAuth(
     // Role-based access control
     if (pathname.startsWith('/dashboard')) {
       const allowed = ROLE_PATHS[role] ?? [];
-      const isAllowed = allowed.some((p) => pathname.startsWith(p));
+      const isAllowed = allowed.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
       if (!isAllowed) {
         return proceed(NextResponse.redirect(new URL(ROLE_HOME[role], req.url)));

@@ -211,10 +211,10 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public UserResponse me(String email) {
-        return userRepository.findByEmailIgnoreCase(email)
+    public UserResponse me(java.util.UUID userId) {
+        return userRepository.findById(userId)
                 .map(UserResponse::from)
-                .orElseThrow(() -> ResourceNotFoundException.of("User", email));
+                .orElseThrow(() -> ResourceNotFoundException.of("User", userId));
     }
 
     /**

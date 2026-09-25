@@ -1,6 +1,7 @@
 package com.viralgaraj.lms.controller;
 
 import com.viralgaraj.lms.domain.enums.Audience;
+import com.viralgaraj.lms.dto.AlertDtos.AlertPage;
 import com.viralgaraj.lms.dto.AlertDtos.AlertResponse;
 import com.viralgaraj.lms.dto.BroadcastDtos.BroadcastResponse;
 import com.viralgaraj.lms.dto.BroadcastDtos.CreateBroadcastRequest;
@@ -34,9 +35,18 @@ public class NotificationController {
      * Deadline alerts (overdue / about-to-overdue lessons) for the caller:
      * an employee gets their own; HR gets their whole company; admin gets all.
      */
+    /** Most urgent first; HR / admin lists are capped (see {@link #alertPage}). */
     @GetMapping("/alerts")
-    public List<AlertResponse> alerts(@RequestParam(required = false) UUID companyId) {
-        return alertNotificationService.alertsForCurrentUser(companyId);
+    public List<AlertResponse> alerts(@RequestParam(required = false) UUID companyId,
+                                      @RequestParam(required = false) Integer limit) {
+        return alertNotificationService.alertPage(companyId, limit).items();
+    }
+
+    /** The most urgent alerts plus totals for all of them: what large-company views page through. */
+    @GetMapping("/alerts/page")
+    public AlertPage alertPage(@RequestParam(required = false) UUID companyId,
+                               @RequestParam(required = false) Integer limit) {
+        return alertNotificationService.alertPage(companyId, limit);
     }
 
     /** Admin: how many active accounts a broadcast to this audience/company would reach. */

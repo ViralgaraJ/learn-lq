@@ -42,6 +42,7 @@ public class DataSeeder implements ApplicationRunner {
     private final UserRepository userRepository;
     private final PresenterRepository presenterRepository;
     private final CourseRepository courseRepository;
+    private final CompanyCourseRepository companyCourseRepository;
     private final QuizRepository quizRepository;
     private final SectionRepository sectionRepository;
     private final VideoProgressRepository videoProgressRepository;
@@ -371,6 +372,9 @@ public class DataSeeder implements ApplicationRunner {
         for (Co co : companies) {
             Company company = companyRepository.save(Company.builder()
                     .name(co.name()).domain(co.domain()).active(true).build());
+            // Demo companies get the whole catalogue, so HR and employees have courses to see.
+            courseRepository.findAllByOrderByPhaseAsc().forEach(course -> companyCourseRepository.save(
+                    CompanyCourse.builder().company(company).course(course).build()));
 
             Map<String, Department> departments = new LinkedHashMap<>();
             Department peopleOps = departmentProvisioner.addByName(company, "People Operations");

@@ -7,6 +7,8 @@ import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.enums.ContentStatus;
+import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.dto.ProgressDtos.SubmitAttemptRequest;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
@@ -126,14 +128,24 @@ class ProgressServiceTest {
                 .isInstanceOf(BadRequestException.class);
     }
 
-    @Test
-    void submitAttemptGradesAndPersists() {
-        Course course = Fixtures.course("c", 1, null, 2);
+    /** A lesson-1 quiz whose lesson is open to the user, with its video watched or not. */
+    private Quiz openLessonQuiz(Course course, boolean videoWatched) {
         Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Q", 60,
                 com.viralgaraj.lms.domain.enums.QuizQuestionType.single, List.of(Fixtures.option("A", true)));
         stubUserAndCourse(course);
-        stubEmptyProgress(course);
         when(quizRepository.findById(quiz.getId())).thenReturn(Optional.of(quiz));
+        when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().minusDays(30));
+        when(videoProgressRepository.findByUserAndSection(user, course.getSections().get(0))).thenReturn(Optional.of(
+                VideoProgress.builder().user(user).section(course.getSections().get(0))
+                        .status(videoWatched ? ContentStatus.COMPLETED : ContentStatus.IN_PROGRESS).build()));
+        return quiz;
+    }
+
+    @Test
+    void submitAttemptGradesAndPersists() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Quiz quiz = openLessonQuiz(course, true);
+        stubEmptyProgress(course);
         when(attemptRepository.countByUserAndQuiz(user, quiz)).thenReturn(0);
         when(quizService.grade(any(), any())).thenReturn(new QuizService.GradeResult(BigDecimal.valueOf(100), true));
 
@@ -141,6 +153,41 @@ class ProgressServiceTest {
                 quiz.getId().toString(), null, null, Map.of("q", List.of("o")));
         progressService.submitAttempt(user.getId(), "c", req);
         verify(attemptRepository).save(any());
+    }
+
+    @Test
+    void aClaimedScoreWithoutAnswersIsRefused() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Quiz quiz = openLessonQuiz(course, true);
+
+        SubmitAttemptRequest req = new SubmitAttemptRequest(quiz.getId().toString(), BigDecimal.valueOf(100), true, null);
+        assertThatThrownBy(() -> progressService.submitAttempt(user.getId(), "c", req))
+                .isInstanceOf(BadRequestException.class);
+        verify(attemptRepository, never()).save(any());
+    }
+
+    @Test
+    void theClientsScoreIsIgnoredInFavourOfTheServersGrade() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Quiz quiz = openLessonQuiz(course, true);
+        stubEmptyProgress(course);
+        when(quizService.grade(any(), any())).thenReturn(new QuizService.GradeResult(BigDecimal.ZERO, false));
+
+        progressService.submitAttempt(user.getId(), "c", new SubmitAttemptRequest(
+                quiz.getId().toString(), BigDecimal.valueOf(100), true, Map.of("q", List.of("wrong"))));
+        verify(attemptRepository).save(org.mockito.ArgumentMatchers.argThat(a -> !a.isPassed() && a.getScorePct().signum() == 0));
+    }
+
+    @Test
+    void aQuizCannotBeTakenBeforeItsVideoIsWatched() {
+        Course course = Fixtures.course("c", 1, null, 2);
+        Quiz quiz = openLessonQuiz(course, false);
+
+        assertThatThrownBy(() -> progressService.submitAttempt(user.getId(), "c", new SubmitAttemptRequest(
+                quiz.getId().toString(), null, null, Map.of("q", List.of("o")))))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("Watch the lesson video");
+        verify(attemptRepository, never()).save(any());
     }
 
     @Test

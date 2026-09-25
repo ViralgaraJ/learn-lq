@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.TestSecurity;
 import com.viralgaraj.lms.domain.Company;
@@ -57,6 +58,29 @@ class AnalyticsServiceTest {
 
     private EmployeeSummaryView view(User u, String status, int percent, int overdue, CourseProgressView... perCourse) {
         return new EmployeeSummaryView(u, List.of(perCourse), percent, overdue, status);
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    @SuppressWarnings("unchecked")
+    void batchSummaries() {
+        // The service summarizes everyone at once; answer from the per-employee stubs.
+        lenient().when(progressCalculationService.summarizeAll(any(), any(), any())).thenAnswer(inv ->
+                ((List<User>) inv.getArgument(0)).stream()
+                        .map(u -> progressCalculationService.summarize(u, inv.getArgument(1), inv.getArgument(2)))
+                        .toList());
+    }
+
+    /** Completion times the velocity query returns: only the requested users, since the given instant. */
+    @SuppressWarnings("unchecked")
+    private void stubCompletions(List<VideoProgress> completed) {
+        when(videoProgressRepository.findCompletionTimes(any(), any())).thenAnswer(inv -> {
+            java.util.Collection<java.util.UUID> ids = inv.getArgument(0);
+            Instant since = inv.getArgument(1);
+            return completed.stream()
+                    .filter(vp -> ids.contains(vp.getUser().getId()) && !vp.getCompletedAt().isBefore(since))
+                    .map(vp -> new Object[] {vp.getUser().getId(), vp.getCompletedAt()})
+                    .toList();
+        });
     }
 
     /** Stub the admin's "all employees" fetch + per-employee summaries. */
@@ -185,7 +209,7 @@ class AnalyticsServiceTest {
         User a = Fixtures.employee(acme, "Ann");
         Section s = Fixtures.course("c", 1, null, 1).getSections().get(0);
         when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
-        when(videoProgressRepository.findAll()).thenReturn(List.of(
+        stubCompletions(List.of(
                 Fixtures.completedVideo(a, s, Instant.now())));   // this week
 
         List<VelocityPoint> points = analyticsService.velocity(null, null, 8);
@@ -240,7 +264,7 @@ class AnalyticsServiceTest {
         User a = Fixtures.employee(acme, "Ann");
         Section s = Fixtures.course("c", 1, null, 1).getSections().get(0);
         when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a));
-        when(videoProgressRepository.findAll()).thenReturn(List.of(
+        stubCompletions(List.of(
                 Fixtures.completedVideo(a, s, Instant.now().minus(java.time.Duration.ofDays(4)))));
 
         List<VelocityPoint> points = analyticsService.velocity(null, null, 8);

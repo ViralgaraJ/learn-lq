@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, Compass } from 'lucide-react';
 
 import { LMSLogo } from '@/components/ui/LMSLogo';
-import { Button, Card } from '@/components/ui';
+import { Card } from '@/components/ui';
 
 export default function NotFound() {
   return (
@@ -23,16 +23,18 @@ export default function NotFound() {
             </p>
             <h1 className="font-display text-xl font-extrabold text-text">Page not found</h1>
             <p className="text-sm font-medium leading-relaxed text-text2">
-              We couldn&apos;t find what you were looking for. The link may have moved, or the
-              course you opened no longer exists.
+              We couldn&apos;t find what you were looking for. The link may have moved, or what
+              you opened no longer exists.
             </p>
           </div>
 
-          <Link href="/dashboard/employee" className="block">
-            <Button className="w-full">
-              <ArrowLeft size={14} />
-              Back to my courses
-            </Button>
+          {/* /dashboard sends each role to its own home (see middleware). */}
+          <Link
+            href="/dashboard"
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-cin bg-gradient-to-r from-cyan to-violet px-4 font-display text-sm font-bold text-white shadow-glow transition-all hover:from-cyan/90 hover:to-violet/90 hover:shadow-glow-lg"
+          >
+            <ArrowLeft size={14} />
+            Back to dashboard
           </Link>
         </Card>
       </div>

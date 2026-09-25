@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8081/auth/refresh -H 'Content-Type: application/json' -d '{\"refreshToken\":\"8nTdVVIDYXyIUT00PWNadgzsOTolfzfOfWclW_rwMPE\"}')",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" \"http://localhost:8081/auth/me?email=hr@acme.com\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/auth/registration-status)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8081/auth/registration-companies)",
+      "Read(//tmp/**)",
+      "Bash(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8081/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"hr@acme.com\",\"password\":\"wrongpassword\"}')",
+      "Bash(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8081/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"nobody@nowhere.com\",\"password\":\"password\"}')",
+      "Bash(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8081/auth/refresh -H 'Content-Type: application/json' -d '{\"refreshToken\":\"invalid.token.here\"}')",
+      "Bash(curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/schedules/__TRACKED_VAR__ -H 'Authorization: Bearer __TRACKED_VAR__')"
+    ]
+  }
+}

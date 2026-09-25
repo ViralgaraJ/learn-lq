@@ -5,7 +5,6 @@ import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.User;
-import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.dto.AnalyticsDtos.*;
 import com.viralgaraj.lms.repository.CompanyRepository;
@@ -198,13 +197,16 @@ public class AnalyticsService {
             weekStarts.add(today.minusDays(7L * i + 6));
         }
 
-        Set<UUID> scopeIds = scopedEmployeeIds(companyId, department);
-        List<Instant> completions = videoProgressRepository.findAll().stream()
-                .filter(VideoProgress::isCompleted)
-                .filter(vp -> vp.getUser() != null && scopeIds.contains(vp.getUser().getId()))
-                .map(VideoProgress::getCompletedAt)
-                .filter(java.util.Objects::nonNull)
-                .toList();
+        // Only the in-scope employees' completions inside the charted weeks.
+        List<UUID> scopeIds = new ArrayList<>(scopedEmployeeIds(companyId, department));
+        Instant since = weekStarts.get(0).atStartOfDay(zone).toInstant();
+        List<Instant> completions = new ArrayList<>();
+        for (int i = 0; i < scopeIds.size(); i += 5_000) {
+            for (Object[] row : videoProgressRepository.findCompletionTimes(
+                    scopeIds.subList(i, Math.min(scopeIds.size(), i + 5_000)), since)) {
+                completions.add((Instant) row[1]);
+            }
+        }
 
         List<VelocityPoint> points = new ArrayList<>();
         for (int i = 0; i < weekStarts.size(); i++) {
@@ -267,8 +269,7 @@ public class AnalyticsService {
     private List<EmployeeSummaryView> summaries(UUID companyId, String department) {
         List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
         LocalDate today = LocalDate.now();
-        return scopedEmployees(companyId, department).stream()
-                .map(u -> progressCalculationService.summarize(u, courses, today)).toList();
+        return progressCalculationService.summarizeAll(scopedEmployees(companyId, department), courses, today);
     }
 
     /**

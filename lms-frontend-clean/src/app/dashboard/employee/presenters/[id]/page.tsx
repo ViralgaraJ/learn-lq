@@ -9,6 +9,7 @@ import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import type { Presenter, PresenterSocial } from '@/data/presenters';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
+import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
   params: { id: string };
@@ -35,6 +36,7 @@ export default async function PresenterRoute({ params }: PageProps) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-5 py-1">
+      <BreadcrumbLabel text={presenter.name} />
       <Link href="/dashboard/employee" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
         <ArrowLeft size={13} />
         Back to my courses

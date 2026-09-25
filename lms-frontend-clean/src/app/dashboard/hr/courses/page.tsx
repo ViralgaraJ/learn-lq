@@ -2,10 +2,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AlertOctagon, BookOpen, CheckCircle2, ChevronRight, TrendingUp } from 'lucide-react';
 
-import { Badge, Card, PageHeader, SectionStatusBadge, StatCard, type BadgeTone } from '@/components/ui';
-import { buildSectionViews, type Course, type SectionView } from '@/data/courses';
+import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline';
+import { Badge, Card, PageHeader, StatCard, type BadgeTone } from '@/components/ui';
+import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import { rollupCourse, type EmployeeRecord } from '@/data/employees';
+import { lessonTeamStatus, rollupCourse, type EmployeeRecord } from '@/data/employees';
 import { serverGet } from '@/lib/server/api';
 
 export const metadata: Metadata = { title: 'Course Schedule' };
@@ -25,7 +26,7 @@ export default async function HRCoursesPage() {
     <div className="space-y-5 py-1">
       <PageHeader
         title="Course Schedule"
-        subtitle="Drip-release timelines, deadlines, and team completion for every course assigned to your company."
+        subtitle="Team progress on every course assigned to your company. Each employee is measured on their own release schedule."
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -37,7 +38,7 @@ export default async function HRCoursesPage() {
 
       <ul className="space-y-4">
         {courses.map((course, idx) => {
-          const views = buildSectionViews(course);
+          const lessons = lessonTeamStatus(course, employees);
           const rollup = rollups[idx];
           const Icon = getCourseIcon(course.slug);
           const status: { tone: BadgeTone; label: string } =
@@ -69,7 +70,7 @@ export default async function HRCoursesPage() {
                 </Link>
 
                 <div className="px-5 pb-5">
-                  <ScheduleTimeline views={views} />
+                  <LessonTeamTimeline rows={lessons} className="rounded-cin border border-border bg-cyan-dimmer p-4" />
                 </div>
               </Card>
             </li>
@@ -78,30 +79,4 @@ export default async function HRCoursesPage() {
       </ul>
     </div>
   );
-}
-
-function ScheduleTimeline({ views }: { views: SectionView[] }) {
-  return (
-    <div className="rounded-cin border border-border bg-cyan-dimmer p-4">
-      <div className="mb-3 flex items-center justify-between text-[10.5px] font-extrabold uppercase tracking-wider text-text3">
-        <span>Section</span>
-        <span>Unlocks → Deadline</span>
-      </div>
-      <ul className="space-y-2">
-        {views.map((view) => (
-          <li key={view.id} className="grid grid-cols-[1fr_auto] items-center gap-3 sm:grid-cols-[1fr_auto_auto]">
-            <span className="truncate text-[12.5px] font-semibold text-text2">{view.id}. {view.title}</span>
-            <span className="hidden text-[11.5px] font-semibold tabular-nums text-text3 sm:inline">
-              {formatShortDate(view.unlockAt)} → {formatShortDate(view.deadlineAt)}
-            </span>
-            <SectionStatusBadge timing={view} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function formatShortDate(date: Date): string {
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }

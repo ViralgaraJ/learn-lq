@@ -4,6 +4,7 @@ import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.dto.AuthDtos.*;
 import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.service.AuthService;
+import com.viralgaraj.lms.service.LoginThrottle;
 import com.viralgaraj.lms.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -19,12 +20,23 @@ public class AuthController {
 
     private final AuthService authService;
     private final RegisterRateLimiter registerRateLimiter;
+    private final InternalCallGuard internalCallGuard;
+    private final LoginThrottle loginThrottle;
     private final com.viralgaraj.lms.service.PlatformSettingsService platformSettingsService;
     private final com.viralgaraj.lms.service.CompanyService companyService;
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
-        return authService.login(req, clientUserAgent(http), clientKey(http));
+        String client = clientKey(http);
+        loginThrottle.check(req.email(), client);
+        try {
+            AuthResultResponse result = authService.login(req, clientUserAgent(http), client);
+            loginThrottle.recordSuccess(req.email());
+            return result;
+        } catch (UnauthorizedException wrongCredentials) {
+            loginThrottle.recordFailure(req.email(), client);
+            throw wrongCredentials;
+        }
     }
 
     /** Public: lets the sign-up page say up front whether self-registration is open. */
@@ -64,14 +76,20 @@ public class AuthController {
         return http.getRemoteAddr();
     }
 
+    /**
+     * Called only by the frontend server after the identity provider has verified the user,
+     * so it must prove it is that server: it trusts the email it is given.
+     */
     @PostMapping("/oauth-callback")
     public AuthResultResponse oauthCallback(@Valid @RequestBody OAuthCallbackRequest req, HttpServletRequest http) {
+        internalCallGuard.assertInternal(http);
         return authService.oauthCallback(req, clientUserAgent(http), clientKey(http));
     }
 
+    /** The signed-in user's own account. */
     @GetMapping("/me")
-    public UserResponse me(@RequestParam String email) {
-        return authService.me(email);
+    public UserResponse me(@AuthenticationPrincipal AuthPrincipal principal) {
+        return authService.me(requireAuth(principal).userId());
     }
 
     @PostMapping("/refresh")

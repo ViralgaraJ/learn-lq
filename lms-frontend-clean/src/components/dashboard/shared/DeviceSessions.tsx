@@ -8,6 +8,12 @@ import { Badge, Button, Card, Field, Select } from '@/components/ui';
 import { sessionApi, type DeviceSession, type SessionEvent, type UserSessions } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
+/** " · 203.0.113.7" for a real address; nothing for the server's own loopback (local development). */
+function shownIp(ip?: string | null): string {
+  if (!ip || ip === '::1' || ip.startsWith('127.') || ip === '::ffff:127.0.0.1') return '';
+  return ` · ${ip}`;
+}
+
 // ─── Shared bits ─────────────────────────────────────────────────────────────
 
 function ago(iso: string): string {
@@ -47,7 +53,7 @@ function DeviceRow({ s, busy, onSignOut, signOutLabel = 'Sign out' }: {
           {s.current && <Badge tone="teal" dot>This device</Badge>}
         </div>
         <p className="text-[11.5px] font-medium text-text3">
-          {s.current ? 'Active now' : ago(s.lastSeenAt)} · {signedIn(s.createdAt)}{s.ip ? ` · ${s.ip}` : ''}
+          {s.current ? 'Active now' : ago(s.lastSeenAt)} · {signedIn(s.createdAt)}{shownIp(s.ip)}
         </p>
       </div>
       {onSignOut && (
@@ -272,7 +278,7 @@ export function UserDevicesPanel({ userId, canEditLimit }: { userId: string; can
                   {describe(e)}
                 </span>
                 <span className="block text-[11px] font-medium text-text3">
-                  {e.deviceLabel ?? 'Unknown device'}{e.ip ? ` · ${e.ip}` : ''}
+                  {e.deviceLabel ?? 'Unknown device'}{shownIp(e.ip)}
                 </span>
               </span>
               <span className="shrink-0 text-[11px] font-semibold text-text3">

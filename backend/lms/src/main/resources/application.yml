@@ -66,6 +66,14 @@ management:
 app:
   # Base URL of the frontend, used to build invite/reset links in emails.
   frontend-url: ${FRONTEND_URL:http://localhost:3000}
+  # Shared secret the frontend server sends on server-to-server calls (single sign-on).
+  # Unset = single sign-on is switched off. Use a long random value in production.
+  internal-api-key: ${INTERNAL_API_KEY:}
+  login:
+    # Wrong passwords allowed per account, and per network address, in the window.
+    max-failures-per-account: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:5}
+    max-failures-per-client: ${LOGIN_MAX_FAILURES_PER_CLIENT:50}
+    window-minutes: ${LOGIN_WINDOW_MINUTES:15}
   mail:
     # When false (or SMTP host unset), emails are logged instead of sent.
     enabled: ${MAIL_ENABLED:false}

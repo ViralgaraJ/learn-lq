@@ -39,7 +39,11 @@ public class ProgressController {
                                                         @PathVariable String courseSlug,
                                                         @Valid @RequestBody MarkVideoRequest req,
                                                         @AuthenticationPrincipal AuthPrincipal principal) {
-        assertSelfOrPrivileged(principal, userId);
+        // Videos complete by being watched (see VideoService.heartbeat). Only an admin may
+        // record one as watched by hand, e.g. for a session attended in person.
+        if (principal == null || principal.role() != Role.ADMIN) {
+            throw new AccessDeniedException("Lesson videos are completed by watching them.");
+        }
         return progressService.markVideoComplete(userId, courseSlug, req.sectionId());
     }
 
@@ -48,7 +52,10 @@ public class ProgressController {
                                                     @PathVariable String courseSlug,
                                                     @Valid @RequestBody SubmitAttemptRequest req,
                                                     @AuthenticationPrincipal AuthPrincipal principal) {
-        assertSelfOrPrivileged(principal, userId);
+        // A quiz attempt is the employee's own work: nobody submits one for someone else.
+        if (principal == null || !principal.userId().equals(userId)) {
+            throw new AccessDeniedException("You can only take quizzes for yourself.");
+        }
         return progressService.submitAttempt(userId, courseSlug, req);
     }
 

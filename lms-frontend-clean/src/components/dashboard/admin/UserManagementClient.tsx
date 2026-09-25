@@ -12,7 +12,7 @@ import {
 
 import {
   Avatar, Badge, Button, Card, Drawer, Field, IconButton, Input, PageHeader, Select, StatCard, Switch,
-  type BadgeTone,
+  Modal, type BadgeTone,
 } from '@/components/ui';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
@@ -891,15 +891,7 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
   const failures = result?.rows.filter((r) => !r.created) ?? [];
 
   return (
-    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
-      <Card glow padding="none" className="w-full max-w-[520px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-border px-6 py-5">
-          <div>
-            <h3 className="font-display text-lg font-extrabold text-text">Import employees from CSV</h3>
-            <p className="mt-0.5 text-[12.5px] font-medium text-text2">Creates Employee accounts (not HR/Admin) in the selected company.</p>
-          </div>
-          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
-        </div>
+    <Modal title="Import employees from CSV" subtitle={<>Creates Employee accounts (not HR/Admin) in the selected company.</>} onClose={onClose} className="max-w-[520px]">
         <div className="space-y-4 px-6 py-5">
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
 
@@ -973,8 +965,7 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
             )}
           </div>
         </div>
-      </Card>
-    </div>
+    </Modal>
   );
 }
 

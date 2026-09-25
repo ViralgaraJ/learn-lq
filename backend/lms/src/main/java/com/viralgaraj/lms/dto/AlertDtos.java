@@ -6,6 +6,13 @@ public final class AlertDtos {
     private AlertDtos() {
     }
 
+    /**
+     * The most urgent alerts, capped for large companies, with totals for all of them.
+     * {@code items} is at most the requested limit; the counts cover every alert.
+     */
+    public record AlertPage(java.util.List<AlertResponse> items, int total, int overdue, int dueSoon) {
+    }
+
     public record AlertResponse(
             String id,
             /** "overdue" | "due-soon" */

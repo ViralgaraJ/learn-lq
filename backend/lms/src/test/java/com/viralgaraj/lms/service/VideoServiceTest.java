@@ -4,6 +4,7 @@ import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
@@ -71,7 +72,9 @@ class VideoServiceTest {
         when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
         when(sectionRepository.findByCourseAndPosition(course, position)).thenReturn(Optional.of(section));
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        lenient().when(scheduleRepository.findById(user.getId())).thenReturn(Optional.empty()); // fall back to course default
+        // The employee's program starts on the date the test's course was built with.
+        lenient().when(scheduleRepository.findById(user.getId())).thenReturn(Optional.of(EmployeeSchedule.builder()
+                .userId(user.getId()).programStartDate(course.getDefaultStartDate()).build()));
     }
 
     private VideoAsset readyAsset(Section section) {

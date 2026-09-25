@@ -18,3 +18,7 @@ lms-frontend-clean/tsconfig.tsbuildinfo
 
 # Java / Maven
 backend/lms/target/
+
+# Playwright end-to-end test output
+lms-frontend-clean/e2e-report/
+lms-frontend-clean/e2e-results/

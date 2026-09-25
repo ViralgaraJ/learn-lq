@@ -40,10 +40,18 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Not signed in → 401 (signed in but not allowed stays 403).
+                .exceptionHandling(e -> e.authenticationEntryPoint(
+                        new org.springframework.security.web.authentication.HttpStatusEntryPoint(
+                                org.springframework.http.HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**").permitAll()
-                        .requestMatchers("/actuator/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/courses/**", "/presenters/**").permitAll()
+                        // Public: signing in, signing up and the emailed-link flows. The
+                        // /auth/me* endpoints act on the signed-in user, so they are not.
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register", "/auth/refresh",
+                                "/auth/logout", "/auth/oauth-callback", "/auth/invite/accept",
+                                "/auth/password/reset-request", "/auth/password/reset", "/auth/me/email/confirm").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/auth/registration-status", "/auth/registration-companies").permitAll()
+                        .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

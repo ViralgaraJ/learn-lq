@@ -24,11 +24,13 @@ public class EmployeeController {
     private final EmployeeService employeeService;
 
     @GetMapping
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public List<EmployeeResponse> list(@RequestParam(required = false) UUID companyId) {
         return employeeService.list(companyId);
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public EmployeeResponse get(@PathVariable UUID id) {
         return employeeService.get(id);
     }

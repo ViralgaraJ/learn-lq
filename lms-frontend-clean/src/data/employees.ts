@@ -19,6 +19,8 @@ export interface EmployeeRecord {
   companyId?: string;
   companyName?: string;
   joinedAt: string; // ISO date
+  /** HR-set start of the employee's release schedule (ISO date); falls back to joinedAt. */
+  programStartDate?: string;
   /** Section count completed per course slug. */
   completedByCourseSlug: Record<string, number>;
   /** Account status — separate from learning-progress pace (on-pace/at-risk/etc). */
@@ -177,15 +179,26 @@ export interface EmployeeCourseProgress {
   pace: 'on-pace' | 'behind' | 'not-started' | 'complete' | 'locked';
 }
 
-function deriveCourseProgress(employee: EmployeeRecord, course: Course): EmployeeCourseProgress {
+/**
+ * When this employee's release schedule for {@code course} starts: their program start
+ * (else join date) plus one week per phase after the first. The same anchor the backend
+ * uses to unlock lessons and send overdue notifications and emails (DripCalculator).
+ */
+export function employeeCourseStart(employee: Pick<EmployeeRecord, 'programStartDate' | 'joinedAt'>, course: Pick<Course, 'phase'>): string {
+  const base = employee.programStartDate ?? employee.joinedAt;
+  const [y, m, d] = base.slice(0, 10).split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 1, d + (course.phase - 1) * 7));
+  return start.toISOString().slice(0, 10);
+}
+
+function deriveCourseProgress(employee: EmployeeRecord, course: Course, now: Date): EmployeeCourseProgress {
   const completed = employee.completedByCourseSlug[course.slug] ?? 0;
   const total = course.sections.length;
   const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
-  // Status is derived against the course's own drip schedule (which the backend
-  // seeds relative to "now", so the curriculum is mid-flight). A section counts
+  // Status is derived against the employee's own release schedule. A section counts
   // as overdue only when its deadline has passed AND the employee hasn't reached
   // it yet — so keeping up with the releases reads as on-pace.
-  const views = buildSectionViews(course, new Date());
+  const views = buildSectionViews(course, now, { startDate: employeeCourseStart(employee, course) });
   const overdueCount = views.filter((v, idx) => v.status === 'overdue' && idx >= completed).length;
   const reachedIdx = completed;
   const reachedStatus: SectionStatus | undefined = views[reachedIdx]?.status;
@@ -217,8 +230,8 @@ export interface EmployeeSummary {
   status: 'on-pace' | 'at-risk' | 'completed-all';
 }
 
-export function summarizeEmployee(employee: EmployeeRecord, courses: Course[] = COURSES): EmployeeSummary {
-  const perCourse = courses.map((course) => deriveCourseProgress(employee, course));
+export function summarizeEmployee(employee: EmployeeRecord, courses: Course[] = COURSES, now: Date = new Date()): EmployeeSummary {
+  const perCourse = courses.map((course) => deriveCourseProgress(employee, course, now));
   const completedSum = perCourse.reduce((sum, c) => sum + c.completed, 0);
   const totalSum     = perCourse.reduce((sum, c) => sum + c.total, 0);
   const overallPercent = totalSum === 0 ? 0 : Math.round((completedSum / totalSum) * 100);
@@ -300,4 +313,37 @@ export function rollupCourse(course: Course, employees: EmployeeRecord[] = EMPLO
     atRiskCount,
     averagePercent: summaries.length === 0 ? 0 : Math.round(percentSum / summaries.length),
   };
+}
+
+export interface LessonTeamStatus {
+  /** 1-based lesson number and title. */
+  id: number;
+  title: string;
+  /** Employees who have finished this lesson. */
+  done: number;
+  /** Employees for whom this lesson is past its deadline and not finished. */
+  overdue: number;
+  /** Employees for whom this lesson hasn't been released yet. */
+  notReleased: number;
+  total: number;
+}
+
+/**
+ * Where the team stands on each lesson of {@code course}, with every employee measured
+ * on their own release schedule (see {@link employeeCourseStart}).
+ */
+export function lessonTeamStatus(course: Course, employees: EmployeeRecord[], now: Date = new Date()): LessonTeamStatus[] {
+  const rows: LessonTeamStatus[] = course.sections.map((s, idx) => ({
+    id: idx + 1, title: s.title, done: 0, overdue: 0, notReleased: 0, total: employees.length,
+  }));
+  for (const employee of employees) {
+    const completed = employee.completedByCourseSlug[course.slug] ?? 0;
+    const views = buildSectionViews(course, now, { startDate: employeeCourseStart(employee, course) });
+    views.forEach((v, idx) => {
+      if (idx < completed) rows[idx].done++;
+      else if (v.status === 'overdue') rows[idx].overdue++;
+      else if (v.status === 'locked') rows[idx].notReleased++;
+    });
+  }
+  return rows;
 }

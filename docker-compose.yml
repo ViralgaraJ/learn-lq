@@ -52,6 +52,8 @@ services:
       # Email (invite + password reset). Fill MAIL_* in custom/.env and set
       # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged.
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      # Shared secret for frontend-server-to-backend calls (single sign-on). Must match the frontend's.
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-docker-dev-internal-key-change-me}
       MAIL_ENABLED: ${MAIL_ENABLED:-false}
       # live = email every real user (production). sandbox = only MAIL_SANDBOX_ALLOW
       # (comma-separated addresses or @domains) is emailed. Demo accounts never are.
@@ -101,6 +103,7 @@ services:
       # Server-side URL the BFF proxy + NextAuth use to reach the backend over the
       # internal Docker network (service name `backend`, container port 8080).
       BACKEND_INTERNAL_URL: http://backend:8080
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-docker-dev-internal-key-change-me}
     ports:
       - "3000:3000"
     depends_on:

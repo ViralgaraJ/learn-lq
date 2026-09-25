@@ -1,6 +1,7 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.domain.Course;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.Section;
@@ -49,6 +50,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class VideoService {
 
+    /** Seconds the first heartbeat of a lesson may credit (about one player heartbeat interval). */
+    private static final double FIRST_BEAT_ALLOWANCE_SEC = 10;
+
+
     private final CourseRepository courseRepository;
     private final SectionRepository sectionRepository;
     private final UserRepository userRepository;
@@ -90,9 +95,11 @@ public class VideoService {
         }
 
         LocalDate today = LocalDate.now();
-        LocalDate effStart = scheduleRepository.findById(user.getId())
-                .map(s -> DripCalculator.effectiveStart(s.getProgramStartDate(), course.getPhase()))
-                .orElse(course.getDefaultStartDate());
+        // Same anchor as ProgressCalculationService.programStartDate: the HR-set start, else the join date.
+        LocalDate programStart = scheduleRepository.findById(user.getId())
+                .map(EmployeeSchedule::getProgramStartDate)
+                .orElse(user.getJoinedAt());
+        LocalDate effStart = DripCalculator.effectiveStart(programStart, course.getPhase());
 
         SectionStatus st = DripCalculator.status(effStart, idx,
                 course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
@@ -126,22 +133,27 @@ public class VideoService {
         Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
         User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
         VideoAsset asset = videoAssetRepository.findBySection(section).orElseThrow(() -> notFound("Video"));
+        // Same gate as playback: no watch time for a lesson that isn't open yet.
+        assertUnlocked(user, course, section);
 
         BigDecimal duration = asset.getDurationSeconds() != null ? asset.getDurationSeconds() : BigDecimal.ZERO;
 
-        VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section)
-                .orElseGet(() -> VideoProgress.builder().user(user).section(section).build());
+        // One heartbeat at a time per (user, lesson): the row is locked until this
+        // transaction commits, so a burst of parallel requests is applied in sequence
+        // and each one sees the time the previous one was recorded.
+        boolean firstBeat = videoProgressRepository.insertIfAbsent(user.getId(), section.getId()) > 0;
+        VideoProgress vp = videoProgressRepository.lockByUserAndSection(user, section).orElseThrow(() -> notFound("Progress"));
 
         BigDecimal prevFurthest = vp.getFurthestPositionSeconds();
-        // Anti-cheat: furthest-watched may not jump ahead faster than the real
-        // wall-clock time elapsed since the last heartbeat (bounded so a long gap
-        // can't grant a big jump). This makes "skip to the end via a crafted
-        // request" impossible — the lesson must actually play in real time.
+        // Anti-cheat: furthest-watched may only advance as fast as real time passes
+        // since the previous heartbeat (x1.5 for jitter, capped so a long pause grants
+        // nothing extra). No fixed allowance per request, so sending many requests
+        // earns nothing. The very first heartbeat may credit one heartbeat interval.
         Instant prevUpdate = vp.getUpdatedAt();
-        double elapsedSec = prevUpdate != null
-                ? Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0)
-                : 0;
-        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(Math.min(elapsedSec, 20) * 1.5 + 5));
+        double elapsedSec = firstBeat || prevUpdate == null
+                ? FIRST_BEAT_ALLOWANCE_SEC
+                : Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0);
+        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(Math.min(elapsedSec, 30) * 1.5));
 
         BigDecimal reported = beat.furthestPositionSec() != null ? beat.furthestPositionSec() : BigDecimal.ZERO;
         if (reported.signum() < 0) {

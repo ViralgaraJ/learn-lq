@@ -16,6 +16,28 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, UU
 
     Optional<VideoProgress> findByUserAndSection(User user, Section section);
 
+    /** (userId, sectionId) of every lesson video these users have finished: one query for many employees. */
+    @Query("SELECT vp.user.id, vp.section.id FROM VideoProgress vp WHERE vp.user.id IN :userIds "
+            + "AND vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED")
+    List<Object[]> findCompletedSectionIds(@Param("userIds") java.util.Collection<UUID> userIds);
+
+    /** (userId, completedAt) of lesson videos these users finished since {@code since}. */
+    @Query("SELECT vp.user.id, vp.completedAt FROM VideoProgress vp WHERE vp.user.id IN :userIds "
+            + "AND vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED AND vp.completedAt >= :since")
+    List<Object[]> findCompletionTimes(@Param("userIds") java.util.Collection<UUID> userIds, @Param("since") java.time.Instant since);
+
+    /** Creates the (user, lesson) row if it doesn't exist yet; a no-op when it does. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = """
+            INSERT INTO video_progress (user_id, section_id, status) VALUES (:userId, :sectionId, 'PENDING')
+            ON CONFLICT (user_id, section_id) DO NOTHING""", nativeQuery = true)
+    int insertIfAbsent(@Param("userId") UUID userId, @Param("sectionId") UUID sectionId);
+
+    /** The (user, lesson) row, locked until the transaction ends so concurrent heartbeats queue up. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT vp FROM VideoProgress vp WHERE vp.user = :user AND vp.section = :section")
+    Optional<VideoProgress> lockByUserAndSection(@Param("user") User user, @Param("section") Section section);
+
     List<VideoProgress> findByUser(User user);
 
     List<VideoProgress> findByUserAndSection_Course(User user, Course course);

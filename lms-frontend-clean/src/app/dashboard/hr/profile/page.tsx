@@ -15,9 +15,7 @@ export default async function HRProfilePage() {
   const session = await getServerSession(authOptions);
   if (!session) redirect('/auth/login');
 
-  const me = await serverGetOrNull<{ email: string; pendingEmail: string | null }>(
-    `/auth/me?email=${encodeURIComponent(session.user.email ?? '')}`,
-  );
+  const me = await serverGetOrNull<{ email: string; pendingEmail: string | null }>('/auth/me');
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-1">

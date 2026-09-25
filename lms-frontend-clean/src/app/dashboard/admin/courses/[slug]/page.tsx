@@ -6,6 +6,7 @@ import { CourseFormClient } from '@/components/dashboard/admin/CourseFormClient'
 import { CourseVideosClient } from '@/components/dashboard/admin/CourseVideosClient';
 import type { Course } from '@/data/courses';
 import { serverGetOrNull } from '@/lib/server/api';
+import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
   params: { slug: string };
@@ -22,6 +23,7 @@ export default async function AdminEditCoursePage({ params, searchParams }: Page
   if (!course) notFound();
   return (
     <>
+      <BreadcrumbLabel text={course.title} />
       <CourseFormClient mode="edit" initial={course} created={searchParams?.created === '1'}>
         <CourseVideosClient
           courseSlug={course.slug}

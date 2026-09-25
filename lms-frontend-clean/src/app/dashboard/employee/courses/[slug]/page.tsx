@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth';
 import { CoursePage } from '@/components/dashboard/employee/CoursePage';
 import type { Course } from '@/data/courses';
 import { serverGetOrNull } from '@/lib/server/api';
+import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
   params: { slug: string };
@@ -25,5 +26,10 @@ export default async function CourseRoute({ params }: PageProps) {
 
   // Per-employee drip start (HR override) is fetched client-side in CoursePage
   // via scheduleApi; it falls back to the course's default schedule.
-  return <CoursePage course={course} />;
+  return (
+    <>
+      <BreadcrumbLabel text={course.title} />
+      <CoursePage course={course} />
+    </>
+  );
 }

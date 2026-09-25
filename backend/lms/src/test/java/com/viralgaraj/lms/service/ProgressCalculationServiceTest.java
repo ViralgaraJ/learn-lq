@@ -110,10 +110,16 @@ class ProgressCalculationServiceTest {
                 .containsExactly("visible");
     }
 
+    private void startsOn(User user, LocalDate programStart) {
+        when(scheduleRepository.findById(user.getId()))
+                .thenReturn(Optional.of(EmployeeSchedule.builder().userId(user.getId()).programStartDate(programStart).build()));
+    }
+
     @Test
     void summarizeFlagsOverdueAsAtRisk() {
         User user = Fixtures.employee(acme, "Alice");
-        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2); // started long ago, nothing done
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2);
+        startsOn(user, TODAY.minusDays(30)); // started long ago, nothing done
         when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
 
         EmployeeSummaryView view = service.summarize(user, List.of(course), TODAY);
@@ -125,13 +131,40 @@ class ProgressCalculationServiceTest {
     @Test
     void summarizeLocksCoursesThatHaveNotStarted() {
         User user = Fixtures.employee(acme, "Alice");
-        Course course = Fixtures.course("c", 1, TODAY.plusDays(10), 2); // starts in the future
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2);
+        startsOn(user, TODAY.plusDays(10)); // the employee's program starts in the future
         when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
 
         EmployeeSummaryView view = service.summarize(user, List.of(course), TODAY);
         assertThat(view.totalOverdue()).isZero();
         assertThat(view.status()).isEqualTo("on-pace");
         assertThat(view.perCourse().get(0).pace()).isEqualTo("locked");
+    }
+
+    @Test
+    void summarizeMeasuresAgainstTheEmployeesOwnStartNotTheCourseDefault() {
+        // The course's default schedule started months ago, but this employee's program
+        // started today: nothing is overdue for them, matching what their lessons,
+        // notifications and deadline emails say.
+        User user = Fixtures.employee(acme, "Alice");
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(90), 4);
+        startsOn(user, TODAY);
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
+
+        EmployeeSummaryView view = service.summarize(user, List.of(course), TODAY);
+        assertThat(view.totalOverdue()).isZero();
+        assertThat(view.status()).isEqualTo("on-pace");
+        assertThat(view.perCourse().get(0).pace()).isEqualTo("not-started");
+    }
+
+    @Test
+    void laterPhasesStartAWeekPerPhaseAfterTheProgramStart() {
+        User user = Fixtures.employee(acme, "Alice");
+        Course phase3 = Fixtures.course("c3", 3, TODAY.minusDays(90), 2);
+        startsOn(user, TODAY.minusDays(10)); // phase 3 opens 14 days after the start: still locked
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
+
+        assertThat(service.summarize(user, List.of(phase3), TODAY).perCourse().get(0).pace()).isEqualTo("locked");
     }
 
     @Test

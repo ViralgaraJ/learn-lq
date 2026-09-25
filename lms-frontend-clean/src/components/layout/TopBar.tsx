@@ -1,9 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu } from 'lucide-react';
 
 import { IconButton } from '@/components/ui';
+import { useBreadcrumbLabel } from './BreadcrumbLabel';
 import { NotificationBell } from './NotificationBell';
 import { UserMenu } from './UserMenu';
 import type { UserRole } from '@/types';
@@ -28,11 +30,17 @@ export interface TopBarProps {
 
 export function TopBar({ user, role, onMenuClick }: TopBarProps) {
   const pathname = usePathname();
-  // Breadcrumb from path segments after /dashboard (skip dynamic-id-looking segments)
+  const pageLabel = useBreadcrumbLabel(pathname);
+  // Breadcrumb from the path segments after /dashboard. Each links to its page; the last
+  // is the current page, named by the page itself when it's a record (an employee, a course).
   const segments = pathname.split('/').filter(Boolean).slice(1);
+  const isId = (seg: string) => seg.length >= 24 || /^c[a-z0-9]{20,}$/i.test(seg);
   const crumbs = segments
-    .filter((s) => s.length < 24 && !/^c[a-z0-9]{20,}$/i.test(s))
-    .map(labelFor);
+    .map((seg, i) => ({
+      href: `/dashboard/${segments.slice(0, i + 1).join('/')}`,
+      label: i === segments.length - 1 && pageLabel ? pageLabel : isId(seg) ? 'Details' : labelFor(seg),
+    }))
+    .filter((c, i) => i === segments.length - 1 || !isId(segments[i]));
 
   return (
     <header className="relative z-40 flex h-[62px] flex-shrink-0 items-center gap-2.5 border-b border-border bg-void/75 px-4 backdrop-blur-lg sm:px-5">
@@ -42,13 +50,15 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
       </IconButton>
 
       {/* Breadcrumb */}
-      <nav className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-text3">
+      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-text3">
         {crumbs.map((c, i) => (
-          <span key={i} className="flex items-center gap-1.5">
-            {i > 0 && <span className="text-text3">›</span>}
-            <span className={i === crumbs.length - 1 ? 'truncate text-text' : 'truncate text-cyan glow-text-cyan'}>
-              {c}
-            </span>
+          <span key={c.href} className="flex min-w-0 items-center gap-1.5">
+            {i > 0 && <span className="text-text3" aria-hidden>›</span>}
+            {i === crumbs.length - 1 ? (
+              <span className="truncate text-text" aria-current="page">{c.label}</span>
+            ) : (
+              <Link href={c.href} className="truncate text-cyan glow-text-cyan hover:underline">{c.label}</Link>
+            )}
           </span>
         ))}
       </nav>

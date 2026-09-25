@@ -58,6 +58,17 @@ export function encodeSessionLimit(payload: { message: string; maxDevices: numbe
   return SESSION_LIMIT_ERROR_PREFIX + JSON.stringify(payload);
 }
 
+const THROTTLED_ERROR_PREFIX = 'SIGNIN_THROTTLED:';
+
+/** Too many wrong passwords: the backend's message travels through NextAuth's error string. */
+export function encodeThrottled(message: string): string {
+  return THROTTLED_ERROR_PREFIX + message;
+}
+
+export function decodeThrottled(error: string | null | undefined): string | null {
+  return error?.startsWith(THROTTLED_ERROR_PREFIX) ? error.slice(THROTTLED_ERROR_PREFIX.length) : null;
+}
+
 export function decodeSessionLimit(error: string | null | undefined):
   { message: string; maxDevices: number; devices: LimitDevice[] } | null {
   if (!error?.startsWith(SESSION_LIMIT_ERROR_PREFIX)) return null;

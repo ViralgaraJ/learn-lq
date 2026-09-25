@@ -42,6 +42,7 @@ export function makeEmployee(overrides: Partial<EmployeeRecord> = {}): EmployeeR
     email: overrides.email ?? 'test@x.com',
     department: overrides.department ?? 'Engineering',
     joinedAt: overrides.joinedAt ?? '2025-01-01',
+    programStartDate: overrides.programStartDate,
     completedByCourseSlug: overrides.completedByCourseSlug ?? {},
     companyId: overrides.companyId,
     companyName: overrides.companyName,

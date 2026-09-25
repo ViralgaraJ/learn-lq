@@ -3,51 +3,104 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CalendarClock, Mail, Power, Send, Trash2 } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, Mail, Power, RotateCcw, Send, Trash2, UserX } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, type BadgeTone } from '@/components/ui';
+import { Avatar, Badge, Button, Card, ProgressBar, type BadgeTone } from '@/components/ui';
 import { EmployeeScheduleClient } from '@/components/dashboard/hr/EmployeeScheduleClient';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
-import { summarizeEmployee, type EmployeeRecord } from '@/data/employees';
-import type { Course } from '@/data/courses';
+import { employeeCourseStart, summarizeEmployee, type EmployeeCourseProgress, type EmployeeRecord } from '@/data/employees';
+import { buildSectionViews, type Course } from '@/data/courses';
 import { ApiError, courseApi, employeeApi } from '@/lib/services';
+import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 type AccountStatus = 'ACTIVE' | 'PENDING' | 'INACTIVE';
 const ACCOUNT_LABEL: Record<AccountStatus, string> = { ACTIVE: 'Active', PENDING: 'Invited', INACTIVE: 'Inactive' };
 const ACCOUNT_TONE: Record<AccountStatus, BadgeTone> = { ACTIVE: 'teal', PENDING: 'amber', INACTIVE: 'neutral' };
+const PACE: Record<EmployeeCourseProgress['pace'], { label: string; tone: BadgeTone }> = {
+  'behind': { label: 'Behind', tone: 'rose' },
+  'on-pace': { label: 'On pace', tone: 'teal' },
+  'not-started': { label: 'Not started', tone: 'neutral' },
+  'locked': { label: 'Not open yet', tone: 'neutral' },
+  'complete': { label: 'Complete', tone: 'amber' },
+};
+const shortDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+/** The one line HR needs per course: what's overdue, what's due next, or when it opens. */
+function nextStep(employee: EmployeeRecord, course: Course, slot: EmployeeCourseProgress): string {
+  if (slot.pace === 'complete') return `All ${slot.total} lessons finished`;
+  const views = buildSectionViews(course, new Date(), { startDate: employeeCourseStart(employee, course) });
+  const current = views[slot.completed];
+  if (!current) return '';
+  if (current.status === 'locked') return `Opens ${shortDate(current.unlockAt)}`;
+  if (current.status === 'overdue') {
+    return `Lesson ${slot.completed + 1} “${current.title}” is ${plural(current.daysOverdue ?? 0, 'day')} overdue`
+      + (slot.overdueCount > 1 ? ` (${slot.overdueCount} lessons overdue in total)` : '');
+  }
+  return `Next: lesson ${slot.completed + 1} “${current.title}”, due ${shortDate(current.deadlineAt)}`;
+}
 
 export default function HREmployeeDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const [employee, setEmployee] = useState<EmployeeRecord | null | undefined>(undefined);
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [courses, setCourses] = useState<Course[] | null>(null);
   const [busy, setBusy] = useState<'toggle' | 'invite' | 'delete' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const load = () => employeeApi.get(params.id).then(setEmployee);
+  const load = () => employeeApi.get(params.id)
+    .then((e) => { setEmployee(e); setLoadError(null); })
+    .catch((e) => {
+      // 404: no such employee; 403: someone in another company; 400: a malformed id.
+      if (e instanceof ApiError && [400, 403, 404].includes(e.status)) setEmployee(null);
+      else setLoadError(e instanceof ApiError ? e.message : 'Couldn’t load this employee.');
+    });
   useEffect(() => {
     load();
-    courseApi.list().then(setCourses);
+    courseApi.list().then(setCourses).catch(() => setCourses([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
 
+  const back = (
+    <Link href="/dashboard/hr/employees" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
+      <ArrowLeft size={13} /> Back to employees
+    </Link>
+  );
+  if (loadError) {
+    return (
+      <div className="space-y-5 py-1">
+        {back}
+        <Card padding="lg" className="text-center">
+          <p className="flex items-center justify-center gap-2 text-sm font-semibold text-rose"><AlertCircle size={15} />{loadError}</p>
+          <Button size="sm" variant="secondary" className="mt-4" onClick={() => { setLoadError(null); setEmployee(undefined); load(); }}>
+            <RotateCcw size={14} /> Try again
+          </Button>
+        </Card>
+      </div>
+    );
+  }
   if (employee === undefined) {
-    return <Card padding="lg" className="text-center text-sm font-semibold text-text2">Loading…</Card>;
+    return <div className="space-y-5 py-1">{back}<Card padding="lg" className="text-center text-sm font-semibold text-text2">Loading…</Card></div>;
   }
   if (employee === null) {
     return (
       <div className="space-y-5 py-1">
-        <Link href="/dashboard/hr/employees" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
-          <ArrowLeft size={13} /> Back to employees
-        </Link>
-        <Card padding="lg" className="text-center text-sm font-semibold text-text2">Employee not found.</Card>
+        {back}
+        <Card padding="lg" className="flex flex-col items-center py-12 text-center">
+          <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><UserX size={22} /></span>
+          <p className="font-display text-[15px] font-extrabold text-text">Employee not found</p>
+          <p className="mt-1 max-w-sm text-[12.5px] font-medium text-text3">
+            They may have been deleted, or the link is wrong. Find them from the employee list instead.
+          </p>
+        </Card>
       </div>
     );
   }
 
-  const summary = summarizeEmployee(employee, courses);
+  const summary = summarizeEmployee(employee, courses ?? []);
   const account = (employee.status ?? 'ACTIVE') as AccountStatus;
 
   const act = async (kind: NonNullable<typeof busy>, task: () => Promise<string>) => {
@@ -85,9 +138,8 @@ export default function HREmployeeDetailPage() {
 
   return (
     <div className="space-y-5 py-1">
-      <Link href="/dashboard/hr/employees" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
-        <ArrowLeft size={13} /> Back to employees
-      </Link>
+      <BreadcrumbLabel text={employee.fullName} />
+      {back}
 
       {notice && (
         <div role="status" className="flex items-center gap-3 rounded-cin-lg border border-teal/30 bg-teal/10 px-4 py-3 text-sm font-semibold text-teal">
@@ -117,19 +169,54 @@ export default function HREmployeeDetailPage() {
         <div className="text-center sm:text-right">
           <div className="font-display text-[32px] font-extrabold leading-none tracking-tight text-text">{summary.overallPercent}%</div>
           <div className="mt-1.5 text-[11px] font-bold uppercase tracking-wider text-text3">Overall</div>
+          {summary.totalOverdue > 0 && <Badge tone="rose" dot className="mt-2">{plural(summary.totalOverdue, 'lesson')} overdue</Badge>}
         </div>
       </Card>
 
-      <EmployeeScheduleClient employeeId={employee.id} joinedAt={employee.joinedAt} />
-
-      <Card padding="lg">
-        <div className="text-[13px] font-semibold text-text2">
-          HR users can view overall employee progress and risk status, but course-specific section details are not shown here.
+      <Card padding="none">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
+          <h2 className="font-display text-[15px] font-extrabold text-text">Course progress</h2>
+          <span className="text-[12px] font-bold text-text3">Deadlines follow the program start date below</span>
         </div>
-        {summary.totalOverdue > 0 && (
-          <div className="mt-4"><Badge tone="rose">{summary.totalOverdue} overdue sections across courses</Badge></div>
+        {courses === null ? (
+          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">Loading courses…</p>
+        ) : summary.perCourse.length === 0 ? (
+          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">No courses are assigned to your company yet.</p>
+        ) : (
+          <ul>
+            {[...summary.perCourse]
+              .sort((a, b) => (b.pace === 'behind' ? 1 : 0) - (a.pace === 'behind' ? 1 : 0))
+              .map((slot, i, all) => {
+                const course = courses.find((c) => c.slug === slot.courseSlug)!;
+                const pace = PACE[slot.pace];
+                return (
+                  <li key={slot.courseSlug} className={i < all.length - 1 ? 'border-b border-border' : ''}>
+                    <Link href={`/dashboard/hr/courses/${slot.courseSlug}`}
+                      className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer sm:grid-cols-[minmax(0,1fr)_180px_104px_16px]">
+                      <div className="min-w-0">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-text3">Phase {course.phase}</div>
+                        <div className="truncate text-[13.5px] font-bold text-text">{slot.courseTitle}</div>
+                        <div className={`mt-0.5 truncate text-[12px] font-semibold ${slot.pace === 'behind' ? 'text-rose' : 'text-text3'}`}>
+                          {nextStep(employee, course, slot)}
+                        </div>
+                      </div>
+                      <div className="col-span-2 row-start-2 sm:col-span-1 sm:row-start-auto">
+                        <div className="mb-1 flex justify-between text-[11.5px] font-bold tabular-nums text-text2">
+                          <span>{slot.completed}/{slot.total} lessons</span><span>{slot.percent}%</span>
+                        </div>
+                        <ProgressBar value={slot.percent} />
+                      </div>
+                      <div className="flex justify-end"><Badge tone={pace.tone}>{pace.label}</Badge></div>
+                      <ChevronRight size={16} className="hidden text-text3 sm:block" aria-hidden />
+                    </Link>
+                  </li>
+                );
+              })}
+          </ul>
         )}
       </Card>
+
+      <EmployeeScheduleClient employeeId={employee.id} joinedAt={employee.joinedAt} onSaved={load} />
 
       {account !== 'PENDING' && (
         <Card padding="lg" className="space-y-3">

@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
@@ -54,6 +55,11 @@ public class ScheduleService {
         SecurityUtils.assertSameCompanyOrAdmin(
                 employee.getCompany() != null ? employee.getCompany().getId() : null);
 
+        String dateProblem = StartDates.problem(programStartDate, LocalDate.now());
+        if (dateProblem != null) {
+            throw new BadRequestException("The program start date " + dateProblem + ".");
+        }
+
         EmployeeSchedule schedule = scheduleRepository.findById(employeeId)
                 .orElseGet(() -> EmployeeSchedule.builder().user(employee).build());
         schedule.setProgramStartDate(programStartDate);
@@ -64,9 +70,16 @@ public class ScheduleService {
         return new EmployeeScheduleResponse(saved.getUserId().toString(), saved.getProgramStartDate());
     }
 
-    /** A non-admin may only read schedules of employees in their own company. */
+    /** An employee may read only their own schedule; HR only schedules in their own company. */
     private void assertEmployeeInScope(UUID employeeId) {
         if (SecurityUtils.isAdmin()) {
+            return;
+        }
+        var me = SecurityUtils.currentPrincipal();
+        if (me.role() == Role.EMPLOYEE) {
+            if (!me.userId().equals(employeeId)) {
+                throw new org.springframework.security.access.AccessDeniedException("You can only see your own schedule");
+            }
             return;
         }
         User employee = userRepository.findById(employeeId)

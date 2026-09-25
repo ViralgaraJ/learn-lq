@@ -8,7 +8,7 @@ import { AlertCircle, Info, Laptop, Loader2, Lock, Mail } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import {
-  SESSION_END_MESSAGES, decodeSessionLimit, ensureDeviceId, type LimitDevice,
+  SESSION_END_MESSAGES, decodeSessionLimit, decodeThrottled, ensureDeviceId, type LimitDevice,
 } from '@/lib/deviceSession';
 
 interface LoginFormProps {
@@ -63,7 +63,7 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
           setEvict(new Set());
         } else {
           setLimit(null);
-          setError('Invalid email or password. Please try again.');
+          setError(decodeThrottled(result.error) ?? 'Invalid email or password. Please try again.');
         }
         setLoading(false);
         return;

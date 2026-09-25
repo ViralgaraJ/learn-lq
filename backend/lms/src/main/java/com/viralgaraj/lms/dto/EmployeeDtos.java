@@ -24,6 +24,8 @@ public final class EmployeeDtos {
             String companyId,
             String companyName,
             LocalDate joinedAt,
+            /** HR-set start of the employee's release schedule (falls back to joinedAt). */
+            LocalDate programStartDate,
             Map<String, Integer> completedByCourseSlug,
             /** Account status (ACTIVE | PENDING | INACTIVE) — separate from learning-progress pace. */
             String status,

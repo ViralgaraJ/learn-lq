@@ -23,7 +23,8 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
   const [result, setResult] = useState<{ scorePct: number; passed: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  if (passed) {
+  // Keep showing a result the employee has just earned, even once the parent marks the quiz passed.
+  if (passed && !result) {
     return (
       <Card accent padding="md" className="flex items-center gap-3 pl-6">
         <span className="flex h-9 w-9 items-center justify-center rounded-cin bg-teal/10 text-teal"><CheckCircle2 size={18} /></span>
@@ -101,7 +102,7 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
         </div>
         <ProgressBar value={result.scorePct} />
         {ok ? (
-          <p className="text-[13px] font-medium text-text2">The next lesson is now unlocked. 🎉</p>
+          <p className="text-[13px] font-medium text-text2">You can continue to the next lesson. 🎉</p>
         ) : (
           <Button onClick={retry}><RotateCw size={14} /> Retry quiz</Button>
         )}
@@ -137,6 +138,7 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
                   <button
                     key={o.id}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => toggle(q, o.id)}
                     className={cn(
                       'flex w-full items-center gap-3 rounded-cin border px-3.5 py-2.5 text-left text-[13.5px] font-semibold transition-all',

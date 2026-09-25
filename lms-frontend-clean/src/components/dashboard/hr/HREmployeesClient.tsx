@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard, type BadgeTone,
+  Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard, Modal, type BadgeTone,
 } from '@/components/ui';
 import { summarizeEmployee, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
 import type { Course } from '@/data/courses';
@@ -372,15 +372,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   };
 
   return (
-    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
-      <Card glow padding="none" className="w-full max-w-[460px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-border px-6 py-5">
-          <div>
-            <h3 className="font-display text-lg font-extrabold text-text">Add employee</h3>
-            <p className="mt-0.5 text-[12.5px] font-medium text-text2">They&apos;ll appear in the roster and analytics.</p>
-          </div>
-          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
-        </div>
+    <Modal title="Add employee" subtitle={<>They&apos;ll appear in the roster and analytics.</>} onClose={onClose}>
         <div className="space-y-4 px-6 py-5">
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
           <Field label="Full name"><Input placeholder="Jane Smith" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
@@ -403,8 +395,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
             </Button>
           </div>
         </div>
-      </Card>
-    </div>
+    </Modal>
   );
 }
 
@@ -444,15 +435,7 @@ function ImportCsvModal({ onClose, onImported }: { onClose: () => void; onImport
   const failures = result?.rows.filter((r) => !r.created) ?? [];
 
   return (
-    <div role="dialog" aria-modal className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm" onClick={onClose}>
-      <Card glow padding="none" className="w-full max-w-[520px] animate-panel-in" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between border-b border-border px-6 py-5">
-          <div>
-            <h3 className="font-display text-lg font-extrabold text-text">Import employees from CSV</h3>
-            <p className="mt-0.5 text-[12.5px] font-medium text-text2">Each row sends an invite, same as adding one at a time.</p>
-          </div>
-          <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
-        </div>
+    <Modal title="Import employees from CSV" subtitle={<>Each row sends an invite, same as adding one at a time.</>} onClose={onClose} className="max-w-[520px]">
         <div className="space-y-4 px-6 py-5">
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
 
@@ -520,7 +503,6 @@ function ImportCsvModal({ onClose, onImported }: { onClose: () => void; onImport
             )}
           </div>
         </div>
-      </Card>
-    </div>
+    </Modal>
   );
 }

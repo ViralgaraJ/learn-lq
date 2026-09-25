@@ -13,18 +13,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
  * Derives per-employee progress + drip status, the shared basis for the employee
  * roster, analytics, and gating. Mirrors summarizeEmployee in src/data/employees.ts.
+ *
+ * <p>Views over many employees (the roster, analytics, alerts) go through
+ * {@link #prefetch}, which loads what every summary needs in a few queries instead of
+ * several per employee: at tens of thousands of employees that is the difference
+ * between a second and many minutes.
  */
 @Service
 @RequiredArgsConstructor
 public class ProgressCalculationService {
+
+    /** Largest id list sent in one IN (...) query. */
+    private static final int CHUNK = 5_000;
 
     private final VideoProgressRepository videoProgressRepository;
     private final EmployeeScheduleRepository scheduleRepository;
@@ -51,16 +64,88 @@ public class ProgressCalculationService {
         return completed;
     }
 
+    /**
+     * What progress calculations need about a group of employees: each one's program
+     * start, the lessons they have finished, and each company's curriculum.
+     */
+    public static final class Batch {
+        private final Function<User, LocalDate> programStarts;
+        private final Function<User, Set<UUID>> completedSections;
+        private final BiFunction<Course, UUID, List<Section>> curriculumLoader;
+        private final Map<String, List<Section>> curricula = new HashMap<>();
+
+        private Batch(Function<User, LocalDate> programStarts, Function<User, Set<UUID>> completedSections,
+                      BiFunction<Course, UUID, List<Section>> curriculumLoader) {
+            this.programStarts = programStarts;
+            this.completedSections = completedSections;
+            this.curriculumLoader = curriculumLoader;
+        }
+
+        /** A batch over already-known data (also handy in tests). */
+        public static Batch of(Function<User, LocalDate> programStarts, Function<User, Set<UUID>> completedSections,
+                               BiFunction<Course, UUID, List<Section>> curriculumLoader) {
+            return new Batch(programStarts, completedSections, curriculumLoader);
+        }
+
+        public LocalDate programStart(User employee) {
+            return programStarts.apply(employee);
+        }
+
+        public Set<UUID> completedSections(User employee) {
+            return completedSections.apply(employee);
+        }
+
+        /** The course's lessons in this company's order (empty when the company doesn't have it). Loaded once per company. */
+        public List<Section> curriculum(Course course, UUID companyId) {
+            return curricula.computeIfAbsent(course.getId() + "|" + companyId, k -> curriculumLoader.apply(course, companyId));
+        }
+    }
+
+    /** Loads everything {@link #summarize(User, List, LocalDate, Batch)} needs for {@code employees}. */
+    @Transactional(readOnly = true)
+    public Batch prefetch(List<User> employees) {
+        List<UUID> ids = employees.stream().map(User::getId).toList();
+        Map<UUID, LocalDate> starts = new HashMap<>();
+        Map<UUID, Set<UUID>> completed = new HashMap<>();
+        for (int i = 0; i < ids.size(); i += CHUNK) {
+            List<UUID> chunk = ids.subList(i, Math.min(ids.size(), i + CHUNK));
+            for (EmployeeSchedule s : scheduleRepository.findAllById(chunk)) {
+                starts.put(s.getUserId(), s.getProgramStartDate());
+            }
+            for (Object[] row : videoProgressRepository.findCompletedSectionIds(chunk)) {
+                completed.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((UUID) row[1]);
+            }
+        }
+        return Batch.of(u -> starts.getOrDefault(u.getId(), u.getJoinedAt()),
+                u -> completed.getOrDefault(u.getId(), Set.of()),
+                companyCatalogService::effectiveSections);
+    }
+
     @Transactional(readOnly = true)
     public EmployeeSummaryView summarize(User employee, List<Course> courses, LocalDate today) {
-        // Org analytics measure progress against each course's own release
-        // schedule (the standard curriculum pace) — NOT the per-employee unlock
-        // schedule (that governs video access). Matches deriveCourseProgress in
-        // src/data/employees.ts so the dashboard and /analytics/* agree.
-        Set<UUID> completedSectionIds = videoProgressRepository.findByUser(employee).stream()
+        Set<UUID> completed = videoProgressRepository.findByUser(employee).stream()
                 .filter(VideoProgress::isCompleted)
                 .map(vp -> vp.getSection().getId())
                 .collect(Collectors.toSet());
+        LocalDate start = programStartDate(employee);
+        Batch one = Batch.of(u -> start, u -> completed, companyCatalogService::effectiveSections);
+        return summarize(employee, courses, today, one);
+    }
+
+    /** Summaries for many employees, in the same order, using one {@link #prefetch}. */
+    @Transactional(readOnly = true)
+    public List<EmployeeSummaryView> summarizeAll(List<User> employees, List<Course> courses, LocalDate today) {
+        Batch batch = prefetch(employees);
+        return employees.stream().map(u -> summarize(u, courses, today, batch)).toList();
+    }
+
+    public EmployeeSummaryView summarize(User employee, List<Course> courses, LocalDate today, Batch batch) {
+        // Measured against the employee's own release schedule (their program start
+        // date + the course's phase offset): the same schedule that unlocks their
+        // lessons, drives the overdue notifications and the deadline emails. Matches
+        // deriveCourseProgress in src/data/employees.ts so every HR view agrees.
+        LocalDate programStart = batch.programStart(employee);
+        Set<UUID> completedSectionIds = batch.completedSections(employee);
 
         List<CourseProgressView> perCourse = new ArrayList<>();
         int completedSum = 0;
@@ -69,14 +154,14 @@ public class ProgressCalculationService {
         UUID companyId = employee.getCompany() != null ? employee.getCompany().getId() : null;
 
         for (Course course : courses) {
-            List<Section> sections = companyCatalogService.effectiveSections(course, companyId);
+            List<Section> sections = batch.curriculum(course, companyId);
             int total = sections.size();
             if (total == 0) {
                 continue; // course not part of this employee's company curriculum
             }
             int completed = consecutiveCompleted(sections, completedSectionIds);
 
-            LocalDate effStart = course.getDefaultStartDate();
+            LocalDate effStart = DripCalculator.effectiveStart(programStart, course.getPhase());
             int overdueCount = 0;
             for (int idx = 0; idx < total; idx++) {
                 boolean done = idx < completed;

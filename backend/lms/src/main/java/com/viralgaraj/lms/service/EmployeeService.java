@@ -73,7 +73,9 @@ public class EmployeeService {
         List<User> employees = scope == null
                 ? userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)
                 : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
-        return employees.stream().map(u -> toResponse(u, courses, today)).toList();
+        // One prefetch for the whole roster: a few queries instead of several per employee.
+        ProgressCalculationService.Batch batch = progressCalculationService.prefetch(employees);
+        return employees.stream().map(u -> toResponse(u, courses, today, batch)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -98,10 +100,15 @@ public class EmployeeService {
             throw new BadRequestException("A company is required to create an employee.");
         }
         Company company = companyService.requireById(companyId);
+        // The form offers the company's departments; new ones are added on the Departments page.
         Department department = departmentRepository
-                .findByCompanyAndNameIgnoreCase(company, req.department())
-                .orElseGet(() -> departmentRepository.save(
-                        Department.builder().company(company).name(req.department().trim()).build()));
+                .findByCompanyAndNameIgnoreCase(company, req.department().trim())
+                .orElseThrow(() -> new BadRequestException("\"" + req.department().trim() + "\" isn't a department of "
+                        + company.getName() + ". Pick one from the list, or ask an admin to add it."));
+        String dateProblem = StartDates.problem(req.joinedAt(), LocalDate.now());
+        if (dateProblem != null) {
+            throw new BadRequestException("The start date " + dateProblem + ".");
+        }
 
         User user = User.builder()
                 .company(company)
@@ -196,8 +203,11 @@ public class EmployeeService {
             LocalDate joinedAt = LocalDate.now();
             if (reason == null && joinedAtRaw != null) {
                 ImportDates.Result parsed = ImportDates.parse(joinedAtRaw, dateOrder);
+                String dateProblem = parsed.error() == null ? StartDates.problem(parsed.date(), LocalDate.now()) : null;
                 if (parsed.error() != null) {
                     reason = "Joined date: " + parsed.error();
+                } else if (dateProblem != null) {
+                    reason = "Joined date " + dateProblem;
                 } else {
                     joinedAt = parsed.date();
                 }
@@ -293,8 +303,12 @@ public class EmployeeService {
     }
 
     private EmployeeResponse toResponse(User user, List<Course> courses, LocalDate today) {
+        return toResponse(user, courses, today, progressCalculationService.prefetch(List.of(user)));
+    }
+
+    private EmployeeResponse toResponse(User user, List<Course> courses, LocalDate today, ProgressCalculationService.Batch batch) {
         ProgressCalculationService.EmployeeSummaryView summary =
-                progressCalculationService.summarize(user, courses, today);
+                progressCalculationService.summarize(user, courses, today, batch);
         Map<String, Integer> completedByCourseSlug = new LinkedHashMap<>();
         summary.perCourse().forEach(pc -> completedByCourseSlug.put(pc.courseSlug(), pc.completed()));
         Company company = user.getCompany();
@@ -306,6 +320,7 @@ public class EmployeeService {
                 company != null ? company.getId().toString() : null,
                 company != null ? company.getName() : null,
                 user.getJoinedAt(),
+                batch.programStart(user),
                 completedByCourseSlug,
                 user.getStatus().name(),
                 user.getLastLoginAt(),

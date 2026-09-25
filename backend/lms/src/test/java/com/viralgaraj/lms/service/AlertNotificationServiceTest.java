@@ -1,5 +1,7 @@
 package com.viralgaraj.lms.service;
 
+import java.util.stream.Collectors;
+import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.TestSecurity;
@@ -46,6 +48,12 @@ class AlertNotificationServiceTest {
     void setup() {
         ReflectionTestUtils.setField(service, "dueSoonDays", 3);
         CatalogStubs.identity(companyCatalogService);
+        // The service loads progress through a batch; build it from this test's stubs.
+        lenient().when(progressCalculationService.prefetch(any())).thenAnswer(inv -> ProgressCalculationService.Batch.of(
+                u -> progressCalculationService.programStartDate(u),
+                u -> videoProgressRepository.findByUser(u).stream().filter(VideoProgress::isCompleted)
+                        .map(vp -> vp.getSection().getId()).collect(Collectors.toSet()),
+                companyCatalogService::effectiveSections));
     }
 
     @AfterEach
