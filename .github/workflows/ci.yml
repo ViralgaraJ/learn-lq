@@ -26,6 +26,22 @@ jobs:
     defaults:
       run:
         working-directory: backend/lms
+    # Throwaway PostgreSQL (same major version as docker-compose.yml) for the
+    # migration check below. Staging uses RDS; nothing here touches it.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lms
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -38,6 +54,32 @@ jobs:
 
       - name: Build and unit tests
         run: ./mvnw -B verify
+
+      # Start the real app against an empty database: Flyway must apply every
+      # migration, and Hibernate validates the entities against the resulting
+      # schema. A broken migration or entity/table mismatch fails the PR here
+      # instead of on first deploy.
+      - name: Database migrations and schema check
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/lms
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+        run: |
+          java -jar target/lms-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+          APP_PID=$!
+          for _ in $(seq 1 60); do
+            if curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+              grep -E "Successfully applied|Schema .* is up to date" app.log
+              kill $APP_PID
+              exit 0
+            fi
+            if ! kill -0 $APP_PID 2>/dev/null; then break; fi
+            sleep 3
+          done
+          echo "::error::Backend did not start against a fresh database"
+          cat app.log
+          exit 1
 
       - name: Upload test reports
         if: failure()
