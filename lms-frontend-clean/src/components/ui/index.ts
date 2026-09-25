@@ -15,6 +15,7 @@ export { StatCard, type StatCardProps, type StatTone } from './StatCard';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { ProgressRing, type ProgressRingProps } from './ProgressRing';
 export { IconButton, type IconButtonProps } from './IconButton';
+export { RowActionsCell, RowEditLink, STICKY_ACTIONS, type RowEditLinkProps } from './RowEditLink';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { SectionStatusBadge, type SectionStatusBadgeProps } from './SectionStatusBadge';

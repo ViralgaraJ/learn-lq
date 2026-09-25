@@ -12,6 +12,7 @@ import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigDto;
 import com.viralgaraj.lms.dto.CatalogDtos.CompanySectionConfigInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseInput;
 import com.viralgaraj.lms.dto.CatalogDtos.CourseResponse;
+import com.viralgaraj.lms.dto.CatalogDtos.LessonUsage;
 import com.viralgaraj.lms.dto.CatalogDtos.SectionInput;
 import com.viralgaraj.lms.repository.CompanyCourseSectionRepository;
 import com.viralgaraj.lms.repository.CourseRepository;
@@ -27,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -49,6 +51,7 @@ public class CourseService {
     private final QuizRepository quizRepository;
     private final VideoProgressRepository videoProgressRepository;
     private final QuizAttemptRepository quizAttemptRepository;
+    private final com.viralgaraj.lms.repository.EmailNotificationLogRepository emailLogRepository;
 
     private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
 
@@ -203,6 +206,9 @@ public class CourseService {
                 .videosPerRelease(input.schedule().videosPerRelease())
                 .releaseIntervalDays(input.schedule().releaseIntervalDays())
                 .build();
+        // New courses start as drafts: invisible to employees until an admin publishes them
+        // (typically once the lesson videos are uploaded and companies have access).
+        course.setPublished(false);
         applyPresenters(course, input.presenterIds());
         applySections(course, input.sections());
         return CourseResponse.from(courseRepository.save(course));
@@ -231,25 +237,56 @@ public class CourseService {
     }
 
     /**
-     * Updates lessons in place, matched by position. Lessons must never be deleted and
-     * re-created: their videos, quizzes and every employee's progress hang off the lesson row
-     * (ON DELETE CASCADE), so a plain edit would silently wipe them. Only lessons dropped
-     * from the list are removed, and only when nothing is attached to them.
+     * Updates lessons in place. Each input lesson says where it was ({@code from}, its
+     * position when the editor loaded) and where it goes ({@code id}, its new position),
+     * so a reorder moves the lesson row itself: its video, quiz and every employee's
+     * progress (all tied to the row) go with it, and the position-keyed rows (company
+     * curriculum overrides, the deadline-email log) are renumbered to match. Lessons are
+     * never deleted and re-created, and one dropped from the list is only removed when
+     * nothing is attached to it. Clients that don't send {@code from} get the old
+     * behaviour: lessons matched by position.
      */
     private void mergeSections(Course course, List<SectionInput> input) {
         if (input == null) {
             return;
         }
-        Set<Integer> wanted = new java.util.HashSet<>();
+        if (input.isEmpty()) {
+            throw new BadRequestException("A course needs at least one lesson.");
+        }
+        // New positions must be exactly 1..n.
+        Set<Integer> targets = new java.util.HashSet<>();
         for (SectionInput s : input) {
-            if (!wanted.add(s.id())) {
+            if (!targets.add(s.id())) {
                 throw new BadRequestException("Lesson " + s.id() + " appears more than once.");
             }
         }
+        for (int i = 1; i <= input.size(); i++) {
+            if (!targets.contains(i)) {
+                throw new BadRequestException("Lessons must be numbered 1 to " + input.size() + " without gaps.");
+            }
+        }
+
         Map<Integer, Section> existing = course.getSections().stream()
                 .collect(Collectors.toMap(Section::getPosition, s -> s));
-        for (Section section : List.copyOf(course.getSections())) {
-            if (wanted.contains(section.getPosition())) {
+        boolean legacy = input.stream().allMatch(s -> s.from() == null);
+        Map<Integer, Integer> moves = new java.util.LinkedHashMap<>(); // old position -> new position
+        for (SectionInput s : input) {
+            Integer from = legacy ? (existing.containsKey(s.id()) ? s.id() : null) : s.from();
+            if (from == null) {
+                continue;
+            }
+            if (!existing.containsKey(from)) {
+                throw new BadRequestException("Lesson " + from + " no longer exists. Reload the page and try again.");
+            }
+            if (moves.put(from, s.id()) != null) {
+                throw new BadRequestException("Lesson " + from + " appears more than once.");
+            }
+        }
+
+        // Dropped lessons: only when nothing is attached.
+        List<Section> removed = new ArrayList<>();
+        for (Section section : existing.values()) {
+            if (moves.containsKey(section.getPosition())) {
                 continue;
             }
             if (videoAssetRepository.findBySection(section).isPresent()
@@ -258,11 +295,41 @@ public class CourseService {
                 throw new ConflictException("Lesson " + section.getPosition() + " (\"" + section.getTitle()
                         + "\") has a video, quiz or employee progress, so it can't be removed.");
             }
-            course.getSections().remove(section);
+            removed.add(section);
         }
+        removed.forEach(course.getSections()::remove);
+        for (Section section : removed) {
+            companyCourseSectionRepository.deletePosition(course.getId(), section.getPosition());
+            emailLogRepository.deletePosition(course.getSlug(), section.getPosition());
+        }
+
+        // Renumber in two steps through negative positions, so no two lessons (or
+        // override / log rows) ever hold the same position at the same moment.
+        Map<Integer, Integer> changed = moves.entrySet().stream()
+                .filter(e -> !e.getKey().equals(e.getValue()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+        if (!removed.isEmpty() || !changed.isEmpty()) {
+            courseRepository.saveAndFlush(course);
+        }
+        if (!changed.isEmpty()) {
+            changed.forEach((from, to) -> {
+                existing.get(from).setPosition(-to);
+                companyCourseSectionRepository.movePosition(course.getId(), from, -to);
+                emailLogRepository.movePosition(course.getSlug(), from, -to);
+            });
+            courseRepository.saveAndFlush(course);
+            changed.forEach((from, to) -> {
+                existing.get(from).setPosition(to);
+                companyCourseSectionRepository.movePosition(course.getId(), -to, to);
+                emailLogRepository.movePosition(course.getSlug(), -to, to);
+            });
+            courseRepository.saveAndFlush(course);
+        }
+
         for (SectionInput s : input) {
-            Section current = existing.get(s.id());
-            if (current != null) {
+            Integer from = legacy ? (existing.containsKey(s.id()) ? s.id() : null) : s.from();
+            if (from != null) {
+                Section current = existing.get(from);
                 current.setTitle(s.title());
                 current.setDurationLabel(s.duration());
             } else {
@@ -273,6 +340,20 @@ public class CourseService {
                         .build());
             }
         }
+        course.getSections().sort(java.util.Comparator.comparingInt(Section::getPosition));
+    }
+
+    /** Admin: what is attached to each lesson (video, quiz, learners), for the course editor. */
+    @Transactional(readOnly = true)
+    public List<LessonUsage> lessonUsage(String slug) {
+        Course course = requireBySlug(slug);
+        return course.getSections().stream()
+                .map(s -> new LessonUsage(
+                        s.getPosition(),
+                        videoAssetRepository.findBySection(s).map(a -> a.getStatus().name()).orElse(null),
+                        quizRepository.existsBySection(s),
+                        videoProgressRepository.countBySection(s)))
+                .toList();
     }
 
     private void applyPresenters(Course course, List<String> presenterIds) {
@@ -287,8 +368,14 @@ public class CourseService {
     }
 
     private void applySections(Course course, List<SectionInput> sections) {
-        if (sections == null) {
-            return;
+        if (sections == null || sections.isEmpty()) {
+            throw new BadRequestException("A course needs at least one lesson.");
+        }
+        Set<Integer> positions = sections.stream().map(SectionInput::id).collect(Collectors.toSet());
+        for (int i = 1; i <= sections.size(); i++) {
+            if (!positions.contains(i)) {
+                throw new BadRequestException("Lessons must be numbered 1 to " + sections.size() + " without gaps.");
+            }
         }
         for (SectionInput s : sections) {
             course.addSection(Section.builder()

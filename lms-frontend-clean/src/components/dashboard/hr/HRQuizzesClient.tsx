@@ -135,7 +135,7 @@ export function HRQuizzesClient({ quizzes }: { quizzes: QuizAdminRow[] }) {
                       key={q.id}
                       tabIndex={0}
                       onClick={() => setSelectedId(q.id)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(q.id); }}
+                      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSelectedId(q.id); } }}
                       className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
                     >
                       <td className="px-5 py-3.5">

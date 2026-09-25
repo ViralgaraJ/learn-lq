@@ -19,7 +19,7 @@ export { accessRequestApi, type AccessRequest } from './accessRequests';
 export { notificationApi, type NotificationApi } from './notifications';
 export { type CompanyRow } from './analytics';
 export { settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from './settings';
-export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow, type CompanyAssignmentRow } from './courses';
+export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow, type CompanyAssignmentRow, type LessonUsage } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export {
   sessionApi, type DeviceSession, type SessionEvent, type SessionLimitMode, type EffectivePolicy, type UserSessions,

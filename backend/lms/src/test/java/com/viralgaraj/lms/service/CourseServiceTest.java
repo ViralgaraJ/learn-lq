@@ -48,6 +48,7 @@ class CourseServiceTest {
     @Mock com.viralgaraj.lms.repository.QuizRepository quizRepository;
     @Mock com.viralgaraj.lms.repository.VideoProgressRepository videoProgressRepository;
     @Mock com.viralgaraj.lms.repository.QuizAttemptRepository quizAttemptRepository;
+    @Mock com.viralgaraj.lms.repository.EmailNotificationLogRepository emailLogRepository;
     @InjectMocks CourseService courseService;
 
     @BeforeEach
@@ -100,6 +101,68 @@ class CourseServiceTest {
                 List.of(), List.of(new SectionInput(1, "Only", "5 min")), new ScheduleDto(LocalDate.of(2026, 1, 1), 2, 7))))
                 .isInstanceOf(ConflictException.class);
         assertThat(existing.getSections()).hasSize(2);
+    }
+
+    private CourseInput withLessons(SectionInput... lessons) {
+        return new CourseInput("c1", 1, "Title", "sub", "1h", "Foundational", List.of(), List.of(lessons),
+                new ScheduleDto(LocalDate.of(2026, 1, 1), 2, 7));
+    }
+
+    @Test
+    void reorderingMovesTheLessonRowsAndTheirPositionKeyedData() {
+        Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 3);
+        var a = existing.getSections().get(0);
+        var b = existing.getSections().get(1);
+        var c = existing.getSections().get(2);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+
+        // C moves to the top: C, A, B.
+        courseService.update("c1", withLessons(new SectionInput(1, "C", "1 min", 3),
+                new SectionInput(2, "A", "1 min", 1), new SectionInput(3, "B", "1 min", 2)));
+
+        // The same rows moved (so their videos, quizzes and progress moved with them).
+        assertThat(existing.getSections()).containsExactly(c, a, b);
+        assertThat(c.getPosition()).isEqualTo(1);
+        assertThat(a.getPosition()).isEqualTo(2);
+        assertThat(b.getPosition()).isEqualTo(3);
+        // Company overrides and the email log follow, via temporary negative positions.
+        var inOrder = org.mockito.Mockito.inOrder(companyCourseSectionRepository);
+        inOrder.verify(companyCourseSectionRepository).movePosition(existing.getId(), 3, -1);
+        inOrder.verify(companyCourseSectionRepository).movePosition(existing.getId(), -1, 1);
+        verify(companyCourseSectionRepository).movePosition(existing.getId(), 1, -2);
+        verify(emailLogRepository).movePosition("c1", 2, -3);
+        verify(emailLogRepository).movePosition("c1", -3, 3);
+    }
+
+    @Test
+    void deletingAMiddleLessonKeepsTheLaterOnesWithTheirContent() {
+        Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 3);
+        var a = existing.getSections().get(0);
+        var c = existing.getSections().get(2);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+
+        courseService.update("c1", withLessons(new SectionInput(1, "A", "1 min", 1), new SectionInput(2, "C", "1 min", 3)));
+
+        assertThat(existing.getSections()).containsExactly(a, c);
+        assertThat(c.getPosition()).isEqualTo(2);
+        assertThat(c.getTitle()).isEqualTo("C");
+        verify(companyCourseSectionRepository).deletePosition(existing.getId(), 2);
+        verify(emailLogRepository).deletePosition("c1", 2);
+        verify(companyCourseSectionRepository).movePosition(existing.getId(), 3, -2);
+    }
+
+    @Test
+    void lessonNumbersMustBeContiguousAndLessonsMustExist() {
+        Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 2);
+        when(courseRepository.findBySlug("c1")).thenReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> courseService.update("c1", withLessons(
+                new SectionInput(1, "A", "1 min", 1), new SectionInput(3, "B", "1 min", 2))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("without gaps");
+        assertThatThrownBy(() -> courseService.update("c1", withLessons(new SectionInput(1, "A", "1 min", 9))))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("no longer exists");
+        assertThatThrownBy(() -> courseService.update("c1", withLessons()))
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test

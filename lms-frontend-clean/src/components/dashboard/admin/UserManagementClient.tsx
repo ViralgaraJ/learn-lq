@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   AlertCircle, ArrowUpDown, Briefcase, Building2, Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download,
-  Mail, MoreHorizontal, Plus, Power, Search, Send, ShieldCheck, Trash2, Upload, User as UserIcon, UserPlus, Users, X,
+  Mail, Plus, Power, Search, Send, ShieldCheck, Trash2, Upload, User as UserIcon, UserPlus, Users, X,
 } from 'lucide-react';
 
 import {
@@ -333,9 +333,11 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
                 visible.map((user) => (
                   <tr
                     key={user.id}
+                    tabIndex={0}
                     onClick={() => setSelected(user)}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSelected(user); } }}
                     className={cn(
-                      'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer',
+                      'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
                       checked.has(user.id) && 'bg-cyan-dimmer',
                       user.status === 'INACTIVE' && 'opacity-70',
                     )}
@@ -362,15 +364,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
                         : <Badge tone={STATUS_TONE[user.status]} dot>{STATUS_LABEL[user.status]}</Badge>}
                     </td>
                     <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{lastSeen(user.lastLogin)}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <IconButton
-                        aria-label={`Open details for ${user.fullName}`}
-                        onClick={(e) => { e.stopPropagation(); setSelected(user); }}
-                        className="h-9 w-9"
-                      >
-                        <MoreHorizontal size={16} />
-                      </IconButton>
-                    </td>
+                    <td className="px-5 py-3.5 text-right text-text3"><ChevronRight size={16} className="ml-auto" aria-hidden /></td>
                   </tr>
                 ))
               )}

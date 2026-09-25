@@ -3,6 +3,7 @@ package com.viralgaraj.lms.repository;
 import com.viralgaraj.lms.domain.EmailNotificationLog;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,4 +25,13 @@ public interface EmailNotificationLogRepository
 
     boolean existsByTypeAndUserIdAndCourseSlugAndSectionPositionAndDeadlineAndRecipientIgnoreCase(
             String type, UUID userId, String courseSlug, int sectionPosition, LocalDate deadline, String recipient);
+
+    /** Lesson renumbering: keep "already emailed about this lesson" attached to the same lesson. */
+    @Modifying(flushAutomatically = true)
+    @Query("update EmailNotificationLog l set l.sectionPosition = :to where l.courseSlug = :slug and l.sectionPosition = :from")
+    int movePosition(@Param("slug") String slug, @Param("from") int from, @Param("to") int to);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from EmailNotificationLog l where l.courseSlug = :slug and l.sectionPosition = :position")
+    int deletePosition(@Param("slug") String slug, @Param("position") int position);
 }

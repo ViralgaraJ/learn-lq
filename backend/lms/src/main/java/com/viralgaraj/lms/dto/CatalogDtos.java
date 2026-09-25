@@ -85,10 +85,29 @@ public final class CatalogDtos {
     public record CompanySectionConfigInput(@Min(1) int position, boolean enabled, Integer displayPosition) {
     }
 
+    /**
+     * {@code id} is the lesson's new position (1..n in list order). {@code from} is the
+     * position it had when the editor loaded (null for a new lesson), so reordering and
+     * deleting keep each lesson's video, quiz and progress with the right lesson.
+     */
     public record SectionInput(
             @Min(1) int id,
             @NotBlank String title,
-            String duration) {
+            String duration,
+            @Min(1) Integer from) {
+
+        public SectionInput(int id, String title, String duration) {
+            this(id, title, duration, null);
+        }
+    }
+
+    /** What hangs off a lesson, so the editor can show it and protect it from deletion. */
+    public record LessonUsage(int position, String videoStatus, boolean hasQuiz, long learners) {
+
+        /** A lesson with any of these can't be removed. */
+        public boolean inUse() {
+            return videoStatus != null || hasQuiz || learners > 0;
+        }
     }
 
     public record CourseInput(

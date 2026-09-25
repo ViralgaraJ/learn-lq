@@ -4,11 +4,11 @@ import { useEffect, useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, AlertTriangle, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, Eye, ListChecks,
+  AlertCircle, AlertTriangle, BookOpen, Check, CheckCircle2, ChevronLeft, ChevronRight, ClipboardCheck, ListChecks,
   Pencil, Plus, Search, Target, Trash2, Users,
 } from 'lucide-react';
 
-import { Badge, Button, Card, Drawer, IconButton, Input, PageHeader, ProgressBar, Select, StatCard } from '@/components/ui';
+import { Badge, Button, Card, Drawer, IconButton, Input, PageHeader, RowActionsCell, ProgressBar, Select, StatCard } from '@/components/ui';
 import type { QuizDef } from '@/data/quizzes';
 import { ApiError, quizApi, type QuizAdminRow } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
@@ -38,7 +38,6 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
   totalLessons: number;
   uncovered: number;
 }) {
-  const router = useRouter();
   const [search, setSearch] = useState('');
   const [course, setCourse] = useState('ALL');
   const [sort, setSort] = useState<'CURRICULUM' | 'ATTEMPTS' | 'PASS'>('CURRICULUM');
@@ -139,26 +138,26 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[960px] border-collapse">
+            <table className="w-full min-w-[860px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Quiz', ''], ['Course · lesson', ''], ['Questions', 'text-right'], ['Pass mark', 'text-right'], ['Employees', 'text-right'], ['Attempts', 'text-right'], ['Pass rate', ''], ['Avg score', 'text-right'], ['', '']].map(([h, a], i) => (
-                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a)}>{h}</th>
+                  {[['Quiz', ''], ['Course · lesson', ''], ['Questions', 'hidden text-right 2xl:table-cell'], ['Pass mark', 'text-right'], ['Taken by', ''], ['Pass rate', ''], ['', '']].map(([h, a], i, all) => (
+                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
-                  <tr><td colSpan={9} className="px-5 py-12 text-center text-sm font-semibold text-text3">No quizzes match these filters.</td></tr>
+                  <tr><td colSpan={7} className="px-5 py-12 text-center text-sm font-semibold text-text3">No quizzes match these filters.</td></tr>
                 ) : rows.map((q) => {
                   const rate = passRate(q);
                   return (
                     <tr
                       key={q.id}
                       tabIndex={0}
-                      onClick={() => router.push(`/dashboard/admin/quizzes/${q.id}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/quizzes/${q.id}`); }}
-                      className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
+                      onClick={() => setSelectedId(q.id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(q.id); } }}
+                      className="group cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
@@ -171,10 +170,12 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
                         <div className="max-w-[260px] truncate text-[11.5px] font-semibold text-text3">Lesson {q.sectionId}: {q.lessonTitle}</div>
                         {!q.coursePublished && <Badge tone="neutral" className="mt-1">Draft course</Badge>}
                       </td>
-                      <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.questions}</td>
+                      <td className="hidden px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text 2xl:table-cell">{q.questions}</td>
                       <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.passingScorePct}%</td>
-                      <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.employees}</td>
-                      <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.attempts}</td>
+                      <td className="px-5 py-3.5">
+                        <div className="whitespace-nowrap text-[13px] font-bold tabular-nums text-text">{plural(q.employees, 'employee')}</div>
+                        <div className="whitespace-nowrap text-[11.5px] font-semibold tabular-nums text-text3">{plural(q.attempts, 'attempt')}</div>
+                      </td>
                       <td className="px-5 py-3.5">
                         {rate === null ? <span className="text-[12px] font-semibold text-text3">—</span> : (
                           <div className="flex w-32 items-center gap-2.5">
@@ -182,13 +183,9 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
                             <span className={cn('w-9 text-right text-[12px] font-bold tabular-nums', rateTone(rate))}>{rate}%</span>
                           </div>
                         )}
+                        {q.attempts > 0 && <div className="mt-1 text-[11.5px] font-semibold tabular-nums text-text3">Average score {q.avgScorePct}%</div>}
                       </td>
-                      <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.attempts ? `${q.avgScorePct}%` : '—'}</td>
-                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                        <IconButton aria-label={`Quick view ${q.title}`} className="h-8 w-8" onClick={() => setSelectedId(q.id)}>
-                          <Eye size={15} />
-                        </IconButton>
-                      </td>
+                      <RowActionsCell href={`/dashboard/admin/quizzes/${q.id}`} label={q.title} />
                     </tr>
                   );
                 })}

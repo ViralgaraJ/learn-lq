@@ -70,6 +70,13 @@ public class CourseController {
         return courseService.update(slug, input);
     }
 
+    /** Admin: what is attached to each lesson (video, quiz, learners), so the editor can protect it. */
+    @GetMapping("/{slug}/lessons/usage")
+    @PreAuthorize("hasRole('ADMIN')")
+    public java.util.List<com.viralgaraj.lms.dto.CatalogDtos.LessonUsage> lessonUsage(@PathVariable String slug) {
+        return courseService.lessonUsage(slug);
+    }
+
     /** Admin: every company, flagged with whether it currently has access to this course. */
     @GetMapping("/{slug}/companies")
     @PreAuthorize("hasRole('ADMIN')")

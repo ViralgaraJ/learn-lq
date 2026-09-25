@@ -4,11 +4,11 @@ import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  AlertCircle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Eye, Globe, Linkedin, Mail, Mic2,
+  AlertCircle, BookOpen, CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, Globe, Linkedin, Mail, Mic2,
   Pencil, Plus, Search, Trash2, Twitter, UserX, type LucideIcon,
 } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, Drawer, IconButton, Input, PageHeader, StatCard } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Drawer, IconButton, Input, PageHeader, RowActionsCell, StatCard } from '@/components/ui';
 import type { Presenter } from '@/data/presenters';
 import { ApiError, presenterApi, type CourseAdminRow } from '@/lib/services';
 import { cn } from '@/lib/utils';
@@ -31,7 +31,6 @@ function Photo({ p, size }: { p: Presenter; size: 'sm' | 'lg' }) {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function PresentersClient({ presenters, courses }: { presenters: Presenter[]; courses: CourseAdminRow[] }) {
-  const router = useRouter();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('ALL');
   const [page, setPage] = useState(1);
@@ -134,8 +133,8 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
             <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Presenter', ''], ['Courses', ''], ['Lessons', 'text-right'], ['Links', ''], ['', '']].map(([h, a], i) => (
-                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a)}>{h}</th>
+                  {[['Presenter', ''], ['Courses', ''], ['Lessons', 'text-right'], ['Links', ''], ['', '']].map(([h, a], i, all) => (
+                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -148,9 +147,9 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                     <tr
                       key={p.id}
                       tabIndex={0}
-                      onClick={() => router.push(`/dashboard/admin/presenters/${p.id}`)}
-                      onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/presenters/${p.id}`); }}
-                      className="cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
+                      onClick={() => setSelectedId(p.id)}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(p.id); } }}
+                      className="group cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none"
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
@@ -178,11 +177,7 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                           })}
                         </div>
                       </td>
-                      <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                        <IconButton aria-label={`Quick view ${p.name}`} className="h-8 w-8" onClick={() => setSelectedId(p.id)}>
-                          <Eye size={15} />
-                        </IconButton>
-                      </td>
+                      <RowActionsCell href={`/dashboard/admin/presenters/${p.id}`} label={p.name} />
                     </tr>
                   );
                 })}

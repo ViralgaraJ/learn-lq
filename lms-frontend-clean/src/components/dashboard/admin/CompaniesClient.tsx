@@ -231,7 +231,7 @@ export function CompaniesClient({ companies, people }: { companies: CompanyRow[]
                     key={c.id}
                     tabIndex={0}
                     onClick={() => setSelectedId(c.id)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') setSelectedId(c.id); }}
+                    onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSelectedId(c.id); } }}
                     className={cn(
                       'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer',
                       'focus-visible:bg-cyan-dimmer focus-visible:outline-none',

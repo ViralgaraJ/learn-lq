@@ -24,6 +24,8 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, UU
 
     boolean existsBySection(Section section);
 
+    long countBySection(Section section);
+
     /** Employees who have started (any lesson) the course. */
     @Query("""
             select count(distinct vp.user.id) from VideoProgress vp

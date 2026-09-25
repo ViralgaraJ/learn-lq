@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Film, Loader2, ShieldCheck, Upload } from 'lucide-react';
 
-import { Badge, Button, Card, ProgressBar } from '@/components/ui';
+import { Button, Card, ProgressBar } from '@/components/ui';
 import { videoApi, type AssetStatus } from '@/lib/services/videos';
 
 interface SectionRef {
@@ -22,7 +22,7 @@ export function CourseVideosClient({ courseSlug, sections }: { courseSlug: strin
   const known = Object.keys(ready).length === sections.length;
 
   return (
-    <div id="course-videos" className="mt-10 space-y-4 scroll-mt-4">
+    <div id="course-videos" className="mt-10 space-y-4 scroll-mt-16">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-display text-lg font-extrabold text-text">
@@ -97,22 +97,38 @@ function SectionVideoRow({ courseSlug, section, onStatusChange }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.status, courseSlug, section.id]);
 
+  const [file, setFile] = useState<File | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+
+  const pick = (f: File | undefined) => {
+    setError(null);
+    if (!f) return;
+    const looksLikeVideo = f.type.startsWith('video/') || /\.(mp4|m4v|mov|webm|mkv)$/i.test(f.name);
+    if (!looksLikeVideo) { setError('Choose a video file (MP4 works best).'); return; }
+    if (f.size > MAX_BYTES) { setError(`That file is ${formatBytes(f.size)}; the limit is ${formatBytes(MAX_BYTES)}.`); return; }
+    setFile(f);
+  };
+
   const onUpload = async () => {
-    const file = fileRef.current?.files?.[0];
     if (!file) { setError('Choose a video file first'); return; }
     setError(null);
     setUploading(true);
+    setProgress(0);
     try {
-      const s = await videoApi.uploadAsset(courseSlug, section.id, file);
+      const s = await videoApi.uploadAsset(courseSlug, section.id, file, setProgress);
       setStatus(s);
       onStatusChange(section.id, s.status === 'READY');
+      setFile(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed');
     } finally {
       setUploading(false);
+      setProgress(null);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
+
+  const hasVideo = !!status && status.status !== 'NONE';
 
   return (
     <div className="flex flex-col gap-3 px-5 py-3.5 lg:flex-row lg:flex-wrap lg:items-center">
@@ -123,21 +139,51 @@ function SectionVideoRow({ courseSlug, section, onStatusChange }: {
         </div>
         <StatusBadge status={status} />
       </div>
-      <div className="flex items-center gap-2">
-        {status?.status === 'READY' && <Badge tone="teal">Replace to update</Badge>}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <input
           ref={fileRef}
           type="file"
-          accept="video/mp4,video/*"
-          className="max-w-[230px] text-[12px] text-text3 file:mr-2 file:cursor-pointer file:rounded-cin file:border file:border-border file:bg-cyan-dimmer file:px-3 file:py-1.5 file:text-[12px] file:font-bold file:text-cyan"
+          accept="video/mp4,video/quicktime,video/webm,video/*"
+          className="sr-only"
+          onChange={(e) => pick(e.target.files?.[0])}
+          aria-label={`Video for lesson ${section.id}`}
         />
-        <Button size="sm" onClick={onUpload} loading={uploading} disabled={uploading}>
-          <Upload size={14} /> Upload
-        </Button>
+        {uploading && progress !== null ? (
+          <div className="flex w-64 items-center gap-2.5">
+            <ProgressBar value={progress} className="flex-1" />
+            <span className="w-24 text-right text-[11.5px] font-bold tabular-nums text-text2">
+              {progress < 100 ? `Uploading ${progress}%` : 'Processing…'}
+            </span>
+          </div>
+        ) : file ? (
+          <>
+            <span className="max-w-[220px] truncate text-[12px] font-semibold text-text2" title={file.name}>
+              {file.name} · {formatBytes(file.size)}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => { setFile(null); if (fileRef.current) fileRef.current.value = ''; }}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={onUpload}>
+              <Upload size={14} /> {hasVideo ? 'Replace video' : 'Upload'}
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
+            <Film size={14} /> {hasVideo ? 'Replace video' : 'Choose video'}
+          </Button>
+        )}
       </div>
-      {error && <p className="text-[12px] font-bold text-rose lg:ml-2">{error}</p>}
+      {error && <p role="alert" className="w-full text-[12px] font-bold text-rose">{error}</p>}
     </div>
   );
+}
+
+const MAX_BYTES = 1024 * 1024 * 1024; // the server's upload limit (1 GB)
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
+  return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
 function StatusBadge({ status }: { status: AssetStatus | null }) {

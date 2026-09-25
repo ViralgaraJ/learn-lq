@@ -8,7 +8,7 @@ import {
   GraduationCap, Layers, Pencil, Plus, Search, Trash2, Users,
 } from 'lucide-react';
 
-import { Badge, Button, Card, Drawer, IconButton, Input, PageHeader, ProgressBar, Select, StatCard } from '@/components/ui';
+import { Badge, Button, Card, Drawer, IconButton, Input, PageHeader, RowActionsCell, ProgressBar, Select, StatCard } from '@/components/ui';
 import { getCourseIcon } from '@/data/courseIcons';
 import { ApiError, courseApi, type CourseAdminRow } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
@@ -18,6 +18,7 @@ type Level = CourseAdminRow['level'];
 
 const PAGE_SIZE = 10;
 const LEVEL_TONE = { Foundational: 'teal', Intermediate: 'cyan', Advanced: 'violet' } as const;
+const LEVEL_TEXT = { Foundational: 'text-teal', Intermediate: 'text-cyan', Advanced: 'text-violet' } as const;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 function Tile({ label, children }: { label: string; children: React.ReactNode }) {
@@ -50,7 +51,6 @@ function readiness(c: CourseAdminRow): string[] {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
-  const router = useRouter();
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('ALL');
   const [level, setLevel] = useState<Level | 'ALL'>('ALL');
@@ -162,25 +162,25 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] border-collapse">
+            <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Course', ''], ['Level', ''], ['Status', ''], ['Lessons', ''], ['Quizzes', 'text-right'], ['Employees', 'text-right'], ['Completed', 'text-right'], ['Schedule', ''], ['Updated', ''], ['', '']].map(([h, a], i) => (
-                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a)}>{h}</th>
+                  {[['Course', ''], ['Status', ''], ['Lessons', ''], ['Quizzes', 'text-right'], ['Learners', ''], ['Updated', 'hidden 2xl:table-cell'], ['', '']].map(([h, a], i, all) => (
+                    <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
-                  <tr><td colSpan={10} className="px-5 py-12 text-center text-sm font-semibold text-text3">No courses match these filters.</td></tr>
+                  <tr><td colSpan={7} className="px-5 py-12 text-center text-sm font-semibold text-text3">No courses match these filters.</td></tr>
                 ) : rows.map((c) => (
                   <tr
                     key={c.slug}
                     tabIndex={0}
-                    onClick={() => router.push(`/dashboard/admin/courses/${c.slug}`)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') router.push(`/dashboard/admin/courses/${c.slug}`); }}
+                    onClick={() => setSelectedSlug(c.slug)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedSlug(c.slug); } }}
                     className={cn(
-                      'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
+                      'group cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
                       !c.published && 'opacity-75',
                     )}
                   >
@@ -188,13 +188,14 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
                       <div className="flex items-center gap-3">
                         <CourseIcon slug={c.slug} size={38} />
                         <div className="min-w-0">
-                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-text3">Phase {c.phase}</div>
-                          <div className="max-w-[300px] truncate text-[13.5px] font-bold text-text">{c.title}</div>
-                          {c.subtitle && <div className="max-w-[300px] truncate text-[11.5px] font-semibold text-text3">{c.subtitle}</div>}
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-text3">
+                            Phase {c.phase} · <span className={LEVEL_TEXT[c.level]}>{c.level}</span>
+                          </div>
+                          <div className="max-w-[260px] truncate text-[13.5px] font-bold text-text">{c.title}</div>
+                          {c.subtitle && <div className="max-w-[260px] truncate text-[11.5px] font-semibold text-text3">{c.subtitle}</div>}
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5"><Badge tone={LEVEL_TONE[c.level]}>{c.level}</Badge></td>
                     <td className="px-5 py-3.5"><Badge tone={c.published ? 'teal' : 'neutral'} dot>{c.published ? 'Published' : 'Draft'}</Badge></td>
                     <td className="px-5 py-3.5">
                       <div className="w-36">
@@ -206,15 +207,12 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
                       </div>
                     </td>
                     <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{c.quizzes}</td>
-                    <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{c.employees}</td>
-                    <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{c.completed}</td>
-                    <td className="px-5 py-3.5 text-[12px] font-semibold text-text3">{c.videosPerRelease}/release · every {c.releaseIntervalDays}d</td>
-                    <td className="px-5 py-3.5 text-[12.5px] font-semibold text-text3">{formatDate(c.updatedAt)}</td>
-                    <td className="px-5 py-3.5 text-right" onClick={(e) => e.stopPropagation()}>
-                      <IconButton aria-label={`Quick view ${c.title}`} className="h-8 w-8" onClick={() => setSelectedSlug(c.slug)}>
-                        <Eye size={15} />
-                      </IconButton>
+                    <td className="px-5 py-3.5">
+                      <div className="whitespace-nowrap text-[13px] font-bold tabular-nums text-text">{c.employees} started</div>
+                      <div className="whitespace-nowrap text-[11.5px] font-semibold tabular-nums text-text3">{c.completed} completed</div>
                     </td>
+                    <td className="hidden whitespace-nowrap px-5 py-3.5 text-[12.5px] font-semibold text-text3 2xl:table-cell">{formatDate(c.updatedAt)}</td>
+                    <RowActionsCell href={`/dashboard/admin/courses/${c.slug}`} label={c.title} />
                   </tr>
                 ))}
               </tbody>

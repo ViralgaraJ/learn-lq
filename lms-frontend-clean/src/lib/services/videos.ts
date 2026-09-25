@@ -37,7 +37,8 @@ export interface VideoApi {
   manifestSrc(grant: PlaybackGrant): string;
   /** Admin: read/upload a lesson's video asset. */
   assetStatus(courseSlug: string, sectionId: number): Promise<AssetStatus>;
-  uploadAsset(courseSlug: string, sectionId: number, file: File): Promise<AssetStatus>;
+  /** `onProgress` gets 0–100 while the file is being sent. */
+  uploadAsset(courseSlug: string, sectionId: number, file: File, onProgress?: (pct: number) => void): Promise<AssetStatus>;
 }
 
 export const videoApi: VideoApi = {
@@ -52,18 +53,27 @@ export const videoApi: VideoApi = {
   manifestSrc: (grant) => `${API_BASE}${grant.manifestUrl}`,
   assetStatus: (courseSlug, sectionId) =>
     http<AssetStatus>(`/videos/${sectionId}/asset?courseSlug=${encodeURIComponent(courseSlug)}`),
-  async uploadAsset(courseSlug, sectionId, file) {
+  uploadAsset(courseSlug, sectionId, file, onProgress) {
     const form = new FormData();
     form.append('courseSlug', courseSlug);
     form.append('sectionId', String(sectionId));
     form.append('file', file);
-    // Multipart — let the browser set the boundary; the proxy streams it to the backend.
-    const res = await fetch(`${API_BASE}/videos/upload`, { method: 'POST', body: form });
-    if (!res.ok) {
-      let message = `Upload failed (${res.status})`;
-      try { message = (await res.json())?.message ?? message; } catch { /* non-JSON */ }
-      throw new ApiError(res.status, message);
-    }
-    return res.json();
+    // XHR rather than fetch: only XHR reports upload progress. Multipart — the browser
+    // sets the boundary; the proxy streams it to the backend.
+    return new Promise<AssetStatus>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/videos/upload`);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+      };
+      xhr.onload = () => {
+        let body: unknown = null;
+        try { body = JSON.parse(xhr.responseText); } catch { /* non-JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300) resolve(body as AssetStatus);
+        else reject(new ApiError(xhr.status, (body as { message?: string } | null)?.message ?? `Upload failed (${xhr.status})`));
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'The upload was interrupted. Check your connection and try again.'));
+      xhr.send(form);
+    });
   },
 };

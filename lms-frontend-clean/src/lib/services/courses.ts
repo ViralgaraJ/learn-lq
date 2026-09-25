@@ -17,7 +17,12 @@ export interface CourseInput {
   totalDuration: string;
   level: string;
   presenterIds: string[];
-  sections: { id: number; title: string; duration: string }[];
+  /**
+   * `id` is the lesson's new position (1..n in list order); `from` is the position it had
+   * when the editor loaded (null/absent for a new lesson), so a reorder or delete keeps
+   * each lesson's video, quiz and progress with the right lesson.
+   */
+  sections: { id: number; title: string; duration: string; from?: number | null }[];
   schedule: { startDate: string; videosPerRelease: number; releaseIntervalDays: number };
 }
 
@@ -62,6 +67,16 @@ export interface CompanyAssignmentRow {
   employeesInProgress: number;
 }
 
+/** What is attached to a lesson (GET /courses/{slug}/lessons/usage, admin). */
+export interface LessonUsage {
+  position: number;
+  /** READY, PROCESSING, UPLOADING, FAILED, PENDING… Absent when no video was uploaded. */
+  videoStatus?: string | null;
+  hasQuiz: boolean;
+  /** Employees with progress on this lesson. */
+  learners: number;
+}
+
 export interface CourseApi {
   adminOverview(): Promise<CourseAdminRow[]>;
   setPublished(slug: string, published: boolean): Promise<Course>;
@@ -74,10 +89,12 @@ export interface CourseApi {
   updateCompanyConfig(slug: string, companyId: string, config: CompanySectionConfig[]): Promise<void>;
   /** Every company, flagged with whether it currently has access to this course. */
   listCompanies(slug: string): Promise<CompanyAssignmentRow[]>;
+  lessonUsage(slug: string): Promise<LessonUsage[]>;
 }
 
 export const courseApi: CourseApi = {
   adminOverview: () => http<CourseAdminRow[]>('/courses/admin/overview'),
+  lessonUsage: (slug) => http<LessonUsage[]>(`/courses/${encodeURIComponent(slug)}/lessons/usage`),
   setPublished: (slug, published) =>
     http<Course>(`/courses/${encodeURIComponent(slug)}/published?value=${published}`, { method: 'PUT' }),
   remove: (slug) => http<void>(`/courses/${encodeURIComponent(slug)}`, { method: 'DELETE' }),
