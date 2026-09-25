@@ -1,0 +1,156 @@
+# Continuous integration: every pull request and every push to main/staging must
+# pass backend tests, frontend checks, and a Docker build of both images before
+# anything is merged or deployed. Deployment (ECR push + staging rollout) is added
+# in a later workflow; this one never touches AWS.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+# A newer push to the same branch/PR cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Spring Boot)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend/lms
+    # Throwaway PostgreSQL (same major version as docker-compose.yml) for the
+    # migration check below. Staging uses RDS; nothing here touches it.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lms
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/lms/pom.xml
+
+      - name: Build and unit tests
+        run: ./mvnw -B verify
+
+      # Start the real app against an empty database: Flyway must apply every
+      # migration, and Hibernate validates the entities against the resulting
+      # schema. A broken migration or entity/table mismatch fails the PR here
+      # instead of on first deploy.
+      - name: Database migrations and schema check
+        env:
+          DB_URL: jdbc:postgresql://localhost:5432/lms
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+        run: |
+          java -jar target/lms-0.0.1-SNAPSHOT.jar > app.log 2>&1 &
+          APP_PID=$!
+          for _ in $(seq 1 60); do
+            if curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"'; then
+              grep -E "Successfully applied|Schema .* is up to date" app.log
+              kill $APP_PID
+              exit 0
+            fi
+            if ! kill -0 $APP_PID 2>/dev/null; then break; fi
+            sleep 3
+          done
+          echo "::error::Backend did not start against a fresh database"
+          cat app.log
+          exit 1
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: backend/lms/target/surefire-reports/
+          retention-days: 7
+
+  frontend:
+    name: Frontend (Next.js)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: lms-frontend-clean
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      PRISMA_SKIP_POSTINSTALL_GENERATE: 'true'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: lms-frontend-clean/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_PUBLIC_USE_BACKEND: 'true'
+
+  docker:
+    name: Docker images build
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: backend/lms
+            target: ''
+          - image: frontend
+            context: lms-frontend-clean
+            target: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Build only (no push) to prove the Dockerfiles still work. Layer cache is
+      # kept in GitHub Actions cache so repeat builds are fast.
+      - name: Build ${{ matrix.image }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          push: false
+          build-args: |
+            NEXT_PUBLIC_USE_BACKEND=true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
