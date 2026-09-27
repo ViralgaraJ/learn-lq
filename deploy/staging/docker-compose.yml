@@ -1,0 +1,70 @@
+# Staging stack on the single EC2 host (ap-southeast-2). Same shape as the
+# root docker-compose.yml, but images come from ECR (tagged with the commit SHA)
+# and secrets come from /opt/learniq/.env, which deploy.sh writes from SSM
+# Parameter Store. Only the frontend is reachable from outside (port 80); the
+# browser talks to the backend through the frontend's /api/backend proxy.
+name: learniq
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lms
+      POSTGRES_USER: lms
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U lms -d lms" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 384m
+
+  backend:
+    image: ${ECR_REGISTRY:?}/learniq-backend:${IMAGE_TAG:?}
+    restart: unless-stopped
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/lms
+      DB_USERNAME: lms
+      DB_PASSWORD: ${DB_PASSWORD}
+      JAVA_OPTS: -Xms256m -Xmx640m
+      JWT_SECRET: ${JWT_SECRET:?}
+      JWT_ISSUER: lms-backend
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      FRONTEND_URL: ${PUBLIC_URL:?}
+      CORS_ORIGINS: ${PUBLIC_URL}
+      SEED_ENABLED: "true"
+      MAIL_ENABLED: "false"
+      MAIL_MODE: sandbox
+      APP_TIMEZONE: Asia/Colombo
+      # Course videos in real S3, using the EC2 instance role (no stored keys).
+      S3_REGION: ap-southeast-2
+      S3_BUCKET: ${VIDEO_BUCKET:?}
+      S3_PATH_STYLE: "false"
+      S3_USE_DEFAULT_CREDENTIALS: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 1g
+
+  frontend:
+    image: ${ECR_REGISTRY}/learniq-frontend:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_URL: ${PUBLIC_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?}
+      BACKEND_INTERNAL_URL: http://backend:8080
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    ports:
+      - "80:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 384m
+
+volumes:
+  pgdata:
