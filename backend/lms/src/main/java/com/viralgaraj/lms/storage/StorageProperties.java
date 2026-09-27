@@ -20,9 +20,15 @@ public class StorageProperties {
     private String secretKey;
     private String bucket = "lms-videos";
     private boolean pathStyle = true;
+    /**
+     * Use the AWS default credential chain (e.g. the EC2 instance role) instead of
+     * the static access key. For real AWS S3 only; MinIO/R2/B2 still need keys.
+     */
+    private boolean useDefaultCredentials = false;
 
     public boolean isConfigured() {
-        return accessKey != null && !accessKey.isBlank()
-                && secretKey != null && !secretKey.isBlank();
+        return useDefaultCredentials
+                || (accessKey != null && !accessKey.isBlank()
+                        && secretKey != null && !secretKey.isBlank());
     }
 }
