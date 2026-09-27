@@ -1,0 +1,88 @@
+# Publish images: after CI passes on main, build the backend and frontend images
+# and push them to Amazon ECR (Sydney, ap-southeast-2), tagged with the commit
+# SHA. Staging deploys pull these exact tags. Nothing here deploys yet.
+name: Push images
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+# Pushes for the same commit never race each other.
+concurrency:
+  group: push-images-${{ github.event.workflow_run.head_sha || github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-southeast-2
+  # The commit CI tested (workflow_run) or the one picked by hand (dispatch).
+  IMAGE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+jobs:
+  push:
+    name: Push ${{ matrix.image }} image
+    # Only publish commits whose CI run succeeded.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            repository: learniq-backend
+            context: backend/lms
+            target: ''
+          - image: frontend
+            repository: learniq-frontend
+            context: lms-frontend-clean
+            target: production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.IMAGE_SHA }}
+
+      # Static key for a push-only IAM user: this AWS project account blocks
+      # GitHub OIDC providers, so keyless login isn't available.
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Tags are immutable in ECR, so re-running for an already published
+      # commit is a no-op instead of a failure.
+      - name: Check if already published
+        id: exists
+        run: |
+          if aws ecr describe-images --repository-name ${{ matrix.repository }} \
+               --image-ids imageTag=$IMAGE_SHA >/dev/null 2>&1; then
+            echo "Image ${{ matrix.repository }}:$IMAGE_SHA already in ECR, skipping."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and push ${{ matrix.image }}
+        if: steps.exists.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          push: true
+          provenance: false
+          tags: ${{ steps.ecr.outputs.registry }}/${{ matrix.repository }}:${{ env.IMAGE_SHA }}
+          # The frontend calls the backend through its own server
+          # (BACKEND_INTERNAL_URL at runtime), so one image works in every environment.
+          build-args: |
+            NEXT_PUBLIC_USE_BACKEND=true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
