@@ -7,8 +7,8 @@ import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline
 import { Avatar, Badge, Card, ProgressBar, type BadgeTone } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import { lessonTeamStatus, summarizeEmployee, rollupCourse, type EmployeeRecord } from '@/data/employees';
-import { serverGet, serverGetOrNull } from '@/lib/server/api';
+import type { CourseTeamDetail } from '@/data/analytics';
+import { serverGetOrNull } from '@/lib/server/api';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
@@ -20,6 +20,9 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   return { title: course ? `HR · ${course.title}` : 'Course' };
 }
 
+/** People listed in the team panel: the least progress first. */
+const TEAM_LIMIT = 100;
+
 const PACE: Record<string, { label: string; tone: BadgeTone }> = {
   'on-pace': { label: 'On pace', tone: 'teal' },
   'behind': { label: 'Behind', tone: 'rose' },
@@ -29,24 +32,20 @@ const PACE: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 export default async function HRCourseDetailPage({ params }: PageProps) {
-  const [course, employees, courses] = await Promise.all([
+  const [course, detail] = await Promise.all([
     serverGetOrNull<Course>(`/courses/${params.slug}`),
-    serverGet<EmployeeRecord[]>('/employees'),
-    serverGet<Course[]>('/courses'),
+    serverGetOrNull<CourseTeamDetail>(`/analytics/courses/${params.slug}?teamLimit=${TEAM_LIMIT}`),
   ]);
-  if (!course) notFound();
+  if (!course || !detail) notFound();
 
-  const lessons = lessonTeamStatus(course, employees);
-  const rollup = rollupCourse(course, employees, courses);
+  const rollup = detail.course;
+  const lessons = rollup.lessons;
   const status: { tone: BadgeTone; label: string } =
-    rollup.atRiskCount > 0 ? { tone: 'rose', label: `${rollup.atRiskCount} at risk` }
+    rollup.atRisk > 0 ? { tone: 'rose', label: `${rollup.atRisk} at risk` }
       : rollup.enrolled > 0 && rollup.completed === rollup.enrolled ? { tone: 'amber', label: 'All complete' }
         : { tone: 'teal', label: 'On track' };
   const Icon = getCourseIcon(course.slug);
 
-  const employeeProgress = employees.map((employee) => summarizeEmployee(employee, courses))
-    .map((s) => ({ summary: s, slot: s.perCourse.find((c) => c.courseSlug === course.slug)! }))
-    .sort((a, b) => a.slot.percent - b.slot.percent);
 
   return (
     <div className="space-y-5 py-1">
@@ -82,7 +81,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
         <Stat label="Enrolled" value={rollup.enrolled} color="text-text" />
         <Stat label="Completed" value={rollup.completed} color="text-teal" />
         <Stat label="In progress" value={rollup.inProgress} color="text-amber" />
-        <Stat label="At risk" value={rollup.atRiskCount} color="text-rose" />
+        <Stat label="At risk" value={rollup.atRisk} color="text-rose" />
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -94,22 +93,27 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
         </Card>
 
         <Card padding="none">
-          <div className="border-b border-border px-5 py-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-5 py-4">
             <h2 className="font-display text-[15px] font-extrabold text-text">Team progress</h2>
+            <span className="text-[12px] font-bold text-text3">
+              {detail.teamTotal > detail.team.length
+                ? `Least progress first · ${detail.team.length} of ${detail.teamTotal.toLocaleString()}`
+                : 'Least progress first'}
+            </span>
           </div>
           <ul>
-            {employeeProgress.map(({ summary: s, slot }, idx) => {
-              const pace = PACE[slot.pace];
+            {detail.team.map((m, idx) => {
+              const pace = PACE[m.pace] ?? PACE['on-pace'];
               return (
-                <li key={s.employee.id} className={idx < employeeProgress.length - 1 ? 'border-b border-border' : ''}>
-                  <Link href={`/dashboard/hr/employees/${s.employee.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-cyan-dimmer">
-                    <Avatar name={s.employee.fullName} size="sm" />
+                <li key={m.id} className={idx < detail.team.length - 1 ? 'border-b border-border' : ''}>
+                  <Link href={`/dashboard/hr/employees/${m.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-cyan-dimmer">
+                    <Avatar name={m.name} size="sm" />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] font-bold text-text">{s.employee.fullName}</div>
-                      <ProgressBar value={slot.percent} className="mt-1.5" />
+                      <div className="truncate text-[13px] font-bold text-text">{m.name}</div>
+                      <ProgressBar value={m.percent} className="mt-1.5" />
                     </div>
                     <div className="w-[44px] text-right">
-                      <div className="font-display text-[14px] font-extrabold text-text">{slot.percent}%</div>
+                      <div className="font-display text-[14px] font-extrabold text-text">{m.percent}%</div>
                     </div>
                     <Badge tone={pace.tone} className="w-[78px] justify-center">{pace.label}</Badge>
                     <ChevronRight size={14} className="text-text3" />

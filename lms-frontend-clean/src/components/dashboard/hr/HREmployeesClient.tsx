@@ -9,7 +9,7 @@ import {
 import {
   Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard, Modal, type BadgeTone,
 } from '@/components/ui';
-import { summarizeEmployee, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
+import { summaryOf, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
 import type { Course } from '@/data/courses';
 import { accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, type BulkImportResult } from '@/lib/services';
 import { cn, localDateString } from '@/lib/utils';
@@ -81,7 +81,7 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
   const requests = useMemo(() => (employees ?? []).filter((e) => e.awaitingApproval), [employees]);
 
   const summaries = useMemo<EmployeeSummary[]>(
-    () => roster.map((e) => summarizeEmployee(e, courses)),
+    () => roster.map((e) => summaryOf(e, courses)),
     [roster, courses],
   );
 
@@ -97,7 +97,8 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
     INACTIVE: roster.filter((e) => e.status === 'INACTIVE').length,
     REQUESTS: requests.length,
   }), [roster, requests]);
-  const atRiskCount = summaries.filter((s) => s.status === 'at-risk').length;
+  // Like the dashboard and analytics: only active accounts count as at risk.
+  const atRiskCount = summaries.filter((s) => s.status === 'at-risk' && (s.employee.status ?? 'ACTIVE') === 'ACTIVE').length;
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

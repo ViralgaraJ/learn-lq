@@ -69,6 +69,23 @@ export function decodeThrottled(error: string | null | undefined): string | null
   return error?.startsWith(THROTTLED_ERROR_PREFIX) ? error.slice(THROTTLED_ERROR_PREFIX.length) : null;
 }
 
+const NOTICE_ERROR_PREFIX = 'SIGNIN_NOTICE:';
+
+/**
+ * A sign-in failure that isn't about the password: the account or its company is
+ * deactivated (the backend only says so after a correct password), or the server
+ * can't be reached. Shown to the user as-is.
+ */
+export function encodeSignInNotice(message: string): string {
+  return NOTICE_ERROR_PREFIX + message;
+}
+
+export function decodeSignInNotice(error: string | null | undefined): string | null {
+  return error?.startsWith(NOTICE_ERROR_PREFIX) ? error.slice(NOTICE_ERROR_PREFIX.length) : null;
+}
+
+export const SERVER_UNAVAILABLE_MESSAGE = "We can't reach the server right now. Please try again in a few minutes.";
+
 export function decodeSessionLimit(error: string | null | undefined):
   { message: string; maxDevices: number; devices: LimitDevice[] } | null {
   if (!error?.startsWith(SESSION_LIMIT_ERROR_PREFIX)) return null;

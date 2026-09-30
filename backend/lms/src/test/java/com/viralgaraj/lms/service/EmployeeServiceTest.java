@@ -10,6 +10,7 @@ import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.UserStatus;
+import com.viralgaraj.lms.dto.EmployeeDtos;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.CreateEmployeeRequest;
 import com.viralgaraj.lms.dto.EmployeeDtos.EmployeeResponse;
@@ -340,6 +341,41 @@ class EmployeeServiceTest {
         // Deactivation signs the employee out everywhere, not at token expiry.
         verify(sessionService).revokeAllForUser(eq(alice),
                 eq(com.viralgaraj.lms.domain.enums.SessionRevokeReason.ACCOUNT_CHANGED), any(), isNull());
+    }
+
+    @Test
+    void hrCanRenameAndMoveAnEmployeeOfTheirCompany() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User alice = Fixtures.employee(acme, "Alice");
+        com.viralgaraj.lms.domain.Department finance = Fixtures.department(acme, "Finance");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(acme, "finance")).thenReturn(Optional.of(finance));
+
+        employeeService.update(alice.getId(), new EmployeeDtos.UpdateEmployeeRequest("  Alice Perera  ", "finance"));
+
+        assertThat(alice.getFullName()).isEqualTo("Alice Perera");
+        assertThat(alice.getDepartment()).isSameAs(finance);
+    }
+
+    @Test
+    void hrCannotEditAnotherCompanysEmployee() {
+        TestSecurity.asHr(acme.getId());
+        User bob = Fixtures.employee(beta, "Bob");
+        when(userRepository.findById(bob.getId())).thenReturn(Optional.of(bob));
+        assertThatThrownBy(() -> employeeService.update(bob.getId(), new EmployeeDtos.UpdateEmployeeRequest("Robert", null)))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(bob.getFullName()).isEqualTo("Bob");
+    }
+
+    @Test
+    void editRejectsADepartmentFromOutsideTheCompany() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(acme, "Sales")).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> employeeService.update(alice.getId(), new EmployeeDtos.UpdateEmployeeRequest(null, "Sales")))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("isn't a department of Acme");
     }
 
     @Test

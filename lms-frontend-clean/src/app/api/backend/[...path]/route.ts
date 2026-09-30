@@ -60,6 +60,18 @@ async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
     if (v) passHeaders.set(h, v);
   }
   if (!passHeaders.has('content-type')) passHeaders.set('content-type', 'application/json');
+
+  // JSON and text (rosters, analytics) compress ~10x. fetch() above already decompressed
+  // the backend's gzip, so compress again for browsers that accept it. Media streams and
+  // range responses pass through untouched.
+  const type = passHeaders.get('content-type') ?? '';
+  const compressible = /json|text\/|csv/.test(type) && !passHeaders.has('content-range');
+  if (compressible && res.body && (req.headers.get('accept-encoding') ?? '').includes('gzip')) {
+    passHeaders.delete('content-length');
+    passHeaders.set('content-encoding', 'gzip');
+    passHeaders.append('vary', 'Accept-Encoding');
+    return new Response(res.body.pipeThrough(new CompressionStream('gzip')), { status: res.status, headers: passHeaders });
+  }
   return new Response(res.body, { status: res.status, headers: passHeaders });
 }
 

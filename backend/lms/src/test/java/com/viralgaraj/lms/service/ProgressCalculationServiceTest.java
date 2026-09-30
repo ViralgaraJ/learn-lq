@@ -8,6 +8,8 @@ import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
 import com.viralgaraj.lms.service.ProgressCalculationService.EmployeeSummaryView;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +35,8 @@ class ProgressCalculationServiceTest {
     @Mock VideoProgressRepository videoProgressRepository;
     @Mock EmployeeScheduleRepository scheduleRepository;
     @Mock CompanyCatalogService companyCatalogService;
+    @Mock QuizRepository quizRepository;
+    @Mock QuizAttemptRepository quizAttemptRepository;
     @InjectMocks ProgressCalculationService service;
 
     private final Company acme = Fixtures.company("Acme");
@@ -165,6 +169,63 @@ class ProgressCalculationServiceTest {
         when(videoProgressRepository.findByUser(user)).thenReturn(List.of());
 
         assertThat(service.summarize(user, List.of(phase3), TODAY).perCourse().get(0).pace()).isEqualTo("locked");
+    }
+
+    @Test
+    void watchedLessonWithFailedQuizIsNotFinishedAndCanBeOverdue() {
+        // Lesson 1 has a quiz: the video is watched but the quiz isn't passed, so the
+        // employee is stuck there. HR must see it as unfinished (and overdue), as the
+        // employee does, not as done.
+        User user = Fixtures.employee(acme, "Alice");
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2);
+        Section lesson1 = course.getSections().get(0);
+        startsOn(user, TODAY.minusDays(30));
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of(Fixtures.completedVideo(user, lesson1, null)));
+        when(quizRepository.findAllSectionIds()).thenReturn(List.of(lesson1.getId()));
+        when(quizAttemptRepository.findPassedSectionIds(List.of(user.getId()))).thenReturn(List.of());
+
+        EmployeeSummaryView view = service.summarize(user, List.of(course), TODAY);
+        assertThat(view.perCourse().get(0).completed()).isZero();
+        assertThat(view.totalOverdue()).isEqualTo(2);
+        assertThat(view.status()).isEqualTo("at-risk");
+    }
+
+    @Test
+    void watchedLessonWithPassedQuizIsFinished() {
+        User user = Fixtures.employee(acme, "Alice");
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2);
+        Section lesson1 = course.getSections().get(0);
+        when(videoProgressRepository.findByUser(user)).thenReturn(List.of(Fixtures.completedVideo(user, lesson1, null)));
+        when(quizRepository.findAllSectionIds()).thenReturn(List.of(lesson1.getId()));
+        when(quizAttemptRepository.findPassedSectionIds(List.of(user.getId())))
+                .thenReturn(List.<Object[]>of(new Object[]{user.getId(), lesson1.getId()}));
+
+        assertThat(service.summarize(user, List.of(course), TODAY).perCourse().get(0).completed()).isEqualTo(1);
+    }
+
+    @Test
+    void prefetchAppliesTheQuizRuleForEveryEmployee() {
+        User passedQuiz = Fixtures.employee(acme, "Alice");
+        User failedQuiz = Fixtures.employee(acme, "Bob");
+        Course course = Fixtures.course("c", 1, TODAY.minusDays(30), 2);
+        UUID lesson1 = course.getSections().get(0).getId();
+        List<UUID> ids = List.of(passedQuiz.getId(), failedQuiz.getId());
+        when(videoProgressRepository.findCompletedSectionIds(ids)).thenReturn(List.<Object[]>of(
+                new Object[]{passedQuiz.getId(), lesson1}, new Object[]{failedQuiz.getId(), lesson1}));
+        when(quizAttemptRepository.findPassedSectionIds(ids)).thenReturn(List.<Object[]>of(new Object[]{passedQuiz.getId(), lesson1}));
+        when(quizRepository.findAllSectionIds()).thenReturn(List.of(lesson1));
+
+        ProgressCalculationService.Batch batch = service.prefetch(List.of(passedQuiz, failedQuiz));
+        assertThat(batch.completedSections(passedQuiz)).containsExactly(lesson1);
+        assertThat(batch.completedSections(failedQuiz)).isEmpty();
+    }
+
+    @Test
+    void lessonsWithoutAQuizNeedOnlyTheVideo() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        assertThat(ProgressCalculationService.finishedLessons(Set.of(a, b), Set.of(), Set.of())).containsExactlyInAnyOrder(a, b);
+        assertThat(ProgressCalculationService.finishedLessons(Set.of(a, b), Set.of(b), Set.of())).containsExactly(a);
     }
 
     @Test

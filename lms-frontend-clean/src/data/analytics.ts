@@ -12,6 +12,8 @@ export interface OrgKpi {
   atRisk: number;
   completedAll: number;
   overdueSections: number;
+  /** Invited or deactivated employees: in the headcount, but not in on pace / at risk / completed. */
+  notActive?: number;
 }
 
 export interface CourseCompletionRow { slug: string; title: string; shortLabel: string; avg: number; }
@@ -37,3 +39,25 @@ export interface AnalyticsBundle {
   quizStats: QuizStatRow[];
   atRisk: AtRiskRow[];
 }
+
+/** One lesson across the team (GET /analytics/courses…). */
+export interface LessonTeamRow { position: number; title: string; done: number; overdue: number; notReleased: number; total: number }
+
+/** A course's team totals and per-lesson status, everyone measured on their own schedule. */
+export interface CourseTeamRow {
+  slug: string;
+  title: string;
+  phase: number;
+  enrolled: number;
+  completed: number;
+  inProgress: number;
+  notStarted: number;
+  atRisk: number;
+  averagePercent: number;
+  lessons: LessonTeamRow[];
+}
+
+export interface TeamMemberRow { id: string; name: string; department: string; percent: number; pace: string }
+
+/** GET /analytics/courses/{slug}: the course plus the people with least progress first. */
+export interface CourseTeamDetail { course: CourseTeamRow; team: TeamMemberRow[]; teamTotal: number }

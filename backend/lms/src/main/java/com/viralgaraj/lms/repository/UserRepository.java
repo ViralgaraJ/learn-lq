@@ -73,4 +73,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<User> findByAwaitingApprovalTrueOrderByCreatedAtAsc();
 
     List<User> findByCompany_IdAndAwaitingApprovalTrueOrderByCreatedAtAsc(UUID companyId);
+
+    /** Distinct (companyId, companyName, departmentName) among employees, for analytics filters. */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT DISTINCT u.company.id, u.company.name, d.name FROM User u LEFT JOIN u.department d
+            WHERE u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+              AND (:companyId IS NULL OR u.company.id = :companyId)""")
+    java.util.List<Object[]> employeeCompanyDepartments(@org.springframework.data.repository.query.Param("companyId") java.util.UUID companyId);
 }

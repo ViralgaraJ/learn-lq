@@ -77,6 +77,13 @@ public class GlobalExceptionHandler {
                         HttpStatus.UNAUTHORIZED.value(), req.getRequestURI()));
     }
 
+    /** Right password, unusable account: the sign-in page shows this message as-is. */
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.AccountUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccountUnavailable(
+            com.viralgaraj.lms.common.exception.AccountUnavailableException ex, HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), "ACCOUNT_UNAVAILABLE", null, req);
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ApiErrorResponse> handleUnauthorized(UnauthorizedException ex, HttpServletRequest req) {
         return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), "UNAUTHORIZED", null, req);

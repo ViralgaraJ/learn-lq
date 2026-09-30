@@ -10,6 +10,7 @@ import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
+import com.viralgaraj.lms.dto.EmployeeDtos;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportResponse;
 import com.viralgaraj.lms.dto.EmployeeDtos.BulkImportRowResult;
 import com.viralgaraj.lms.dto.EmployeeDtos.CreateEmployeeRequest;
@@ -322,6 +323,7 @@ public class EmployeeService {
                 user.getJoinedAt(),
                 batch.programStart(user),
                 completedByCourseSlug,
+                new EmployeeDtos.ProgressSummary(summary.overallPercent(), summary.totalOverdue(), summary.status()),
                 user.getStatus().name(),
                 user.getLastLoginAt(),
                 user.isAwaitingApproval(),
@@ -348,6 +350,34 @@ public class EmployeeService {
         if (next != UserStatus.ACTIVE) {
             sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED,
                     SecurityUtils.currentPrincipal().userId(), null);
+        }
+        return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
+    }
+
+    /**
+     * HR/Admin: rename an employee or move them to another department of their own
+     * company. HR may only edit employees of their own company (see requireEmployee).
+     */
+    @Transactional
+    public EmployeeResponse update(UUID id, EmployeeDtos.UpdateEmployeeRequest req) {
+        User user = requireEmployee(id);
+        if (user.isAwaitingApproval()) {
+            throw new BadRequestException("This is a pending access request. Approve or reject it first.");
+        }
+        if (req.fullName() != null) {
+            String name = req.fullName().strip();
+            if (name.length() < 2 || name.length() > 100) {
+                throw new BadRequestException("Name must be 2 to 100 characters.");
+            }
+            user.setFullName(name);
+        }
+        if (req.department() != null) {
+            Company company = user.getCompany();
+            String wanted = req.department().strip();
+            Department department = departmentRepository.findByCompanyAndNameIgnoreCase(company, wanted)
+                    .orElseThrow(() -> new BadRequestException("\"" + wanted + "\" isn't a department of "
+                            + company.getName() + ". Pick one from the list, or ask an admin to add it."));
+            user.setDepartment(department);
         }
         return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  SESSION_END_MESSAGES, decodeSessionLimit, encodeSessionLimit, sessionEndedUrl,
+  SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, encodeSessionLimit, encodeSignInNotice,
+  sessionEndedUrl,
 } from './deviceSession';
 
 describe('device-limit error round-trip', () => {
@@ -33,5 +34,15 @@ describe('session-ended redirect', () => {
       'PASSWORD_CHANGED', 'ACCOUNT_CHANGED', 'REUSE_DETECTED', 'EXPIRED']) {
       expect(SESSION_END_MESSAGES[r]).toBeTruthy();
     }
+  });
+});
+
+describe('sign-in notice round-trip', () => {
+  it('carries the server message and is not mistaken for other errors', () => {
+    const encoded = encodeSignInNotice('Your account has been deactivated. Please contact your HR team.');
+    expect(decodeSignInNotice(encoded)).toBe('Your account has been deactivated. Please contact your HR team.');
+    expect(decodeThrottled(encoded)).toBeNull();
+    expect(decodeSessionLimit(encoded)).toBeNull();
+    expect(decodeSignInNotice('CredentialsSignin')).toBeNull();
   });
 });

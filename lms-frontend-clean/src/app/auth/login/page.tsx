@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { LoginForm } from '@/components/auth/LoginForm';
+import { OAUTH_PROVIDERS } from '@/lib/auth';
 
 export default function LoginPage({ searchParams }: { searchParams: { reason?: string; error?: string; expired?: string } }) {
   const reason = searchParams.reason ?? (searchParams.expired ? 'EXPIRED' : undefined);
@@ -22,7 +23,7 @@ export default function LoginPage({ searchParams }: { searchParams: { reason?: s
         </div>
 
         {/* Credentials form */}
-        <LoginForm reason={reason} errorCode={searchParams.error} />
+        <LoginForm reason={reason} errorCode={searchParams.error} oauth={OAUTH_PROVIDERS} />
 
         {/* Signup link */}
         <p className="text-center text-sm font-semibold text-text2">

@@ -9,7 +9,6 @@ import type { LucideIcon } from 'lucide-react';
 
 import { Avatar, Badge, Card, PageHeader, ProgressBar, StatCard } from '@/components/ui';
 import { getCourseIcon } from '@/data/courseIcons';
-import type { EmployeeRecord } from '@/data/employees';
 import type { Course } from '@/data/courses';
 import { fetchAnalyticsBundle } from '@/lib/services/analytics';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
@@ -45,9 +44,9 @@ const ATTENTION_TONE: Record<Attention['tone'], string> = {
 };
 
 export default async function HRDashboardPage() {
-  const [session, employees, courses, bundle, accessRequestCount] = await Promise.all([
+  const [session, me, courses, bundle, accessRequestCount] = await Promise.all([
     getServerSession(authOptions),
-    serverGet<EmployeeRecord[]>('/employees'),
+    serverGetOrNull<{ companyName: string | null }>('/auth/me'),
     serverGet<Course[]>('/courses'),
     fetchAnalyticsBundle(serverGet),
     serverGetOrNull<{ count: number }>('/access-requests/count'),
@@ -55,7 +54,7 @@ export default async function HRDashboardPage() {
 
   const { org, byCourse, byDepartment, overdue, atRisk } = bundle;
   const requests = accessRequestCount?.count ?? 0;
-  const companyName = employees[0]?.companyName ?? 'your company';
+  const companyName = me?.companyName ?? 'your company';
   const firstName = session?.user?.name?.split(' ')[0] ?? 'there';
   const lessons = courses.reduce((n, c) => n + c.sections.length, 0);
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -146,7 +145,7 @@ export default async function HRDashboardPage() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatCard icon={Users} tone="cyan" value={org.totalEmployees} label="Employees" hint={`${org.onPace} on pace`} />
+        <StatCard icon={Users} tone="cyan" value={org.totalEmployees} label="Employees" hint={org.notActive ? `${org.onPace} on pace · ${org.notActive} not active` : `${org.onPace} on pace`} />
         <StatCard icon={BarChart3} tone="violet" value={`${org.avgProgress}%`} label="Avg progress" hint="Across all courses" />
         <StatCard icon={AlertOctagon} tone="rose" value={org.atRisk} label="At-risk" hint={`${org.overdueSections} overdue lessons`} />
         <StatCard icon={CheckCircle2} tone="teal" value={org.completedAll} label="Completed all" hint="Finished every course" />

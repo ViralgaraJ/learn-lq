@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AlertCircle, Info, Laptop, Loader2, Lock, Mail } from 'lucide-react';
+import { AlertCircle, Eye, EyeOff, Info, Laptop, Loader2, Lock, Mail } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import {
-  SESSION_END_MESSAGES, decodeSessionLimit, decodeThrottled, ensureDeviceId, type LimitDevice,
+  SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, type LimitDevice,
 } from '@/lib/deviceSession';
 
 interface LoginFormProps {
@@ -16,6 +16,8 @@ interface LoginFormProps {
   reason?: string;
   /** NextAuth error code from the URL (e.g. an OAuth sign-in refused by the device limit). */
   errorCode?: string;
+  /** Single sign-on providers set up on this server; a button is shown for each. */
+  oauth?: { google: boolean; microsoft: boolean };
 }
 
 function lastSeen(iso: string): string {
@@ -26,9 +28,11 @@ function lastSeen(iso: string): string {
   return hours < 24 ? `active ${hours} h ago` : `active ${Math.round(hours / 24)} d ago`;
 }
 
-export function LoginForm({ reason, errorCode }: LoginFormProps) {
+export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
     errorCode === 'SessionLimitOAuth'
@@ -52,6 +56,7 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
         email,
         password,
         evictSessionIds: evictIds.join(','),
+        rememberMe: String(rememberMe),
         redirect: false,
         callbackUrl: '/dashboard',
       });
@@ -63,7 +68,8 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
           setEvict(new Set());
         } else {
           setLimit(null);
-          setError(decodeThrottled(result.error) ?? 'Invalid email or password. Please try again.');
+          setError(decodeThrottled(result.error) ?? decodeSignInNotice(result.error)
+            ?? 'Invalid email or password. Please try again.');
         }
         setLoading(false);
         return;
@@ -76,6 +82,13 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
       setError('An unexpected error occurred. Please try again.');
       setLoading(false);
     }
+  };
+
+  const signInWith = (provider: 'google' | 'azure-ad') => {
+    setError(null);
+    setLoading(true);
+    ensureDeviceId();
+    void signIn(provider, { callbackUrl: '/dashboard' });
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -197,15 +210,38 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
         <div className="relative flex items-center">
           <Lock size={16} className="absolute left-3 text-text3" />
           <input
-            type="password"
+            type={showPassword ? 'text' : 'password'}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
-            className="w-full bg-cyan-dimmer border border-border rounded-cin-lg pl-10 pr-4 py-2.5 text-text placeholder:text-text3 focus:outline-none focus:border-border2 focus:shadow-glow transition-all"
+            autoComplete="current-password"
+            className="w-full bg-cyan-dimmer border border-border rounded-cin-lg pl-10 pr-11 py-2.5 text-text placeholder:text-text3 focus:outline-none focus:border-border2 focus:shadow-glow transition-all"
             disabled={loading}
           />
+          <button
+            type="button"
+            onClick={() => setShowPassword((v) => !v)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            title={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-3 text-text3 hover:text-text"
+            disabled={loading}
+          >
+            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
         </div>
       </div>
+
+      {/* Unticked: the sign-in ends after 12 hours (enforced by the server). */}
+      <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-text2">
+        <input
+          type="checkbox"
+          checked={rememberMe}
+          onChange={(e) => setRememberMe(e.target.checked)}
+          className="h-4 w-4 accent-cyan"
+          disabled={loading}
+        />
+        Keep me signed in
+      </label>
 
       {/* Sign In Button */}
       <button
@@ -227,6 +263,28 @@ export function LoginForm({ reason, errorCode }: LoginFormProps) {
           'Sign In'
         )}
       </button>
+
+      {(oauth?.google || oauth?.microsoft) && (
+        <>
+          <div className="flex items-center gap-3 text-[11px] font-bold uppercase tracking-wider text-text3">
+            <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+          </div>
+          <div className="space-y-2.5">
+            {oauth.google && (
+              <button type="button" onClick={() => signInWith('google')} disabled={loading}
+                className="w-full rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-2.5 text-sm font-bold text-text transition-all hover:border-border2 disabled:opacity-50">
+                Continue with Google
+              </button>
+            )}
+            {oauth.microsoft && (
+              <button type="button" onClick={() => signInWith('azure-ad')} disabled={loading}
+                className="w-full rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-2.5 text-sm font-bold text-text transition-all hover:border-border2 disabled:opacity-50">
+                Continue with Microsoft
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </form>
   );
 }

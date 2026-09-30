@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { employeeCourseStart, lessonTeamStatus, summarizeEmployee, rollupOrg, rollupCourse, getEmployee } from './employees';
+import { employeeCourseStart, getEmployee, summarizeEmployee, summaryOf } from './employees';
 import { makeCourse, makeEmployee, isoDaysFromNow } from '@/test/fixtures';
 
 const NOW = new Date();
@@ -80,41 +80,23 @@ describe('employee schedule', () => {
   });
 });
 
-describe('rollups', () => {
-  const course = makeCourse({ sectionCount: 4, startDate: isoDaysFromNow(-30) });
-  const onPace = makeEmployee({ id: 'a', completedByCourseSlug: { [course.slug]: 4 } });   // complete
-  const behind = makeEmployee({ id: 'b', department: 'Sales', completedByCourseSlug: { [course.slug]: 0 } }); // at-risk
-
-  it('rollupOrg counts statuses and averages progress', () => {
-    const org = rollupOrg([onPace, behind], [course]);
-    expect(org.totalEmployees).toBe(2);
-    expect(org.completedAllCount).toBe(1);
-    expect(org.atRiskCount).toBe(1);
-    expect(org.totalOverdueSections).toBeGreaterThan(0);
+describe('summaryOf', () => {
+  it('uses the backend’s standing when the roster carries it', () => {
+    const course = makeCourse({ sectionCount: 4, startDate: isoDaysFromNow(-30) });
+    const emp = { ...makeEmployee({ completedByCourseSlug: {} }), summary: { overallPercent: 80, totalOverdue: 0, status: 'on-pace' as const } };
+    expect(summaryOf(emp, [course])).toMatchObject({ overallPercent: 80, totalOverdue: 0, status: 'on-pace', perCourse: [] });
   });
 
-  it('rollupCourse splits the enrolment funnel', () => {
-    const roll = rollupCourse(course, [onPace, behind], [course]);
-    expect(roll.enrolled).toBe(2);
-    expect(roll.completed).toBe(1);
-    expect(roll.completed + roll.inProgress + roll.notStarted).toBe(2);
-    expect(roll.atRiskCount).toBe(1);
+  it('computes the standing when the backend didn’t send one', () => {
+    const course = makeCourse({ sectionCount: 4, startDate: isoDaysFromNow(-3) });
+    const emp = makeEmployee({ programStartDate: isoDaysFromNow(-30), completedByCourseSlug: { [course.slug]: 0 } });
+    expect(summaryOf(emp, [course]).status).toBe('at-risk');
   });
 
   it('getEmployee finds by id', () => {
-    expect(getEmployee('b', [onPace, behind])?.department).toBe('Sales');
-    expect(getEmployee('missing', [onPace, behind])).toBeUndefined();
-  });
-});
-
-describe('lessonTeamStatus', () => {
-  it('counts each lesson per employee on their own schedule', () => {
-    const course = makeCourse({ sectionCount: 4, startDate: isoDaysFromNow(-365) });
-    const late = makeEmployee({ id: 'late', programStartDate: isoDaysFromNow(-30), completedByCourseSlug: { [course.slug]: 1 } });
-    const fresh = makeEmployee({ id: 'fresh', programStartDate: isoDaysFromNow(0), completedByCourseSlug: { [course.slug]: 0 } });
-    const rows = lessonTeamStatus(course, [late, fresh]);
-    expect(rows[0]).toMatchObject({ id: 1, done: 1, overdue: 0, total: 2 });
-    expect(rows[1]).toMatchObject({ done: 0, overdue: 1 }); // only the employee who started a month ago
-    expect(rows[3].notReleased).toBe(1); // lesson 4 isn't out yet for the new starter
+    const a = makeEmployee({ id: 'a' });
+    const b = makeEmployee({ id: 'b', department: 'Sales' });
+    expect(getEmployee('b', [a, b])?.department).toBe('Sales');
+    expect(getEmployee('missing', [a, b])).toBeUndefined();
   });
 });

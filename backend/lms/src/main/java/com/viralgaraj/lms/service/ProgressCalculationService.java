@@ -6,6 +6,8 @@ import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
+import com.viralgaraj.lms.repository.QuizAttemptRepository;
+import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,6 +44,8 @@ public class ProgressCalculationService {
     private final VideoProgressRepository videoProgressRepository;
     private final EmployeeScheduleRepository scheduleRepository;
     private final CompanyCatalogService companyCatalogService;
+    private final QuizRepository quizRepository;
+    private final QuizAttemptRepository quizAttemptRepository;
 
     /** HR-set program start date, else the employee's joinedAt fallback. */
     @Transactional(readOnly = true)
@@ -101,35 +105,66 @@ public class ProgressCalculationService {
         }
     }
 
-    /** Loads everything {@link #summarize(User, List, LocalDate, Batch)} needs for {@code employees}. */
+    /**
+     * Loads everything {@link #summarize(User, List, LocalDate, Batch)} needs for {@code employees}.
+     * A lesson counts as finished only when its video is watched and, if it has a quiz, the
+     * quiz is passed: the same rule as the lesson gate (ProgressService / VideoService), so
+     * HR views never show a lesson as done that the employee is still stuck on.
+     */
     @Transactional(readOnly = true)
     public Batch prefetch(List<User> employees) {
         List<UUID> ids = employees.stream().map(User::getId).toList();
         Map<UUID, LocalDate> starts = new HashMap<>();
-        Map<UUID, Set<UUID>> completed = new HashMap<>();
+        Map<UUID, Set<UUID>> watched = new HashMap<>();
+        Map<UUID, Set<UUID>> passed = new HashMap<>();
         for (int i = 0; i < ids.size(); i += CHUNK) {
             List<UUID> chunk = ids.subList(i, Math.min(ids.size(), i + CHUNK));
             for (EmployeeSchedule s : scheduleRepository.findAllById(chunk)) {
                 starts.put(s.getUserId(), s.getProgramStartDate());
             }
             for (Object[] row : videoProgressRepository.findCompletedSectionIds(chunk)) {
-                completed.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((UUID) row[1]);
+                watched.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((UUID) row[1]);
+            }
+            for (Object[] row : quizAttemptRepository.findPassedSectionIds(chunk)) {
+                passed.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((UUID) row[1]);
             }
         }
+        Set<UUID> quizSections = quizSectionIds();
+        Map<UUID, Set<UUID>> finished = new HashMap<>();
+        watched.forEach((userId, videos) ->
+                finished.put(userId, finishedLessons(videos, quizSections, passed.getOrDefault(userId, Set.of()))));
         return Batch.of(u -> starts.getOrDefault(u.getId(), u.getJoinedAt()),
-                u -> completed.getOrDefault(u.getId(), Set.of()),
+                u -> finished.getOrDefault(u.getId(), Set.of()),
                 companyCatalogService::effectiveSections);
     }
 
     @Transactional(readOnly = true)
     public EmployeeSummaryView summarize(User employee, List<Course> courses, LocalDate today) {
-        Set<UUID> completed = videoProgressRepository.findByUser(employee).stream()
+        Set<UUID> watched = videoProgressRepository.findByUser(employee).stream()
                 .filter(VideoProgress::isCompleted)
                 .map(vp -> vp.getSection().getId())
                 .collect(Collectors.toSet());
+        Set<UUID> passed = quizAttemptRepository.findPassedSectionIds(List.of(employee.getId())).stream()
+                .map(row -> (UUID) row[1])
+                .collect(Collectors.toSet());
+        Set<UUID> completed = finishedLessons(watched, quizSectionIds(), passed);
         LocalDate start = programStartDate(employee);
         Batch one = Batch.of(u -> start, u -> completed, companyCatalogService::effectiveSections);
         return summarize(employee, courses, today, one);
+    }
+
+    private Set<UUID> quizSectionIds() {
+        return new HashSet<>(quizRepository.findAllSectionIds());
+    }
+
+    /** Watched lessons minus those whose quiz hasn't been passed yet. */
+    static Set<UUID> finishedLessons(Set<UUID> watched, Set<UUID> quizSections, Set<UUID> quizzesPassed) {
+        if (watched.isEmpty() || quizSections.isEmpty()) {
+            return watched;
+        }
+        Set<UUID> finished = new HashSet<>(watched);
+        finished.removeIf(sectionId -> quizSections.contains(sectionId) && !quizzesPassed.contains(sectionId));
+        return finished;
     }
 
     /** Summaries for many employees, in the same order, using one {@link #prefetch}. */

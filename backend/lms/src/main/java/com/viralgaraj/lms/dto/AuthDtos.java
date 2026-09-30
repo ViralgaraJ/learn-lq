@@ -23,10 +23,16 @@ public final class AuthDtos {
             @Email @NotBlank String email,
             @NotBlank String password,
             @Size(max = 64) String deviceId,
-            @Size(max = 20) java.util.List<java.util.UUID> evictSessionIds) {
+            @Size(max = 20) java.util.List<java.util.UUID> evictSessionIds,
+            /** "Keep me signed in". False = a short sign-in (see AuthService); null = keep signed in. */
+            Boolean rememberMe) {
 
         public LoginRequest(String email, String password) {
-            this(email, password, null, null);
+            this(email, password, null, null, null);
+        }
+
+        public LoginRequest(String email, String password, String deviceId, java.util.List<java.util.UUID> evictSessionIds) {
+            this(email, password, deviceId, evictSessionIds, null);
         }
     }
 
@@ -89,6 +95,8 @@ public final class AuthDtos {
     public record UserResponse(
             String id,
             String companyId,
+            /** The company's display name (null for accounts without one). */
+            String companyName,
             String email,
             String pendingEmail,
             String fullName,
@@ -102,6 +110,7 @@ public final class AuthDtos {
             return new UserResponse(
                     u.getId().toString(),
                     u.getCompany() != null ? u.getCompany().getId().toString() : null,
+                    u.getCompany() != null ? u.getCompany().getName() : null,
                     u.getEmail(),
                     u.getPendingEmail(),
                     u.getFullName(),

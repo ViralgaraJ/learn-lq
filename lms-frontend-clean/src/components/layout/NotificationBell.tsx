@@ -13,6 +13,9 @@ import { notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
+/** The bell lists the most urgent alerts only; the Notifications page has the rest. */
+const BELL_ALERT_LIMIT = 50;
+
 interface FeedItem {
   id: string;
   kind: 'overdue' | 'due-soon' | 'announcement';
@@ -71,7 +74,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   const load = useCallback(async () => {
     setLoading(true);
     const [alerts, broadcasts] = await Promise.allSettled([
-      notificationApi.listAlerts(),
+      notificationApi.listAlerts(undefined, BELL_ALERT_LIMIT),
       notificationApi.listBroadcasts(),
     ]);
     if (alerts.status === 'rejected' && broadcasts.status === 'rejected') {

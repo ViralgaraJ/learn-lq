@@ -35,6 +35,14 @@ public class EmployeeController {
         return employeeService.get(id);
     }
 
+    /** HR/ADMIN: change an employee's name and/or department (own company only for HR). */
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public EmployeeResponse update(@PathVariable UUID id,
+                                   @Valid @RequestBody com.viralgaraj.lms.dto.EmployeeDtos.UpdateEmployeeRequest req) {
+        return employeeService.update(id, req);
+    }
+
     /** HR/ADMIN: activate or deactivate an employee's account. */
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('HR','ADMIN')")

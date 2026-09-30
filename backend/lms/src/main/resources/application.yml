@@ -51,6 +51,11 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # Large JSON (rosters, analytics) shrinks ~10x on the wire.
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/csv
+    min-response-size: 4KB
 
 management:
   endpoints:

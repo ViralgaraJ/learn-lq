@@ -124,6 +124,62 @@ class AuthServiceTest {
     }
 
     @Test
+    void deactivatedAccountWithAWrongPasswordGetsTheGenericMessage() {
+        // The account's state must not be revealed to someone who doesn't know the password.
+        User u = activeUser("h"); u.setStatus(UserStatus.INACTIVE);
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("wrong", "h")).thenReturn(false);
+        assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "wrong"), "ua", "ip"))
+                .isExactlyInstanceOf(UnauthorizedException.class).hasMessage("Invalid email or password");
+    }
+
+    @Test
+    void deactivatedAccountWithTheRightPasswordIsToldItIsDeactivated() {
+        User u = activeUser("h"); u.setStatus(UserStatus.INACTIVE);
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "pw"), "ua", "ip"))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.AccountUnavailableException.class)
+                .hasMessageContaining("deactivated");
+        verify(sessionService, never()).start(any(), any(), any());
+    }
+
+    private UserSession thirtyDaySession(User u) {
+        UserSession s = liveSession(u);
+        s.setExpiresAt(Instant.now().plus(java.time.Duration.ofDays(30)));
+        when(sessionService.start(any(), any(), any())).thenReturn(s);
+        return s;
+    }
+
+    @Test
+    void signInWithoutRememberMeEndsAfterTwelveHours() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        UserSession session = thirtyDaySession(u);
+
+        authService.login(new LoginRequest("a@x.com", "pw", null, null, false), "ua", "ip");
+
+        Instant limit = Instant.now().plus(AuthService.SHORT_SIGN_IN).plusSeconds(5);
+        assertThat(session.getExpiresAt()).isBefore(limit);
+        ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository).save(saved.capture());
+        assertThat(saved.getValue().getExpiresAt()).isBefore(limit);
+    }
+
+    @Test
+    void signInWithRememberMeKeepsThePolicyLifetime() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+        UserSession session = thirtyDaySession(u);
+
+        authService.login(new LoginRequest("a@x.com", "pw", null, null, true), "ua", "ip");
+
+        assertThat(session.getExpiresAt()).isAfter(Instant.now().plus(java.time.Duration.ofDays(29)));
+    }
+
+    @Test
     void loginRejectsWrongPassword() {
         User u = activeUser("h");
         when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));

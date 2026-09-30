@@ -21,6 +21,8 @@ export interface EmployeeRecord {
   joinedAt: string; // ISO date
   /** HR-set start of the employee's release schedule (ISO date); falls back to joinedAt. */
   programStartDate?: string;
+  /** Overall standing computed by the backend (present on roster responses). */
+  summary?: { overallPercent: number; totalOverdue: number; status: EmployeeSummary['status'] };
   /** Section count completed per course slug. */
   completedByCourseSlug: Record<string, number>;
   /** Account status — separate from learning-progress pace (on-pace/at-risk/etc). */
@@ -245,105 +247,18 @@ export function summarizeEmployee(employee: EmployeeRecord, courses: Course[] = 
   return { employee, perCourse, overallPercent, totalOverdue, status };
 }
 
+/**
+ * An employee's overall standing: the backend's figures when the roster carries them (no
+ * work in the browser, which matters for rosters of tens of thousands), else computed here.
+ * Only overall figures are filled in from the backend; {@code perCourse} is then empty.
+ */
+export function summaryOf(employee: EmployeeRecord, courses: Course[] = COURSES): EmployeeSummary {
+  if (employee.summary) {
+    return { employee, perCourse: [], ...employee.summary };
+  }
+  return summarizeEmployee(employee, courses);
+}
+
 export function getEmployee(id: string, employees: EmployeeRecord[] = EMPLOYEES): EmployeeRecord | undefined {
   return employees.find((e) => e.id === id);
-}
-
-export interface OrgRollup {
-  totalEmployees: number;
-  onPaceCount: number;
-  atRiskCount: number;
-  completedAllCount: number;
-  averageProgress: number;
-  totalOverdueSections: number;
-}
-
-export function rollupOrg(employees: EmployeeRecord[] = EMPLOYEES, courses: Course[] = COURSES): OrgRollup {
-  const summaries = employees.map((emp) => summarizeEmployee(emp, courses));
-  const onPace      = summaries.filter((s) => s.status === 'on-pace').length;
-  const atRisk      = summaries.filter((s) => s.status === 'at-risk').length;
-  const completed   = summaries.filter((s) => s.status === 'completed-all').length;
-  const avg         = summaries.length === 0
-    ? 0
-    : Math.round(summaries.reduce((sum, s) => sum + s.overallPercent, 0) / summaries.length);
-  const overdueSum  = summaries.reduce((sum, s) => sum + s.totalOverdue, 0);
-
-  return {
-    totalEmployees:         employees.length,
-    onPaceCount:            onPace,
-    atRiskCount:            atRisk,
-    completedAllCount:      completed,
-    averageProgress:        avg,
-    totalOverdueSections:   overdueSum,
-  };
-}
-
-export interface CourseRollup {
-  course: Course;
-  enrolled: number;
-  completed: number;
-  inProgress: number;
-  notStarted: number;
-  atRiskCount: number;
-  averagePercent: number;
-}
-
-export function rollupCourse(course: Course, employees: EmployeeRecord[] = EMPLOYEES, courses: Course[] = COURSES): CourseRollup {
-  const summaries = employees.map((emp) => summarizeEmployee(emp, courses));
-  let completed = 0;
-  let inProgress = 0;
-  let notStarted = 0;
-  let atRiskCount = 0;
-  let percentSum = 0;
-  for (const summary of summaries) {
-    const slot = summary.perCourse.find((c) => c.courseSlug === course.slug);
-    if (!slot) continue;
-    percentSum += slot.percent;
-    if (slot.pace === 'complete') completed++;
-    else if (slot.pace === 'behind') { inProgress++; atRiskCount++; }
-    else if (slot.pace === 'not-started' || slot.pace === 'locked') notStarted++;
-    else inProgress++;
-  }
-  return {
-    course,
-    enrolled: summaries.length,
-    completed,
-    inProgress,
-    notStarted,
-    atRiskCount,
-    averagePercent: summaries.length === 0 ? 0 : Math.round(percentSum / summaries.length),
-  };
-}
-
-export interface LessonTeamStatus {
-  /** 1-based lesson number and title. */
-  id: number;
-  title: string;
-  /** Employees who have finished this lesson. */
-  done: number;
-  /** Employees for whom this lesson is past its deadline and not finished. */
-  overdue: number;
-  /** Employees for whom this lesson hasn't been released yet. */
-  notReleased: number;
-  total: number;
-}
-
-/**
- * Where the team stands on each lesson of {@code course}, with every employee measured
- * on their own release schedule (see {@link employeeCourseStart}).
- */
-export function lessonTeamStatus(course: Course, employees: EmployeeRecord[], now: Date = new Date()): LessonTeamStatus[] {
-  const rows: LessonTeamStatus[] = course.sections.map((s, idx) => ({
-    id: idx + 1, title: s.title, done: 0, overdue: 0, notReleased: 0, total: employees.length,
-  }));
-  for (const employee of employees) {
-    const completed = employee.completedByCourseSlug[course.slug] ?? 0;
-    const views = buildSectionViews(course, now, { startDate: employeeCourseStart(employee, course) });
-    views.forEach((v, idx) => {
-      if (idx < completed) rows[idx].done++;
-      else if (v.status === 'overdue') rows[idx].overdue++;
-      else if (v.status === 'locked') rows[idx].notReleased++;
-    });
-  }
-  return rows;
 }

@@ -18,6 +18,10 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
 
     List<QuizAttempt> findByUserAndQuiz_Course(User user, Course course);
 
+    /** (userId, sectionId) of every lesson quiz these users have passed: one query for many employees. */
+    @Query("SELECT DISTINCT a.user.id, a.quiz.section.id FROM QuizAttempt a WHERE a.passed = true AND a.user.id IN :userIds")
+    List<Object[]> findPassedSectionIds(@org.springframework.data.repository.query.Param("userIds") java.util.Collection<UUID> userIds);
+
     List<QuizAttempt> findByQuiz(Quiz quiz);
 
     boolean existsByQuiz_Course_Id(UUID courseId);

@@ -3,14 +3,14 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, Mail, Power, RotateCcw, Send, Trash2, UserX } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, Mail, Pencil, Power, RotateCcw, Send, Trash2, UserX } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, ProgressBar, type BadgeTone } from '@/components/ui';
+import { Avatar, Badge, Button, Card, Field, Input, ProgressBar, Select, type BadgeTone } from '@/components/ui';
 import { EmployeeScheduleClient } from '@/components/dashboard/hr/EmployeeScheduleClient';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { employeeCourseStart, summarizeEmployee, type EmployeeCourseProgress, type EmployeeRecord } from '@/data/employees';
 import { buildSectionViews, type Course } from '@/data/courses';
-import { ApiError, courseApi, employeeApi } from '@/lib/services';
+import { ApiError, courseApi, departmentApi, employeeApi } from '@/lib/services';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 type AccountStatus = 'ACTIVE' | 'PENDING' | 'INACTIVE';
@@ -46,7 +46,8 @@ export default function HREmployeeDetailPage() {
   const [employee, setEmployee] = useState<EmployeeRecord | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [courses, setCourses] = useState<Course[] | null>(null);
-  const [busy, setBusy] = useState<'toggle' | 'invite' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'toggle' | 'invite' | 'delete' | 'edit' | null>(null);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -130,6 +131,12 @@ export default function HREmployeeDetailPage() {
     });
   };
 
+  const saveDetails = (changes: { fullName?: string; department?: string }) => act('edit', async () => {
+    await employeeApi.update(employee.id, changes);
+    setEditing(false);
+    return `${changes.fullName ?? employee.fullName}'s details were saved.`;
+  });
+
   const removeEmployee = () => act('delete', async () => {
     await employeeApi.remove(employee.id);
     router.push('/dashboard/hr/employees');
@@ -166,12 +173,21 @@ export default function HREmployeeDetailPage() {
             <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Joined {new Date(employee.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
           </div>
         </div>
+        {!editing && !employee.awaitingApproval && (
+          <Button size="sm" variant="secondary" onClick={() => { setError(null); setEditing(true); }}>
+            <Pencil size={14} /> Edit details
+          </Button>
+        )}
         <div className="text-center sm:text-right">
           <div className="font-display text-[32px] font-extrabold leading-none tracking-tight text-text">{summary.overallPercent}%</div>
           <div className="mt-1.5 text-[11px] font-bold uppercase tracking-wider text-text3">Overall</div>
           {summary.totalOverdue > 0 && <Badge tone="rose" dot className="mt-2">{plural(summary.totalOverdue, 'lesson')} overdue</Badge>}
         </div>
       </Card>
+
+      {editing && (
+        <EditDetailsCard employee={employee} saving={busy === 'edit'} onSave={saveDetails} onCancel={() => setEditing(false)} />
+      )}
 
       <Card padding="none">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
@@ -277,5 +293,62 @@ export default function HREmployeeDetailPage() {
         </div>
       </Card>
     </div>
+  );
+}
+
+/** HR edits the name and department. The email is the sign-in identity, so it isn't editable here. */
+function EditDetailsCard({ employee, saving, onSave, onCancel }: {
+  employee: EmployeeRecord;
+  saving: boolean;
+  onSave: (changes: { fullName?: string; department?: string }) => void;
+  onCancel: () => void;
+}) {
+  const [fullName, setFullName] = useState(employee.fullName);
+  const [department, setDepartment] = useState(employee.department ?? '');
+  const [departments, setDepartments] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    departmentApi.list().then(setDepartments).catch(() => setDepartments([]));
+  }, []);
+
+  const name = fullName.trim();
+  const changes: { fullName?: string; department?: string } = {};
+  if (name !== employee.fullName) changes.fullName = name;
+  if (department && department !== employee.department) changes.department = department;
+  const changed = Object.keys(changes).length > 0;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (name.length < 2 || name.length > 100) return setError('Name must be 2 to 100 characters.');
+    setError(null);
+    onSave(changes);
+  };
+
+  return (
+    <Card padding="lg">
+      <form onSubmit={submit} className="space-y-4">
+        <h2 className="font-display text-[15px] font-extrabold text-text">Edit details</h2>
+        {error && <p role="alert" className="text-[12.5px] font-semibold text-rose">{error}</p>}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Full name">
+            <Input value={fullName} maxLength={100} onChange={(e) => setFullName(e.target.value)} />
+          </Field>
+          <Field label="Department">
+            <Select value={department} onChange={(e) => setDepartment(e.target.value)} aria-label="Department">
+              {departments === null && <option value={department}>{department || 'Loading…'}</option>}
+              {departments?.map((d) => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <p className="text-[12px] font-medium text-text3">
+          The email ({employee.email}) can only be changed by the employee from their profile, or by an admin.
+        </p>
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" loading={saving} disabled={!changed || saving}>Save</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={saving} onClick={onCancel}>Cancel</Button>
+        </div>
+      </form>
+    </Card>
   );
 }

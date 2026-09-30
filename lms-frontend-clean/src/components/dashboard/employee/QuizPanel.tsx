@@ -5,7 +5,7 @@ import { CheckCircle2, ClipboardCheck, RotateCw, XCircle } from 'lucide-react';
 
 import { Badge, Button, Card, ProgressBar } from '@/components/ui';
 import type { QuizDef, QuizQuestion } from '@/data/quizzes';
-import { progressApi } from '@/lib/services';
+import { ApiError, progressApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
 interface QuizPanelProps {
@@ -22,6 +22,7 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [result, setResult] = useState<{ scorePct: number; passed: boolean } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Keep showing a result the employee has just earned, even once the parent marks the quiz passed.
   if (passed && !result) {
@@ -65,18 +66,32 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
 
   const submit = async () => {
     setSubmitting(true);
+    setError(null);
     const scorePct = grade();
     const didPass = scorePct >= quiz.passingScorePct;
-    const updated = await progressApi.submitAttempt(userId, courseSlug, quiz.id, scorePct, didPass, answers);
+    let updated;
+    try {
+      updated = await progressApi.submitAttempt(userId, courseSlug, quiz.id, scorePct, didPass, answers);
+    } catch (e) {
+      // Keep the answers so the learner can simply try again.
+      setError(e instanceof ApiError && e.message
+        ? e.message
+        : 'Your answers could not be submitted. Check your connection and try again.');
+      setSubmitting(false);
+      return;
+    }
     // Trust the server's own record of this attempt (it re-grades against the
-    // real answer key) over our own guess above.
+    // real answer key) over our own guess above. Without a server record there is no
+    // score to show: the client can't grade, since it never receives the answer key.
     const serverAttempts = updated.attempts[quiz.id] ?? [];
     const last = serverAttempts[serverAttempts.length - 1];
-    const finalScore = last?.scorePct ?? scorePct;
-    const finalPassed = last?.passed ?? didPass;
-    setResult({ scorePct: finalScore, passed: finalPassed });
     setSubmitting(false);
-    if (finalPassed) onPassed();
+    if (!last) {
+      setError('Your answers were sent but no result came back. Refresh the page to see your score.');
+      return;
+    }
+    setResult({ scorePct: last.scorePct, passed: last.passed });
+    if (last.passed) onPassed();
   };
 
   const retry = () => {
@@ -161,6 +176,11 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
         ))}
       </ol>
 
+      {error && (
+        <p role="alert" className="rounded-cin border border-rose/30 bg-rose/10 px-3.5 py-2.5 text-[12.5px] font-semibold text-rose">
+          {error}
+        </p>
+      )}
       <Button onClick={submit} loading={submitting} disabled={!allAnswered || submitting} className="w-full sm:w-auto">
         Submit answers
       </Button>

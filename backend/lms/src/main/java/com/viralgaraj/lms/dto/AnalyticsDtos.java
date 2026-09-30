@@ -6,13 +6,19 @@ public final class AnalyticsDtos {
     private AnalyticsDtos() {
     }
 
+    /**
+     * {@code totalEmployees} is the headcount (every employee except pending access
+     * requests). On pace / at risk / completed all / overdue count active accounts only;
+     * invited and deactivated employees are in {@code notActive}, so the four add up to the total.
+     */
     public record OrgKpi(
             int totalEmployees,
             int avgProgress,
             int onPace,
             int atRisk,
             int completedAll,
-            int overdueSections) {
+            int overdueSections,
+            int notActive) {
     }
 
     /** Admin benchmarking row: one company's headline numbers. */
@@ -53,5 +59,41 @@ public final class AnalyticsDtos {
     }
 
     public record AtRiskRow(String id, String name, String department, int overdue, int percent) {
+    }
+
+    /** One company + department combination that has employees (analytics filter options). */
+    public record FilterOption(String companyId, String companyName, String department) {
+    }
+
+    /** One lesson across the team: finished, overdue and not yet released, out of {@code total}. */
+    public record LessonTeamRow(int position, String title, int done, int overdue, int notReleased, int total) {
+    }
+
+    /** A course's team totals and per-lesson status, everyone measured on their own schedule. */
+    public record CourseTeamRow(String slug, String title, int phase, int enrolled, int completed, int inProgress,
+                                int notStarted, int atRisk, int averagePercent,
+                                java.util.List<LessonTeamRow> lessons) {
+    }
+
+    /** One person's standing in one course. */
+    public record TeamMemberRow(String id, String name, String department, int percent, String pace) {
+    }
+
+    /** A course's team view: totals, lessons, and the people furthest behind first. */
+    public record CourseTeamDetail(CourseTeamRow course, java.util.List<TeamMemberRow> team, int teamTotal) {
+    }
+
+    /** Every dashboard figure for one scope, from one progress calculation. */
+    public record AnalyticsBundle(
+            OrgKpi org,
+            java.util.List<CourseAvgRow> byCourse,
+            java.util.List<FunnelRow> funnel,
+            java.util.List<StatusSlice> status,
+            java.util.List<DeptRow> byDepartment,
+            java.util.List<BucketRow> distribution,
+            java.util.List<OverdueRow> overdue,
+            java.util.List<VelocityPoint> velocity,
+            java.util.List<QuizStatRow> quizStats,
+            java.util.List<AtRiskRow> atRisk) {
     }
 }

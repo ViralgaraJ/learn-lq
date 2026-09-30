@@ -20,11 +20,11 @@ import { AURORA, GRID_STROKE, SEMANTIC, tick } from './theme';
 import { ChartCard } from './ChartCard';
 import { ChartTooltip } from './ChartTooltip';
 
-/** Minimal roster projection used only to build the company/department filter options. */
+/** One company + department that has employees: the company/department filter options. */
 export interface FilterEmployee {
   companyId?: string;
   companyName?: string;
-  department: string;
+  department: string | null;
 }
 
 interface AnalyticsClientProps {
@@ -180,7 +180,7 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
       roster
         .filter((e) => company === 'all' || e.companyId === company)
         .map((e) => e.department)
-        .filter(Boolean),
+        .filter((d): d is string => !!d),
     )).sort(),
     [roster, company],
   );
@@ -280,7 +280,8 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
       <div className={loading ? 'pointer-events-none space-y-6 opacity-60 transition-opacity' : 'space-y-6 transition-opacity'} aria-busy={loading}>
         {/* KPI strip */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
-          <StatCard icon={Users} value={total} label="Employees" tone="cyan" hint={dept === 'all' ? scopeLabel : dept} />
+          <StatCard icon={Users} value={total} label="Employees" tone="cyan"
+            hint={kpis.notActive ? `${kpis.notActive} invited or inactive` : dept === 'all' ? scopeLabel : dept} />
           <StatCard icon={TrendingUp} value={`${kpis.avgProgress}%`} label="Avg progress" tone="violet" hint={`Across ${plural(completion.length, 'course')}`} />
           <StatCard icon={GraduationCap} value={kpis.onPace} label="On pace" tone="teal" hint={`${pct(kpis.onPace, total)}% of employees`} />
           <StatCard icon={AlertOctagon} value={kpis.atRisk} label="At risk" tone="rose" hint={`${pct(kpis.atRisk, total)}% of employees`} />

@@ -256,7 +256,8 @@ export function getCourse(slug: string, courses: Course[] = COURSES): Course | u
 }
 
 /** First course that still has at least one not-yet-done unlocked section. */
-export function getDefaultCourse(now: Date = new Date(), courses: Course[] = COURSES): Course {
+/** The course an employee should land on, or undefined when none is assigned to them. */
+export function getDefaultCourse(now: Date = new Date(), courses: Course[] = COURSES): Course | undefined {
   const candidate = courses.find((course) =>
     buildSectionViews(course, now).some((s) => s.status === 'active' || s.status === 'overdue'),
   );

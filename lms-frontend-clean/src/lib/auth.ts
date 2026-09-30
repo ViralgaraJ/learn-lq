@@ -5,7 +5,9 @@ import GoogleProvider from 'next-auth/providers/google';
 import AzureADProvider from 'next-auth/providers/azure-ad';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import type { UserRole } from '@/types';
-import { DEVICE_ID_COOKIE, SESSION_REVOKED_HEADER, encodeSessionLimit, encodeThrottled } from '@/lib/deviceSession';
+import {
+  DEVICE_ID_COOKIE, SERVER_UNAVAILABLE_MESSAGE, SESSION_REVOKED_HEADER, encodeSessionLimit, encodeSignInNotice, encodeThrottled,
+} from '@/lib/deviceSession';
 
 /**
  * Server-side base URL for the Spring Boot backend. authOptions and the BFF
@@ -73,6 +75,21 @@ async function refreshBackendToken(token: JWT): Promise<JWT> {
   }
 }
 
+function configured(...values: (string | undefined)[]): boolean {
+  // The .env.example placeholders ("your-google-client-id…") don't count as set up.
+  return values.every((v) => !!v && !v.startsWith('your-'));
+}
+
+/**
+ * Single sign-on providers that are fully set up on this server: client id and secret,
+ * plus the INTERNAL_API_KEY the backend needs to trust the sign-on. Only these are
+ * registered with NextAuth and offered on the sign-in page.
+ */
+export const OAUTH_PROVIDERS = {
+  google: configured(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
+  microsoft: configured(process.env.MICROSOFT_CLIENT_ID, process.env.MICROSOFT_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
+};
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -82,6 +99,8 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
         /** Comma-separated session ids the user chose to sign out after hitting the device limit. */
         evictSessionIds: { label: 'Sign out devices', type: 'text' },
+        /** 'false' when "Keep me signed in" is unticked: the backend then ends the sign-in after 12 hours. */
+        rememberMe: { label: 'Keep me signed in', type: 'text' },
       },
       async authorize(credentials) {
         const email = credentials?.email?.trim();
@@ -90,15 +109,27 @@ export const authOptions: NextAuthOptions = {
 
         const { deviceId, headers: h } = clientContext();
         const evictSessionIds = (credentials?.evictSessionIds ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+        const rememberMe = credentials?.rememberMe !== 'false';
 
         let res: Response;
         try {
           res = await fetch(`${BACKEND_URL}/auth/login`, {
             method: 'POST',
             headers: h,
-            body: JSON.stringify({ email, password, deviceId, evictSessionIds }),
+            body: JSON.stringify({ email, password, deviceId, evictSessionIds, rememberMe }),
           });
         } catch {
+          throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
+        }
+        if (res.status >= 500) {
+          throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
+        }
+        if (res.status === 401) {
+          // Right password, unusable account (deactivated, not set up, company off).
+          const body = await res.json().catch(() => null);
+          if (body?.code === 'ACCOUNT_UNAVAILABLE' && body.message) {
+            throw new Error(encodeSignInNotice(body.message));
+          }
           return null;
         }
         if (res.status === 409) {
@@ -135,7 +166,7 @@ export const authOptions: NextAuthOptions = {
         };
       },
     }),
-    GoogleProvider({
+    ...(OAUTH_PROVIDERS.google ? [GoogleProvider({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
       authorization: {
@@ -145,12 +176,12 @@ export const authOptions: NextAuthOptions = {
           response_type: 'code',
         },
       },
-    }),
-    AzureADProvider({
+    })] : []),
+    ...(OAUTH_PROVIDERS.microsoft ? [AzureADProvider({
       clientId: process.env.MICROSOFT_CLIENT_ID!,
       clientSecret: process.env.MICROSOFT_CLIENT_SECRET!,
       tenantId: process.env.MICROSOFT_TENANT_ID ?? 'common',
-    }),
+    })] : []),
   ],
 
   callbacks: {
@@ -187,7 +218,7 @@ export const authOptions: NextAuthOptions = {
 
         return true;
       } catch {
-        if (process.env.NODE_ENV === 'development') return true;
+        // Backend unreachable: never let a single sign-on through unchecked.
         return false;
       }
     },

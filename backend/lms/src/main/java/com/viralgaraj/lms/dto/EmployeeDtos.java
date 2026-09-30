@@ -27,6 +27,8 @@ public final class EmployeeDtos {
             /** HR-set start of the employee's release schedule (falls back to joinedAt). */
             LocalDate programStartDate,
             Map<String, Integer> completedByCourseSlug,
+            /** Overall standing, computed on the server so large rosters need no work in the browser. */
+            ProgressSummary summary,
             /** Account status (ACTIVE | PENDING | INACTIVE) — separate from learning-progress pace. */
             String status,
             Instant lastLogin,
@@ -36,6 +38,10 @@ public final class EmployeeDtos {
             Instant createdAt) {
     }
 
+    /** {@code status}: on-pace | at-risk | completed-all. */
+    public record ProgressSummary(int overallPercent, int totalOverdue, String status) {
+    }
+
     public record CreateEmployeeRequest(
             @NotBlank String fullName,
             @Email @NotBlank String email,
@@ -43,6 +49,16 @@ public final class EmployeeDtos {
             @NotNull LocalDate joinedAt,
             /** Admin only: the company to place the hire in. HR ignores this (uses their own). */
             UUID companyId) {
+    }
+
+    /**
+     * HR/Admin edit of an employee. Only the fields that are sent change. The email is
+     * left out on purpose: it's the sign-in identity, changed by the employee themselves
+     * (with a confirmation email) or by an admin.
+     */
+    public record UpdateEmployeeRequest(
+            @jakarta.validation.constraints.Size(min = 2, max = 100) String fullName,
+            @jakarta.validation.constraints.Size(min = 1, max = 100) String department) {
     }
 
     /** One row's outcome from a CSV bulk import. {@code row} is 1-based, counting the header as row 1. */

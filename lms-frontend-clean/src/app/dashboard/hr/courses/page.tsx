@@ -4,23 +4,19 @@ import { AlertOctagon, BookOpen, CheckCircle2, ChevronRight, TrendingUp } from '
 
 import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline';
 import { Badge, Card, PageHeader, StatCard, type BadgeTone } from '@/components/ui';
-import type { Course } from '@/data/courses';
+import type { CourseTeamRow } from '@/data/analytics';
 import { getCourseIcon } from '@/data/courseIcons';
-import { lessonTeamStatus, rollupCourse, type EmployeeRecord } from '@/data/employees';
 import { serverGet } from '@/lib/server/api';
 
 export const metadata: Metadata = { title: 'Course Schedule' };
 
 export default async function HRCoursesPage() {
-  const [courses, employees] = await Promise.all([
-    serverGet<Course[]>('/courses'),
-    serverGet<EmployeeRecord[]>('/employees'),
-  ]);
-
-  const rollups = courses.map((course) => rollupCourse(course, employees, courses));
-  const totalAtRisk = rollups.reduce((n, r) => n + r.atRiskCount, 0);
+  // Totals and per-lesson status come from the backend, computed once for the whole team.
+  const rollups = await serverGet<CourseTeamRow[]>('/analytics/courses');
+  const courses = rollups;
+  const totalAtRisk = rollups.reduce((n, r) => n + r.atRisk, 0);
   const avgCompletion = rollups.length === 0 ? 0 : Math.round(rollups.reduce((n, r) => n + r.averagePercent, 0) / rollups.length);
-  const coursesOnTrack = rollups.filter((r) => r.atRiskCount === 0).length;
+  const coursesOnTrack = rollups.filter((r) => r.atRisk === 0).length;
 
   return (
     <div className="space-y-5 py-1">
@@ -38,11 +34,10 @@ export default async function HRCoursesPage() {
 
       <ul className="space-y-4">
         {courses.map((course, idx) => {
-          const lessons = lessonTeamStatus(course, employees);
           const rollup = rollups[idx];
           const Icon = getCourseIcon(course.slug);
           const status: { tone: BadgeTone; label: string } =
-            rollup.atRiskCount > 0 ? { tone: 'rose', label: `${rollup.atRiskCount} at risk` }
+            rollup.atRisk > 0 ? { tone: 'rose', label: `${rollup.atRisk} at risk` }
               : rollup.enrolled > 0 && rollup.completed === rollup.enrolled ? { tone: 'amber', label: 'All complete' }
                 : { tone: 'teal', label: 'On track' };
           return (
@@ -70,7 +65,7 @@ export default async function HRCoursesPage() {
                 </Link>
 
                 <div className="px-5 pb-5">
-                  <LessonTeamTimeline rows={lessons} className="rounded-cin border border-border bg-cyan-dimmer p-4" />
+                  <LessonTeamTimeline rows={rollup.lessons} className="rounded-cin border border-border bg-cyan-dimmer p-4" />
                 </div>
               </Card>
             </li>

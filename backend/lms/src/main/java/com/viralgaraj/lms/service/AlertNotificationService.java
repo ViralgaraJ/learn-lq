@@ -5,6 +5,7 @@ import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
+import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.AlertDtos.AlertResponse;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.UserRepository;
@@ -73,9 +74,12 @@ public class AlertNotificationService {
         } else {
             // HR is confined to its own company; ADMIN sees all (or one company).
             UUID scope = SecurityUtils.resolveCompanyScope(companyId);
-            List<User> employees = scope == null
+            // Active accounts only, like the deadline emails: invited employees can't sign in
+            // yet and deactivated ones can't learn, so their lessons aren't something to chase.
+            List<User> employees = (scope == null
                     ? userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)
-                    : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE);
+                    : userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(scope, Role.EMPLOYEE))
+                    .stream().filter(u -> u.getStatus() == UserStatus.ACTIVE).toList();
             // Everyone's schedule and progress in a few queries, not several per employee.
             ProgressCalculationService.Batch batch = progressCalculationService.prefetch(employees);
             for (User e : employees) {

@@ -36,6 +36,8 @@ export interface EmployeeApi {
   create(input: NewEmployeeInput): Promise<EmployeeRecord>;
   /** CSV columns: fullName,email,department,joinedAt (joinedAt optional, defaults to today). */
   bulkImport(file: File, companyId?: string): Promise<BulkImportResult>;
+  /** HR/Admin: change the name and/or department (the email stays the employee's own). */
+  update(id: string, changes: { fullName?: string; department?: string }): Promise<EmployeeRecord>;
   /** Activate or deactivate an employee's account. */
   setStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<EmployeeRecord>;
   /** Re-sends the set-password invitation to an employee stuck in PENDING. */
@@ -92,6 +94,15 @@ const local: EmployeeApi = {
     const created = rows.filter((r) => r.created).length;
     return { created, skipped: rows.length - created, rows };
   },
+  async update(id, changes) {
+    const list = all();
+    const emp = list.find((e) => e.id === id);
+    if (!emp) throw new Error('Employee not found');
+    if (changes.fullName !== undefined) emp.fullName = changes.fullName.trim();
+    if (changes.department !== undefined) emp.department = changes.department;
+    writeJSON(KEY, list);
+    return emp;
+  },
   async setStatus(id, status) {
     const list = all();
     const emp = list.find((e) => e.id === id);
@@ -125,6 +136,7 @@ const remote: EmployeeApi = {
     }
     return res.json();
   },
+  update: (id, changes) => http<EmployeeRecord>(`/employees/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
   setStatus: (id, status) => http<EmployeeRecord>(`/employees/${id}/status?value=${status}`, { method: 'PATCH' }),
   resendInvite: (id) => http<void>(`/employees/${id}/resend-invite`, { method: 'POST' }),
   remove: (id) => http<void>(`/employees/${id}`, { method: 'DELETE' }),

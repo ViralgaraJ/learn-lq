@@ -151,8 +151,17 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
           {visible.length === 0 ? (
             <Card padding="lg" className="flex flex-col items-center gap-3 py-12 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan"><BookOpen size={24} /></div>
-              <p className="font-display text-lg font-extrabold text-text">No courses match</p>
-              <p className="text-[13px] font-medium text-text2">Try a different search or status filter.</p>
+              {courseCount === 0 ? (
+                <>
+                  <p className="font-display text-lg font-extrabold text-text">No courses assigned yet</p>
+                  <p className="text-[13px] font-medium text-text2">Your courses will appear here once your company&apos;s training starts.</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-display text-lg font-extrabold text-text">No courses match</p>
+                  <p className="text-[13px] font-medium text-text2">Try a different search or status filter.</p>
+                </>
+              )}
             </Card>
           ) : (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

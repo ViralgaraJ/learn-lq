@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 
-import { AnalyticsClient } from '@/components/dashboard/hr/analytics/AnalyticsClient';
-import type { EmployeeRecord } from '@/data/employees';
+import { AnalyticsClient, type FilterEmployee } from '@/components/dashboard/hr/analytics/AnalyticsClient';
 import { fetchAnalyticsBundle, type CompanyRow } from '@/lib/services/analytics';
 import { serverGet } from '@/lib/server/api';
 
@@ -14,7 +13,7 @@ export default async function AdminAnalyticsPage() {
   // at-risk rows render without drill-down links (no employeeBasePath).
   const [initial, roster, companyRows] = await Promise.all([
     fetchAnalyticsBundle(serverGet),
-    serverGet<EmployeeRecord[]>('/employees'),
+    serverGet<FilterEmployee[]>('/analytics/filters'),
     serverGet<CompanyRow[]>('/analytics/by-company'),
   ]);
 

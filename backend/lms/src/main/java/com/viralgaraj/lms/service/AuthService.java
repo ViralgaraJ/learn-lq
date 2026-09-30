@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.common.exception.AccountUnavailableException;
 import com.viralgaraj.lms.common.exception.AwaitingApprovalException;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
@@ -75,6 +76,8 @@ public class AuthService {
      * counting as theft: parallel requests from one browser can race to refresh.
      */
     static final java.time.Duration REFRESH_REUSE_GRACE = java.time.Duration.ofSeconds(60);
+    /** How long a sign-in lasts when "Keep me signed in" is not ticked. */
+    static final java.time.Duration SHORT_SIGN_IN = java.time.Duration.ofHours(12);
 
     @Value("${app.mail.invite-ttl-seconds:604800}")
     private long inviteTtlSeconds;
@@ -87,16 +90,27 @@ public class AuthService {
     public AuthResultResponse login(LoginRequest req, String userAgent, String ip) {
         User user = userRepository.findByEmailIgnoreCase(req.email())
                 .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
-        if (user.getStatus() != UserStatus.ACTIVE) {
-            throw new UnauthorizedException("Account is not active");
-        }
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
             throw new UnauthorizedException("Invalid email or password");
         }
-        // Checked after the password so an outsider can't probe which companies are deactivated.
+        // Account and company state are only revealed after the right password, so an
+        // outsider can't use them to probe which emails exist or which companies are off.
+        if (user.getStatus() != UserStatus.ACTIVE) {
+            throw new AccountUnavailableException(user.getStatus() == UserStatus.INACTIVE
+                    ? "Your account has been deactivated. Please contact your HR team."
+                    : "Your account isn't active yet. Please use the link in your invitation email.");
+        }
         assertCompanyActive(user);
         UserSession session = sessionService.start(user,
                 new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds());
+        if (Boolean.FALSE.equals(req.rememberMe())) {
+            // Not "keep me signed in": the sign-in ends after a working day, whatever the
+            // device policy allows. The refresh token never outlives its session.
+            Instant shortEnd = Instant.now().plus(SHORT_SIGN_IN);
+            if (session.getExpiresAt() == null || session.getExpiresAt().isAfter(shortEnd)) {
+                session.setExpiresAt(shortEnd);
+            }
+        }
         user.setLastLoginAt(Instant.now());
         return issueTokens(user, session);
     }
@@ -206,7 +220,7 @@ public class AuthService {
 
     private static void assertCompanyActive(User user) {
         if (isCompanyDeactivated(user)) {
-            throw new UnauthorizedException("Your company's access has been deactivated. Please contact your administrator.");
+            throw new AccountUnavailableException("Your company's access has been deactivated. Please contact your administrator.");
         }
     }
 

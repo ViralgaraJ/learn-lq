@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
@@ -9,7 +10,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import { Badge, Button, Card, Drawer, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import { AnnouncementsFeed } from '@/components/dashboard/shared/AnnouncementsFeed';
-import { summarizeEmployee } from '@/data/employees';
+import { summaryOf } from '@/data/employees';
 import {
   ALERT_META, AUDIENCE_LABEL, buildHrNotifications, deadlineToAlert, notifReadStorageKey, readNotifReadSet,
   relativeFromHours, writeNotifReadSet,
@@ -44,22 +45,33 @@ const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'system', label: 'System' },
 ];
 
+/** Deadline alerts listed at once; big companies see the most urgent and a total. */
+const ALERT_LIMIT = 500;
+/** Completion and milestone notes listed at once. */
+const DERIVED_LIMIT = 200;
+
 export function HRNotificationsClient() {
   const { data: session } = useSession();
   const storageKey = notifReadStorageKey('HR', session?.user?.email);
 
   const [notifications, setNotifications] = useState<AlertNotification[]>([]);
+  // Deadline alerts in the whole company, when there are more than are listed here.
+  const [alertTotals, setAlertTotals] = useState<{ shown: number; total: number } | null>(null);
 
   // Deadline alerts (overdue / due-soon) come from the backend for the HR's
   // company; softer alerts (completions, milestones) are derived from progress.
   useEffect(() => {
     let active = true;
-    Promise.all([employeeApi.list(), courseApi.list(), notificationApi.listAlerts()])
-      .then(([employees, courses, alerts]) => {
+    Promise.all([employeeApi.list(), courseApi.list(), notificationApi.pageAlerts(undefined, ALERT_LIMIT)])
+      .then(([employees, courses, page]) => {
         if (!active) return;
-        const derived = buildHrNotifications(employees.map((e) => summarizeEmployee(e, courses)))
+        const alerts = page.items;
+        setAlertTotals(page.total > alerts.length ? { shown: alerts.length, total: page.total } : null);
+        const derived = buildHrNotifications(employees.map((e) => summaryOf(e, courses)))
           // Backend now owns overdue alerts; keep only the softer derived ones.
-          .filter((n) => n.type !== 'overdue' && n.type !== 'at-risk');
+          .filter((n) => n.type !== 'overdue' && n.type !== 'at-risk')
+          // A big company has thousands of milestones; list a readable number.
+          .slice(0, DERIVED_LIMIT);
         setNotifications([...alerts.map(deadlineToAlert), ...derived]);
       });
     return () => { active = false; };
@@ -122,6 +134,13 @@ export function HRNotificationsClient() {
       )}
 
       <AnnouncementsFeed refreshKey={refreshKey} />
+
+      {alertTotals && (
+        <p className="rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-3 text-[12.5px] font-semibold text-text2">
+          Showing the {alertTotals.shown.toLocaleString()} most urgent of {alertTotals.total.toLocaleString()} deadline alerts.
+          To work through everyone, use <Link href="/dashboard/hr/employees" className="font-bold text-cyan hover:underline">Employees</Link>, sorted by most overdue.
+        </p>
+      )}
 
       {/* Filter tabs + unread chip */}
       <div className="flex flex-wrap items-center gap-2">

@@ -26,6 +26,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,6 +108,30 @@ class AnalyticsServiceTest {
         assertThat(kpi.onPace()).isEqualTo(1);
         assertThat(kpi.atRisk()).isEqualTo(1);
         assertThat(kpi.overdueSections()).isEqualTo(3);
+        assertThat(kpi.notActive()).isZero();
+    }
+
+    @Test
+    void riskCountsActiveAccountsOnlyAndPendingRequestsAreNotEmployees() {
+        TestSecurity.asAdmin();
+        User active = Fixtures.employee(acme, "Ann");
+        User deactivated = Fixtures.employee(acme, "Bob");
+        deactivated.setStatus(com.viralgaraj.lms.domain.enums.UserStatus.INACTIVE);
+        User invited = Fixtures.employee(acme, "Cid");
+        invited.setStatus(com.viralgaraj.lms.domain.enums.UserStatus.PENDING);
+        User request = Fixtures.employee(acme, "Dee");
+        request.setStatus(com.viralgaraj.lms.domain.enums.UserStatus.PENDING);
+        request.setAwaitingApproval(true);
+        stubSummaries(List.of(view(active, "at-risk", 40, 2), view(deactivated, "at-risk", 10, 5),
+                view(invited, "at-risk", 0, 4), view(request, "at-risk", 0, 4)));
+
+        OrgKpi kpi = analyticsService.org(null, null);
+        assertThat(kpi.totalEmployees()).isEqualTo(3); // the pending request isn't counted
+        assertThat(kpi.atRisk()).isEqualTo(1);
+        assertThat(kpi.overdueSections()).isEqualTo(2);
+        assertThat(kpi.notActive()).isEqualTo(2);
+        assertThat(kpi.onPace() + kpi.atRisk() + kpi.completedAll() + kpi.notActive()).isEqualTo(kpi.totalEmployees());
+        assertThat(analyticsService.atRisk(null, null, 10)).extracting(AtRiskRow::name).containsExactly("Ann");
     }
 
     @Test
@@ -297,5 +322,42 @@ class AnalyticsServiceTest {
         List<AtRiskRow> rows = analyticsService.atRisk(null, null, 6);
         assertThat(rows).extracting(AtRiskRow::name).containsExactly(b.getFullName(), a.getFullName());
         assertThat(rows.get(0).overdue()).isEqualTo(5);
+    }
+
+    @Test
+    void courseTeamCountsEachLessonOnEveryonesOwnSchedule() {
+        TestSecurity.asHr(acme.getId());
+        Course course = Fixtures.course("c", 1, LocalDate.now().minusDays(365), 4); // default dates ignored
+        User done = Fixtures.employee(acme, "Done");   // finished everything
+        User late = Fixtures.employee(acme, "Late");   // started 30 days ago, nothing finished
+        User fresh = Fixtures.employee(acme, "Fresh"); // starts today, nothing finished
+        java.util.Map<User, LocalDate> starts = java.util.Map.of(done, LocalDate.now().minusDays(60),
+                late, LocalDate.now().minusDays(30), fresh, LocalDate.now());
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(course));
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE))
+                .thenReturn(List.of(done, late, fresh));
+        when(progressCalculationService.prefetch(any())).thenReturn(ProgressCalculationService.Batch.of(
+                starts::get, u -> java.util.Set.of(), (c, id) -> c.getSections()));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(done), any(), any(), any()))
+                .thenReturn(view(done, "completed-all", 100, 0, new CourseProgressView("c", "c title", "P1", 4, 4, 100, 0, "complete")));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(late), any(), any(), any()))
+                .thenReturn(view(late, "at-risk", 0, 4, new CourseProgressView("c", "c title", "P1", 0, 4, 0, 4, "behind")));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(fresh), any(), any(), any()))
+                .thenReturn(view(fresh, "on-pace", 0, 0, new CourseProgressView("c", "c title", "P1", 0, 4, 0, 0, "not-started")));
+
+        CourseTeamRow row = analyticsService.courses(null).get(0);
+        assertThat(row.enrolled()).isEqualTo(3);
+        assertThat(row.completed()).isEqualTo(1);
+        assertThat(row.atRisk()).isEqualTo(1);
+        assertThat(row.notStarted()).isEqualTo(1);
+        assertThat(row.averagePercent()).isEqualTo(33);
+        // Lesson 1: Done finished it; Late is past its deadline; Fresh has it open (not overdue, not locked).
+        assertThat(row.lessons().get(0)).isEqualTo(new LessonTeamRow(1, "Lesson 1", 1, 1, 0, 3));
+        // Lesson 3 (second release, a week in): overdue for Late, not released yet for Fresh.
+        assertThat(row.lessons().get(2)).isEqualTo(new LessonTeamRow(3, "Lesson 3", 1, 1, 1, 3));
+
+        CourseTeamDetail detail = analyticsService.course(null, "c", 2);
+        assertThat(detail.teamTotal()).isEqualTo(3);
+        assertThat(detail.team()).extracting(TeamMemberRow::name).containsExactly("Fresh", "Late"); // least progress first
     }
 }

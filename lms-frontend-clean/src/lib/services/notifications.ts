@@ -18,8 +18,29 @@ export interface NotificationApi {
   emailEnabled(): Promise<boolean>;
   /** Admin: how many active accounts this audience/company would reach. */
   reach(audience: Audience, companyId?: string): Promise<number>;
-  /** Deadline alerts for the caller (employee=own, HR=company, admin=all/filter). */
-  listAlerts(companyId?: string): Promise<DeadlineAlert[]>;
+  /**
+   * Deadline alerts for the caller (employee=own, HR=company, admin=all/filter), most
+   * urgent first. HR / admin lists are capped (500 unless {@code limit} says otherwise).
+   */
+  listAlerts(companyId?: string, limit?: number): Promise<DeadlineAlert[]>;
+  /** The most urgent alerts plus totals for all of them (for large companies). */
+  pageAlerts(companyId?: string, limit?: number): Promise<AlertPage>;
+}
+
+export interface AlertPage {
+  items: DeadlineAlert[];
+  /** Every alert in scope, of which {@code items} are the most urgent. */
+  total: number;
+  overdue: number;
+  dueSoon: number;
+}
+
+function alertQuery(companyId?: string, limit?: number): string {
+  const q = new URLSearchParams();
+  if (companyId) q.set('companyId', companyId);
+  if (limit) q.set('limit', String(limit));
+  const s = q.toString();
+  return s ? `?${s}` : '';
 }
 
 const local: NotificationApi = {
@@ -52,6 +73,9 @@ const local: NotificationApi = {
   async listAlerts() {
     return [];
   },
+  async pageAlerts() {
+    return { items: [], total: 0, overdue: 0, dueSoon: 0 };
+  },
 };
 
 const remote: NotificationApi = {
@@ -67,8 +91,8 @@ const remote: NotificationApi = {
   emailEnabled: () => http<boolean>('/notifications/broadcasts/email-enabled'),
   reach: (audience, companyId) =>
     http<number>(`/notifications/broadcasts/reach?audience=${audience}${companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`),
-  listAlerts: (companyId) =>
-    http<DeadlineAlert[]>(`/notifications/alerts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
+  listAlerts: (companyId, limit) => http<DeadlineAlert[]>(`/notifications/alerts${alertQuery(companyId, limit)}`),
+  pageAlerts: (companyId, limit) => http<AlertPage>(`/notifications/alerts/page${alertQuery(companyId, limit)}`),
 };
 
 export const notificationApi: NotificationApi = USE_HTTP ? remote : local;
