@@ -125,6 +125,8 @@ app:
     secret-key: ${S3_SECRET_KEY:}
     bucket: ${S3_BUCKET:lms-videos}
     path-style: ${S3_PATH_STYLE:true}
+    # true = use the AWS default credential chain (EC2 instance role) instead of keys.
+    use-default-credentials: ${S3_USE_DEFAULT_CREDENTIALS:false}
 
 logging:
   level:

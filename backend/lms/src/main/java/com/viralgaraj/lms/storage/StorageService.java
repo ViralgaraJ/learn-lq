@@ -5,6 +5,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.AwsCredentialsProvider;
+import software.amazon.awssdk.auth.credentials.DefaultCredentialsProvider;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -41,14 +43,18 @@ public class StorageService {
         this.props = props;
         if (!props.isConfigured()) {
             this.s3 = null;
-            log.warn("Object storage is not configured (app.storage.access-key blank) — video features disabled");
+            log.warn("Object storage is not configured (app.storage.access-key blank and "
+                    + "use-default-credentials off) — video features disabled");
             return;
         }
+        AwsCredentialsProvider credentials = props.isUseDefaultCredentials()
+                ? DefaultCredentialsProvider.create()
+                : StaticCredentialsProvider.create(
+                        AwsBasicCredentials.create(props.getAccessKey(), props.getSecretKey()));
         S3ClientBuilder b = S3Client.builder()
                 .httpClient(UrlConnectionHttpClient.create())
                 .region(Region.of(props.getRegion()))
-                .credentialsProvider(StaticCredentialsProvider.create(
-                        AwsBasicCredentials.create(props.getAccessKey(), props.getSecretKey())));
+                .credentialsProvider(credentials);
         if (props.getEndpoint() != null && !props.getEndpoint().isBlank()) {
             b = b.endpointOverride(URI.create(props.getEndpoint())).forcePathStyle(props.isPathStyle());
         }
