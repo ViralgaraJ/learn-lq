@@ -7,7 +7,8 @@
  * A test whose title starts with a spreadsheet ID ("AUTH-014 ...") sets that row's
  * Status (Pass / Fail / Not Executed), Actual Result and an "[auto] ..." note in
  * Comments. Rows without a matching test are left as they are. A skipped test's reason
- * becomes the note, so cases that can only be run by hand say why.
+ * becomes the note, so cases that can only be run by hand say why. A passing test's
+ * 'note' annotations are added to Actual Result.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { relative } from 'node:path';
@@ -40,7 +41,9 @@ function record(spec, file) {
       next = { status: 'Fail', actual: `Automated run ${today}: ${firstLine(err)}`, note: `[auto] ${file}; screenshot/trace in e2e-results/` };
     } else {
       const flaky = t.status === 'flaky' ? ' (passed on retry)' : '';
-      next = { status: 'Pass', actual: `As expected. Automated run ${today}${flaky}.`, note: `[auto] ${file}` };
+      // test.info().annotations.push({ type: 'note', description }): worth knowing, but not a failure.
+      const notes = (t.annotations ?? []).filter((a) => a.type === 'note').map((a) => ` Note: ${a.description}`).join('');
+      next = { status: 'Pass', actual: `As expected. Automated run ${today}${flaky}.${notes}`, note: `[auto] ${file}` };
     }
     // Same case in several projects: any failure wins, then any pass.
     const prev = outcome.get(id);
