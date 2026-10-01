@@ -1,0 +1,84 @@
+# Throwaway stack for automated end-to-end tests, separate from the dev stack in
+# docker-compose.yml: its own project name, its own database and storage (anonymous
+# volumes, removed with `down -v`), and different host ports (frontend 3100, backend
+# 8181), so it can run while the dev stack on 3000/8081 is in use.
+#
+#   docker compose -f docker-compose.e2e.yml up -d --build
+#   cd lms-frontend-clean && E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8181 npm run test:e2e
+#   docker compose -f docker-compose.e2e.yml down -v
+name: lms-e2e
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: lms
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d lms" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    healthcheck:
+      test: [ "CMD-SHELL", "mc ready local || exit 1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend/lms
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/lms
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      SERVER_PORT: "8080"
+      JWT_SECRET: e2e-only-secret-not-for-real-use-32bytes!!
+      JWT_ISSUER: lms-backend
+      CORS_ORIGINS: http://localhost:3100
+      SEED_ENABLED: "true"
+      FRONTEND_URL: http://localhost:3100
+      INTERNAL_API_KEY: e2e-internal-key
+      MAIL_ENABLED: "false"
+      DEADLINE_EMAILS_ENABLED: "false"
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      S3_ENDPOINT: http://minio:9000
+      S3_REGION: us-east-1
+      S3_ACCESS_KEY: minioadmin
+      S3_SECRET_KEY: minioadmin
+      S3_BUCKET: lms-videos
+      S3_PATH_STYLE: "true"
+    ports:
+      - "8181:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./lms-frontend-clean
+      target: production
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8181
+        NEXT_PUBLIC_USE_BACKEND: "true"
+    environment:
+      NODE_ENV: production
+      NEXTAUTH_URL: http://localhost:3100
+      NEXTAUTH_SECRET: e2e-only-nextauth-secret
+      BACKEND_INTERNAL_URL: http://backend:8080
+      INTERNAL_API_KEY: e2e-internal-key
+    ports:
+      - "3100:3000"
+    depends_on:
+      backend:
+        condition: service_healthy

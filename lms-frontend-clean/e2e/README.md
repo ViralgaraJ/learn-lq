@@ -7,14 +7,21 @@ Real-browser and API tests for the employee site, run with [Playwright](https://
 The tests expect a **freshly seeded** stack (they use the demo accounts and change some of
 their progress, so run them against a new database each time):
 
+The easiest way is the throwaway stack in `docker-compose.e2e.yml` (repo root). It has its
+own database and ports (frontend 3100, backend 8181), so it doesn't touch the dev stack on
+3000/8081:
+
 ```bash
-# 1. Backend on a new database with demo data (SEED_ENABLED=true, MAIL_ENABLED=false)
-# 2. Frontend pointing at it
-# 3. Then:
+docker compose -f docker-compose.e2e.yml up -d --build    # fresh, seeded stack
 cd lms-frontend-clean
-npx playwright install chromium        # once
-E2E_BASE_URL=http://localhost:3000 E2E_API_URL=http://localhost:8081 npm run test:e2e
+npx playwright install chromium                           # once
+E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8181 \
+  E2E_CHROMIUM="C:/Program Files/Google/Chrome/Application/chrome.exe" npm run test:e2e
+cd .. && docker compose -f docker-compose.e2e.yml down -v  # throw it away
 ```
+
+The video tests need a browser that plays H.264 (the seeded sample clip). Playwright's own
+Chromium can't, so point `E2E_CHROMIUM` at Google Chrome for those.
 
 | Variable       | Meaning                                  | Default                 |
 | -------------- | ---------------------------------------- | ----------------------- |
@@ -89,3 +96,14 @@ What an employee, or someone not signed in, must never be able to do whatever th
 | SEC-12 | An employee's alerts are only their own |
 | SEC-13 | Watch progress can't be fast-forwarded with a burst of requests (needs an uploaded video) |
 | SEC-14 | Five wrong passwords pause the account, even for the right password |
+
+### Lesson video review, Admin and HR (`staff/video-review.spec.ts`)
+
+Needs `E2E_CHROMIUM` set to Google Chrome (H.264).
+
+| ID     | Case |
+| ------ | ---- |
+| VID-01 | The review API lets admins fast-forward but not HR, and refuses employees and visitors |
+| VID-02 | An admin previews a lesson and can fast-forward; no watch progress is sent |
+| VID-03 | HR watches a lesson without fast-forward, can rewind, and no watch progress is sent |
+| VID-04 | The employee lesson player still snaps a fast-forward back |
