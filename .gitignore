@@ -22,3 +22,4 @@ backend/lms/target/
 # Playwright end-to-end test output
 lms-frontend-clean/e2e-report/
 lms-frontend-clean/e2e-results/
+lms-frontend-clean/e2e-results.json

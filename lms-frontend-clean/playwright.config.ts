@@ -19,7 +19,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e-report' }]],
+  // e2e-results.json feeds e2e/support/update-qa-csv.mjs (marks the QA spreadsheet).
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e-report' }], ['json', { outputFile: 'e2e-results.json' }]],
   outputDir: 'e2e-results',
   use: {
     baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',

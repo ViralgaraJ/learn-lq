@@ -43,10 +43,18 @@ services:
       SERVER_PORT: "8080"
       JWT_SECRET: e2e-only-secret-not-for-real-use-32bytes!!
       JWT_ISSUER: lms-backend
+      # Token-expiry tests restart the backend with short lifetimes (see e2e/README.md).
+      JWT_ACCESS_TTL: ${E2E_JWT_ACCESS_TTL:-3600}
+      JWT_REFRESH_TTL: ${E2E_JWT_REFRESH_TTL:-2592000}
       CORS_ORIGINS: http://localhost:3100
       SEED_ENABLED: "true"
       FRONTEND_URL: http://localhost:3100
       INTERNAL_API_KEY: e2e-internal-key
+      # Every test signs in from the same address; the per-address limit (50) would
+      # otherwise pause all sign-ins part-way through the suite. Per-account limits stay.
+      APP_LOGIN_MAXFAILURESPERCLIENT: "1000"
+      # sandbox: invite / reset links are written to the backend log, where tests read them.
+      MAIL_MODE: sandbox
       MAIL_ENABLED: "false"
       DEADLINE_EMAILS_ENABLED: "false"
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"

@@ -34,6 +34,38 @@ A failed test keeps a screenshot and a trace in `e2e-results/`; the HTML report 
 
 Employees may be signed in on one device at a time, so the tests run one after another.
 
+## The QA spreadsheet, automated (`manual/`)
+
+`manual/*.spec.ts` automate the cases in `qa-report/full_e2e_manual_test_cases.csv`. Each
+test's title starts with the spreadsheet ID (`AUTH-014 …`). After a run, copy the results
+into the spreadsheet:
+
+```bash
+npx playwright test e2e/manual          # writes e2e-results.json (don't pass --reporter)
+node e2e/support/update-qa-csv.mjs      # sets Status / Actual Result / Comments per ID
+```
+
+Only rows with a matching test are touched; a failing test writes its error into Actual
+Result, so read it before logging a defect. These tests use the e2e stack's containers
+directly (`support/stack.ts`): invite and reset links are read from the backend log
+(`MAIL_MODE=sandbox`) and some set-up is done in the database, so run them only against
+`docker-compose.e2e.yml`.
+
+Token-expiry cases (AUTH-019, AUTH-020, AUTH-033) need a backend with short token lifetimes
+and are skipped otherwise:
+
+```bash
+E2E_JWT_ACCESS_TTL=60 E2E_JWT_REFRESH_TTL=300 docker compose -f docker-compose.e2e.yml up -d --wait backend
+E2E_SHORT_TOKENS=1 npx playwright test e2e/manual -g "AUTH-0(19|20|33)"
+node e2e/support/update-qa-csv.mjs
+docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal lifetimes
+```
+
+| File | Cases |
+| ---- | ----- |
+| `manual/auth.spec.ts` | AUTH-001 … AUTH-035 |
+| `manual/account.spec.ts` | PWD-001 … PWD-012, ACCT-001 … ACCT-014 |
+
 ## Test cases
 
 ### Sign-in and navigation (`employee/auth-navigation.spec.ts`)
