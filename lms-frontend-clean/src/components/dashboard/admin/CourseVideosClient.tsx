@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Film, Loader2, ShieldCheck, Upload } from 'l
 
 import { Button, Card, ProgressBar } from '@/components/ui';
 import { videoApi, type AssetStatus } from '@/lib/services/videos';
+import { WatchLessonButton } from '@/components/dashboard/shared/LessonVideoReview';
 
 interface SectionRef {
   id: number;
@@ -168,9 +169,14 @@ function SectionVideoRow({ courseSlug, section, onStatusChange }: {
             </Button>
           </>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
-            <Film size={14} /> {hasVideo ? 'Replace video' : 'Choose video'}
-          </Button>
+          <>
+            {status?.status === 'READY' && (
+              <WatchLessonButton courseSlug={courseSlug} lesson={section} label="Preview" />
+            )}
+            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()}>
+              <Film size={14} /> {hasVideo ? 'Replace video' : 'Choose video'}
+            </Button>
+          </>
         )}
       </div>
       {error && <p role="alert" className="w-full text-[12px] font-bold text-rose">{error}</p>}

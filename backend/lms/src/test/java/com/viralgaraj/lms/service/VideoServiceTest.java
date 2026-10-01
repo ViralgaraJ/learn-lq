@@ -11,7 +11,9 @@ import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.VideoAsset;
 import com.viralgaraj.lms.domain.enums.QuizQuestionType;
 import com.viralgaraj.lms.domain.enums.VideoAssetStatus;
+import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.dto.VideoDtos.PlaybackGrant;
+import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
@@ -38,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -168,5 +171,74 @@ class VideoServiceTest {
 
         PlaybackGrant grant = videoService.playback(user.getId(), "c", 2);
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
+    }
+
+    // ─── Admin/HR review ─────────────────────────────────────────────────────
+
+    private void reviewStubs(Course course, int position, Section section) {
+        when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
+        when(sectionRepository.findByCourseAndPosition(course, position)).thenReturn(Optional.of(section));
+    }
+
+    @Test
+    void adminReviewsAnyLessonWithSeekAndNothingRecorded() {
+        Course course = courseStarting(LocalDate.now().plusDays(10)); // not unlocked for employees
+        Section s3 = course.getSections().get(2);                     // and the earlier lessons aren't done
+        reviewStubs(course, 3, s3);
+        when(videoAssetRepository.findBySection(s3)).thenReturn(Optional.of(readyAsset(s3)));
+
+        ReviewGrant grant = videoService.review(Role.ADMIN, null, "c", 3);
+
+        assertThat(grant.canSeek()).isTrue();
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        verifyNoInteractions(videoProgressRepository, scheduleRepository, quizAttemptRepository);
+    }
+
+    @Test
+    void hrReviewsOwnCurriculumWithoutSeek() {
+        Course course = courseStarting(LocalDate.now().plusDays(10));
+        Section s2 = course.getSections().get(1);
+        reviewStubs(course, 2, s2);
+        when(videoAssetRepository.findBySection(s2)).thenReturn(Optional.of(readyAsset(s2)));
+
+        ReviewGrant grant = videoService.review(Role.HR, acme.getId(), "c", 2);
+
+        assertThat(grant.canSeek()).isFalse();
+        verifyNoInteractions(videoProgressRepository, scheduleRepository, quizAttemptRepository);
+    }
+
+    @Test
+    void hrCannotReviewLessonOutsideTheirCurriculum() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        reviewStubs(course, 1, s1);
+        when(companyCatalogService.effectiveIndex(course, s1, acme.getId())).thenReturn(-1);
+
+        assertThatThrownBy(() -> videoService.review(Role.HR, acme.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("curriculum");
+    }
+
+    @Test
+    void hrWithoutCompanyCannotReview() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        reviewStubs(course, 1, s1);
+
+        assertThatThrownBy(() -> videoService.review(Role.HR, null, "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("curriculum");
+    }
+
+    @Test
+    void reviewWithoutReadyVideoReturnsNotFound() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        reviewStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> videoService.review(Role.ADMIN, null, "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("No video");
     }
 }

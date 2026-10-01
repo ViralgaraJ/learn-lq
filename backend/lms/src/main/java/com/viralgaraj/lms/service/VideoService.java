@@ -9,11 +9,13 @@ import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.VideoAsset;
 import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.domain.enums.ContentStatus;
+import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.VideoAssetStatus;
 import com.viralgaraj.lms.dto.VideoDtos.AssetStatus;
 import com.viralgaraj.lms.dto.VideoDtos.PlaybackGrant;
 import com.viralgaraj.lms.dto.VideoDtos.ProgressHeartbeat;
 import com.viralgaraj.lms.dto.VideoDtos.ProgressState;
+import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
@@ -82,8 +84,32 @@ public class VideoService {
         VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section).orElse(null);
         BigDecimal furthest = vp != null ? vp.getFurthestPositionSeconds() : BigDecimal.ZERO;
         boolean completed = vp != null && vp.isCompleted();
-        String manifestUrl = "/videos/stream/" + asset.getId() + "/master.m3u8";
-        return new PlaybackGrant(manifestUrl, asset.getDurationSeconds(), furthest, completed);
+        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, completed);
+    }
+
+    /**
+     * Admin/HR review of a lesson video. No drip or sequence gating and no progress is
+     * recorded, so reviewing never counts as anyone's training. Admins may skip ahead;
+     * HR watches without fast-forward, and only lessons in their company's curriculum.
+     */
+    @Transactional(readOnly = true)
+    public ReviewGrant review(Role role, UUID companyId, String courseSlug, int sectionPosition) {
+        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
+        Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
+
+        boolean admin = role == Role.ADMIN;
+        if (!admin && (companyId == null || companyCatalogService.effectiveIndex(course, section, companyId) < 0)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your company's curriculum");
+        }
+
+        VideoAsset asset = videoAssetRepository.findBySection(section)
+                .filter(VideoAsset::isReady)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No video uploaded for this lesson"));
+        return new ReviewGrant(manifestUrl(asset), asset.getDurationSeconds(), admin);
+    }
+
+    private static String manifestUrl(VideoAsset asset) {
+        return "/videos/stream/" + asset.getId() + "/master.m3u8";
     }
 
     /** Drip-window unlocked AND the previous lesson (in this company's curriculum order) already completed. */

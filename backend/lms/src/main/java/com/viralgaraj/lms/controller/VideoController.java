@@ -4,6 +4,7 @@ import com.viralgaraj.lms.dto.VideoDtos.AssetStatus;
 import com.viralgaraj.lms.dto.VideoDtos.PlaybackGrant;
 import com.viralgaraj.lms.dto.VideoDtos.ProgressHeartbeat;
 import com.viralgaraj.lms.dto.VideoDtos.ProgressState;
+import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
 import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.service.VideoService;
@@ -40,6 +41,15 @@ public class VideoController {
                                   @RequestParam String courseSlug,
                                   @AuthenticationPrincipal AuthPrincipal principal) {
         return videoService.playback(principal.userId(), courseSlug, sectionId);
+    }
+
+    /** Admin/HR: watch a lesson video for review. No gating, nothing recorded; admins may fast-forward. */
+    @GetMapping("/{sectionId}/review")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
+    public ReviewGrant review(@PathVariable int sectionId,
+                              @RequestParam String courseSlug,
+                              @AuthenticationPrincipal AuthPrincipal principal) {
+        return videoService.review(principal.role(), principal.companyId(), courseSlug, sectionId);
     }
 
     /** Heartbeat — server stores the monotonic furthest and derives completion. */

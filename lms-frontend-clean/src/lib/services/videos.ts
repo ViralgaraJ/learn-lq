@@ -10,6 +10,13 @@ export interface PlaybackGrant {
   completed: boolean;
 }
 
+/** Admin/HR review of a lesson video: no gating, nothing recorded. Admins may fast-forward. */
+export interface ReviewGrant {
+  manifestUrl: string;
+  durationSeconds: number | null;
+  canSeek: boolean;
+}
+
 export interface ProgressHeartbeat {
   positionSec: number;
   furthestPositionSec: number;
@@ -33,8 +40,10 @@ export interface VideoApi {
   /** Authorize playback for a lesson. Throws ApiError(404) when the lesson has no uploaded video asset. */
   playback(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
   heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat): Promise<ProgressState>;
+  /** Admin/HR: watch a lesson for review. HR gets 404 for lessons outside their company's curriculum. */
+  review(courseSlug: string, sectionId: number): Promise<ReviewGrant>;
   /** Absolute (same-origin proxy) URL the <video>/hls.js loads. */
-  manifestSrc(grant: PlaybackGrant): string;
+  manifestSrc(grant: { manifestUrl: string }): string;
   /** Admin: read/upload a lesson's video asset. */
   assetStatus(courseSlug: string, sectionId: number): Promise<AssetStatus>;
   /** `onProgress` gets 0–100 while the file is being sent. */
@@ -49,6 +58,8 @@ export const videoApi: VideoApi = {
       method: 'POST',
       body: JSON.stringify(beat),
     }),
+  review: (courseSlug, sectionId) =>
+    http<ReviewGrant>(`/videos/${sectionId}/review?courseSlug=${encodeURIComponent(courseSlug)}`),
   // The backend returns a backend-relative path; the browser reaches it through the BFF proxy.
   manifestSrc: (grant) => `${API_BASE}${grant.manifestUrl}`,
   assetStatus: (courseSlug, sectionId) =>

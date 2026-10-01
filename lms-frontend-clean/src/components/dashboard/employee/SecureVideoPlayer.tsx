@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { Film, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { FastForward, Film, Loader2, Lock, ShieldCheck } from 'lucide-react';
 
 import { Card } from '@/components/ui';
 import { ApiError } from '@/lib/services';
@@ -56,7 +56,17 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }:
   }
 
   if (mode === 'hls' && grant) {
-    return <HlsPlayer courseSlug={courseSlug} sectionId={sectionId} title={title} grant={grant} onCompleted={onCompleted} />;
+    return (
+      <HlsPlayer
+        src={videoApi.manifestSrc(grant)}
+        title={title}
+        initialFurthest={grant.furthestPositionSeconds || 0}
+        courseSlug={courseSlug}
+        sectionId={sectionId}
+        completed={grant.completed}
+        onCompleted={onCompleted}
+      />
+    );
   }
 
   if (mode === 'locked') {
@@ -91,16 +101,31 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }:
   );
 }
 
-function HlsPlayer({
-  courseSlug, sectionId, title, grant, onCompleted,
-}: {
-  courseSlug: string; sectionId: number; title: string; grant: PlaybackGrant; onCompleted: () => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const furthestRef = useRef<number>(grant.furthestPositionSeconds || 0);
-  const completedRef = useRef<boolean>(grant.completed);
+export interface HlsPlayerProps {
+  /** Same-origin manifest URL (videoApi.manifestSrc). */
+  src: string;
+  title: string;
+  /** Furthest point already watched; the no-forward-seek guard starts from here. */
+  initialFurthest?: number;
+  /** Admin review: skip the no-forward-seek guard. */
+  allowSeek?: boolean;
+  /**
+   * Employee lessons: send watch-progress heartbeats for this lesson. Leave these out
+   * (Admin/HR review) and nothing is recorded.
+   */
+  courseSlug?: string;
+  sectionId?: number;
+  completed?: boolean;
+  onCompleted?: () => void;
+}
 
-  const src = videoApi.manifestSrc(grant);
+export function HlsPlayer({
+  src, title, initialFurthest = 0, allowSeek = false, courseSlug, sectionId, completed = false, onCompleted,
+}: HlsPlayerProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const furthestRef = useRef<number>(initialFurthest);
+  const completedRef = useRef<boolean>(completed);
+  const tracksProgress = !!courseSlug && sectionId != null && !!onCompleted;
 
   // Attach hls.js (or native HLS on Safari).
   useEffect(() => {
@@ -124,7 +149,7 @@ function HlsPlayer({
   // the way desktop does. Rewinding and rewatching up to furthest stays allowed.
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || allowSeek) return;
 
     let lastWall = performance.now();
     const snapBack = () => { video.currentTime = furthestRef.current; };
@@ -161,23 +186,23 @@ function HlsPlayer({
       video.removeEventListener('play', onPlay);
       video.removeEventListener('ratechange', onRateChange);
     };
-  }, []);
+  }, [allowSeek]);
 
-  // Heartbeat → server stores monotonic furthest + derives completion.
+  // Heartbeat → server stores monotonic furthest + derives completion (employee lessons only).
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !tracksProgress) return;
 
     const beat = async () => {
       try {
-        const state = await videoApi.heartbeat(courseSlug, sectionId, {
+        const state = await videoApi.heartbeat(courseSlug!, sectionId!, {
           positionSec: Math.floor(video.currentTime),
           furthestPositionSec: Math.floor(furthestRef.current),
           watchedSec: Math.floor(furthestRef.current),
         });
         if (state.completed && !completedRef.current) {
           completedRef.current = true;
-          onCompleted();
+          onCompleted!();
         }
       } catch {
         /* transient — next beat retries */
@@ -194,7 +219,7 @@ function HlsPlayer({
       video.removeEventListener('pause', beat);
       video.removeEventListener('ended', beat);
     };
-  }, [courseSlug, sectionId, onCompleted]);
+  }, [tracksProgress, courseSlug, sectionId, onCompleted]);
 
   return (
     <div className="overflow-hidden rounded-cin-lg border border-border2 shadow-glow-vc" style={{ background: '#02050B' }}>
@@ -204,13 +229,13 @@ function HlsPlayer({
         </span>
         <span className="truncate text-[12.5px] font-semibold text-text2">{title}</span>
         <span className="ml-auto hidden items-center gap-1 text-[10.5px] font-bold text-text3 sm:inline-flex">
-          <Lock size={11} /> No fast-forward
+          {allowSeek ? <><FastForward size={11} /> Fast-forward allowed</> : <><Lock size={11} /> No fast-forward</>}
         </span>
       </div>
       <video
         ref={videoRef}
         controls
-        controlsList="nodownload noplaybackrate"
+        controlsList={allowSeek ? 'nodownload' : 'nodownload noplaybackrate'}
         disablePictureInPicture
         onContextMenu={(e) => e.preventDefault()}
         playsInline

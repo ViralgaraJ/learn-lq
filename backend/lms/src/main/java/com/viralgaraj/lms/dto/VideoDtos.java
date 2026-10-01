@@ -16,6 +16,16 @@ public final class VideoDtos {
             boolean completed) {
     }
 
+    /**
+     * Returned by /videos/{sectionId}/review (Admin/HR). Nothing is recorded; canSeek
+     * tells the player whether fast-forward is allowed (admins yes, HR no).
+     */
+    public record ReviewGrant(
+            String manifestUrl,
+            BigDecimal durationSeconds,
+            boolean canSeek) {
+    }
+
     /** Heartbeat from the player (~every 8s). */
     public record ProgressHeartbeat(
             BigDecimal positionSec,

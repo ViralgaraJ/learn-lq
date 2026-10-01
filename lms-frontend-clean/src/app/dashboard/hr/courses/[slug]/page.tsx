@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 
 import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline';
+import { WatchLessonButton } from '@/components/dashboard/shared/LessonVideoReview';
 import { Avatar, Badge, Card, ProgressBar, type BadgeTone } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
@@ -124,6 +125,29 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
           </ul>
         </Card>
       </div>
+
+      {/* Watch the lessons your team takes. Not recorded; no fast-forward for HR. */}
+      <Card padding="none">
+        <div className="border-b border-border px-5 py-4">
+          <h2 className="font-display text-[15px] font-extrabold text-text">Lesson videos</h2>
+          <p className="mt-0.5 text-[12px] font-semibold text-text3">
+            Watch what your team is learning. Your viewing isn’t recorded, and fast-forward is off.
+          </p>
+        </div>
+        <ul>
+          {course.sections.map((s, idx) => (
+            <li
+              key={s.id}
+              className={`flex items-center gap-3 px-5 py-3 ${idx < course.sections.length - 1 ? 'border-b border-border' : ''}`}
+            >
+              <span className="w-6 font-display text-[11px] font-extrabold text-text3">{s.id}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-bold text-text2">{s.title}</span>
+              {s.duration && <span className="hidden text-[11.5px] font-semibold text-text3 sm:inline">{s.duration}</span>}
+              <WatchLessonButton courseSlug={course.slug} lesson={{ id: s.id, title: s.title }} />
+            </li>
+          ))}
+        </ul>
+      </Card>
     </div>
   );
 }
