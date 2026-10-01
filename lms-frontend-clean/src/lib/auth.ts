@@ -81,13 +81,20 @@ function configured(...values: (string | undefined)[]): boolean {
 }
 
 /**
+ * Google / Microsoft sign-in is switched off for this site: the sign-in page shows only
+ * email + password, and NextAuth registers no OAuth provider. To turn it back on, set this
+ * to true and fill GOOGLE_* / MICROSOFT_* (and INTERNAL_API_KEY) in the environment.
+ */
+const SSO_ENABLED = false;
+
+/**
  * Single sign-on providers that are fully set up on this server: client id and secret,
  * plus the INTERNAL_API_KEY the backend needs to trust the sign-on. Only these are
  * registered with NextAuth and offered on the sign-in page.
  */
 export const OAUTH_PROVIDERS = {
-  google: configured(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
-  microsoft: configured(process.env.MICROSOFT_CLIENT_ID, process.env.MICROSOFT_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
+  google: SSO_ENABLED && configured(process.env.GOOGLE_CLIENT_ID, process.env.GOOGLE_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
+  microsoft: SSO_ENABLED && configured(process.env.MICROSOFT_CLIENT_ID, process.env.MICROSOFT_CLIENT_SECRET, process.env.INTERNAL_API_KEY),
 };
 
 export const authOptions: NextAuthOptions = {
@@ -99,7 +106,10 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'Password', type: 'password' },
         /** Comma-separated session ids the user chose to sign out after hitting the device limit. */
         evictSessionIds: { label: 'Sign out devices', type: 'text' },
-        /** 'false' when "Keep me signed in" is unticked: the backend then ends the sign-in after 12 hours. */
+        /**
+         * 'false' when "Keep me signed in" is unticked: the sign-in then ends when the browser
+         * closes (middleware, BROWSER_SESSION_COOKIE) and at the latest after 12 hours (backend).
+         */
         rememberMe: { label: 'Keep me signed in', type: 'text' },
       },
       async authorize(credentials) {
@@ -163,6 +173,7 @@ export const authOptions: NextAuthOptions = {
           accessToken: data.accessToken,
           refreshToken: data.refreshToken,
           expiresIn: data.expiresIn,
+          rememberMe,
         };
       },
     }),
@@ -242,6 +253,7 @@ export const authOptions: NextAuthOptions = {
         token.accessTokenExpires =
           Date.now() + ((user as { expiresIn?: number }).expiresIn ?? 3600) * 1000;
         token.provider = 'credentials';
+        token.rememberMe = (user as { rememberMe?: boolean }).rememberMe !== false;
         token.error = undefined;
         return token;
       }

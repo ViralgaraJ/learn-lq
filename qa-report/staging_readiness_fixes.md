@@ -268,7 +268,7 @@ Each item lists the evidence, the fix, and the test cases that prove it's fixed.
 | P2-6 | Video stream URLs work for any signed-in user | `VideoController.stream` checks only that the asset exists | Low risk (the IDs are unguessable), but a leaked URL works across companies. Consider short-lived signed stream URLs. |
 | P2-7 | Notification read state is kept only in the browser | `data/notifications.ts:37–42` | Decide whether read state must sync across devices. If yes, store it on the server. |
 | P2-8 | Backups | Not configured in the repo | Schedule Postgres (`pg_dump`) and MinIO bucket backups for staging, and test a restore once. |
-| P2-9 | Missing features to decide on | GAP-AUTH-01, -03, -04; GAP-PERM-01; GAP-EMAIL-01 | Decide on Google/Microsoft sign-in buttons, the login password toggle, "remember me", redirecting signed-in users away from `/auth/login`, HR editing employee details, and Reply-To. Build them, or record them as out of scope. |
+| P2-9 | Missing features to decide on | GAP-AUTH-01, -04; GAP-PERM-01; GAP-EMAIL-01 | Decide on Google/Microsoft sign-in buttons, redirecting signed-in users away from `/auth/login`, HR editing employee details, and Reply-To. Build them, or record them as out of scope. |
 | P2-10 | Outdated documentation | GAP-DOC-01 | Fix the READMEs: seeded accounts, public endpoints, implemented features. |
 
 ---

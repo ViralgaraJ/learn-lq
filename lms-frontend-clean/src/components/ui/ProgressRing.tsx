@@ -24,7 +24,14 @@ export function ProgressRing({ value, size = 64, stroke = 5, className }: Progre
 
   return (
     <div className={cn('relative flex-shrink-0', className)} style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
+      {/* The glow is a CSS filter on the whole <svg> with overflow visible. A filter on the
+          circle itself gets clipped to a square (SVG filter region / viewport edge). */}
+      <svg
+        width={size}
+        height={size}
+        className="-rotate-90 overflow-visible"
+        style={{ filter: 'drop-shadow(0 0 4px rgba(56,182,255,0.45))' }}
+      >
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stopColor="#38B6FF" />
@@ -44,7 +51,6 @@ export function ProgressRing({ value, size = 64, stroke = 5, className }: Progre
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           className="transition-[stroke-dashoffset] duration-1000 ease-out"
-          style={{ filter: 'drop-shadow(0 0 6px rgba(56,182,255,0.7))' }}
         />
       </svg>
       <div className="absolute inset-0 flex items-center justify-center font-display text-sm font-extrabold text-cyan glow-text-cyan">

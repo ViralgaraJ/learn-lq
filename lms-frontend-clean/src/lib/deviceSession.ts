@@ -8,6 +8,16 @@
  */
 export const DEVICE_ID_COOKIE = 'lms_did';
 
+/**
+ * Browser-session marker (no Max-Age, so the browser drops it when it closes). Set at
+ * every sign-in; a sign-in without "Keep me signed in" ends once it's gone (middleware).
+ * It holds no secret: removing it only signs this browser out.
+ */
+export const BROWSER_SESSION_COOKIE = 'lms_bs';
+
+/** Session-end reason used when the browser was closed after a sign-in without "Keep me signed in". */
+export const BROWSER_CLOSED_REASON = 'BROWSER_CLOSED';
+
 /** Header the backend sets on a 401 when the device session ended (value = reason). */
 export const SESSION_REVOKED_HEADER = 'x-session-revoked';
 
@@ -25,6 +35,7 @@ export const SESSION_END_MESSAGES: Record<string, string> = {
   ACCOUNT_CHANGED: 'Your account was updated. Please sign in again.',
   REUSE_DETECTED: 'For your security we signed you out. Please sign in again.',
   REPLACED: 'You signed in again on this browser, so the older sign-in ended.',
+  BROWSER_CLOSED: 'You were signed out because the browser was closed. Tick "Keep me signed in" to stay signed in.',
   LOGOUT: 'You have been signed out.',
   EXPIRED: 'Your session expired. Please sign in again.',
 };
@@ -38,6 +49,12 @@ export function ensureDeviceId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
   document.cookie = `${DEVICE_ID_COOKIE}=${encodeURIComponent(id)}; Path=/; Max-Age=${60 * 60 * 24 * 730}; SameSite=Lax`;
   return id;
+}
+
+/** Client only: start this browser session's marker (see BROWSER_SESSION_COOKIE). */
+export function markBrowserSession(): void {
+  const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+  document.cookie = `${BROWSER_SESSION_COOKIE}=1; Path=/; SameSite=Lax${secure}`;
 }
 
 /** A device offered on the sign-in page when a BLOCK_NEW limit refuses the sign-in. */

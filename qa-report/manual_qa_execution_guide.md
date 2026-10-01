@@ -1,7 +1,7 @@
 # LearnIQ LMS: Manual QA Execution Guide
 
 This guide explains how to set up, run and record the manual test suite in
-`full_e2e_manual_test_cases.csv` (453 test cases across 30 modules). The
+`full_e2e_manual_test_cases.csv` (458 test cases across 30 modules). The
 coverage breakdown is in `qa_test_coverage_summary.csv`, and the gaps found
 while designing the suite are in `qa_coverage_gaps.md`.
 
@@ -22,8 +22,7 @@ Roles under test: **Admin** (platform super-admin, all companies), **HR**
 (own company only), **Employee** (own data only) and **Public** (not signed in).
 
 Out of scope, because the features do not exist in the UI: Google/Microsoft
-sign-in buttons, "remember me", a password show/hide toggle on the login page,
-email Reply-To, and certificates. See the gap report.
+sign-in buttons, email Reply-To, and certificates. See the gap report.
 
 ---
 

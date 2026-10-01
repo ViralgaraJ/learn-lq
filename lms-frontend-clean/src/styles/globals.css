@@ -11,6 +11,12 @@
  */
 
 @layer base {
+  /* Edge adds its own password reveal / clear buttons; password fields have their own eye toggle. */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+
   :root {
     /* Deep-void background palette */
     --bg: #05080F;

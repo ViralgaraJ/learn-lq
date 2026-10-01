@@ -107,6 +107,28 @@ Browsers A and B","1. Sign in on browser A
 3. Open Profile > signed-in devices","Only one device is listed for this browser; the user is not blocked or evicted by their own browser.","Medium","Functional","Employee","Not Executed","","",""
 "AUTH-030","Authentication","Device limit","Unlimited devices","Verify a limit of 0 allows unlimited simultaneous devices","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); Admin set HR max devices = 0 (Unlimited devices)","Email: hr@acme.com; 3 browsers","1. Sign in on three different browsers
 2. Use each browser to open Employees","All three sessions stay signed in and work; Profile lists three devices.","Low","Functional","HR","Not Executed","","",""
+"AUTH-031","Authentication","Keep me signed in","Ticked","Verify a sign-in with ""Keep me signed in"" ticked survives closing the browser","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); signed out","Email: sarah.johnson@acme.com; Password: password","1. Open /auth/login
+2. Enter the credentials and tick ""Keep me signed in""
+3. Sign in
+4. Close every window of the browser
+5. Reopen the browser and open /dashboard","The user is still signed in and lands on the Employee dashboard without the sign-in page.","High","Functional","Employee","Not Executed","","",""
+"AUTH-032","Authentication","Keep me signed in","Unticked","Verify a sign-in without ""Keep me signed in"" ends when the browser is closed","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); signed out; the browser does NOT restore the previous session on start-up (Chrome/Edge: Settings > On start-up > ""Open the New Tab page"")","Email: sarah.johnson@acme.com; Password: password","1. Open /auth/login
+2. Enter the credentials and leave ""Keep me signed in"" unticked
+3. Sign in
+4. Close every window of the browser
+5. Reopen the browser and open /dashboard","The user is sent to /auth/login with the message ""You were signed out because the browser was closed. Tick ""Keep me signed in"" to stay signed in."" No dashboard content is shown.","High","Functional","Employee","Not Executed","","",""
+"AUTH-033","Authentication","Keep me signed in","Unticked, browser kept open","Verify a sign-in without ""Keep me signed in"" ends after 12 hours even if the browser stays open","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); database access (psql) to shorten the session","Email: sarah.johnson@acme.com; Password: password","1. Sign in with ""Keep me signed in"" unticked
+2. In the database, confirm the newest user_sessions row for this user has expires_at about 12 hours after created_at
+3. Set that row's expires_at to now() - interval '1 minute' and the refresh_tokens.expires_at for the session likewise
+4. Wait until the access token expires (JWT_ACCESS_TTL), then reload any dashboard page","Step 2: expires_at is 12 hours after sign-in (not the 30-day policy). Step 4: the user is sent to the sign-in page.","Medium","Security","Employee","Not Executed","","",""
+"AUTH-034","Authentication","Keep me signed in","Backend session cleanup","Verify the device session is ended on the server when a browser-closed sign-in is detected","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); the same user signed in on a second browser with ""Keep me signed in"" ticked","Email: sarah.johnson@acme.com; Password: password; Browser A and Browser B","1. In Browser A, sign in with ""Keep me signed in"" unticked
+2. In Browser B, open Profile > Your devices and note Browser A in the list
+3. Close every window of Browser A, reopen it and open /dashboard
+4. In Browser B, reload Profile > Your devices","Step 3: Browser A is signed out (as in AUTH-032). Step 4: Browser A is no longer listed as an active device.","Medium","Security","Employee","Not Executed","","",""
+"AUTH-035","Authentication","Keep me signed in","Default and accessibility","Verify the ""Keep me signed in"" checkbox is unticked by default and usable from the keyboard","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); signed out","N/A","1. Open /auth/login
+2. Check the state of ""Keep me signed in""
+3. Press Tab until the checkbox has focus, then press Space
+4. Click the label text ""Keep me signed in""","Step 2: unticked. Step 3: focus is visible and Space toggles it. Step 4: clicking the label toggles it.","Low","UI","Public","Not Executed","","",""
 "PWD-001","Password management","Accept invite","Invite acceptance","Verify an invited employee can set a password and is signed in automatically","Test environment running (docker compose up) with seed data loaded (SEED_ENABLED=true); HR created employee 'QA Invitee' (qa.invite01@example.com); invite link copied from the backend log line '[suppressed: ...] invite email to ... Link: ...'","New password: QaPass#2026
 Confirm: QaPass#2026","1. Open the invite link (/auth/accept-invite?token=...)
 2. Enter and confirm the new password

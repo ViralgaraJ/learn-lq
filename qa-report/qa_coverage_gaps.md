@@ -12,7 +12,7 @@ one as a defect, reproduce it with the related test case.
 |---|---|---|---|
 | GAP-AUTH-01 | Missing / unclear feature | Google/Microsoft sign-in is configured but has no buttons in the UI | – |
 | GAP-AUTH-02 | Error handling | Every sign-in failure is shown as "Invalid email or password" | AUTH-012, ERR-001, TENANT-022 |
-| GAP-AUTH-03 | Missing feature | No password show/hide toggle or "remember me" on the login page | ACCT-005 |
+| GAP-AUTH-03 | ~~Missing feature~~ Resolved | Password show/hide toggle and "Keep me signed in" now on the login page | ACCT-005, AUTH-031 to AUTH-035 |
 | GAP-AUTH-04 | Unclear requirement | A signed-in user can still open the login page | – |
 | GAP-FLOW-01 | Broken workflow (confirm in execution) | Employee landing page may crash when no course is visible | DASH-013, ERR-007 |
 | GAP-FLOW-02 | Broken workflow (confirm in execution) | A failed quiz submission leaves the button spinning with no message | QUIZ-013 |
@@ -51,15 +51,35 @@ one as a defect, reproduce it with the related test case.
 - **Question:** Is SSO in scope for this release? If yes, where should the
   buttons appear, and should the development fallback be removed?
 
-### GAP-AUTH-03: No password show/hide toggle or "remember me" on the login page
+### GAP-AUTH-03: Password show/hide toggle and "Keep me signed in" (resolved)
 
-- **Evidence:** The login form uses a plain `type="password"` input
-  (`LoginForm.tsx`). The `PasswordInput` component that has the toggle is used
-  only on the Profile page. There is no "remember me" option. Sessions always
-  last 30 days, or the admin-set sign-in lifetime.
-- **Impact:** The requested checks for password visibility and remember-me
-  can't be run on the login page. The Profile toggle is covered by ACCT-005.
-- **Question:** Are these features expected on the login page?
+- **Status:** Resolved. Both features are now on the login page.
+- **Password toggle:** the password field on `LoginForm.tsx` has an eye button
+  to show or hide the password. Edge's own reveal button is hidden
+  (`::-ms-reveal` in `globals.css`) so only one eye is shown.
+- **"Keep me signed in":** a checkbox under the password field, unticked by
+  default. It follows the usual enterprise behaviour:
+
+  | Checkbox | How long the sign-in lasts |
+  |---|---|
+  | Ticked | Until the admin-set sign-in lifetime ends (default 30 days, set under Session policy). Survives closing the browser. |
+  | Unticked | Until the browser is closed, and never longer than 12 hours. |
+
+  How it works:
+  - The backend shortens the device session to 12 hours when `rememberMe` is
+    false (`AuthService.login`). The refresh token never outlives the session.
+    Covered by `AuthServiceTest`.
+  - At sign-in the browser gets a `lms_bs` cookie with no expiry, so the
+    browser deletes it when it closes. The middleware sees a sign-in made
+    without "Keep me signed in" that has no `lms_bs` cookie, and sends the user
+    to `/auth/session-ended?reason=BROWSER_CLOSED`. That page signs out, which
+    also ends the device session on the backend, and the sign-in page explains
+    why.
+- **Known limitation:** if Chrome or Edge is set to "Continue where you left
+  off", the browser restores session cookies on start-up, so closing the
+  browser does not sign the user out. Every website behaves this way. The
+  12-hour limit still applies.
+- **Tests:** ACCT-005 (Profile toggle), AUTH-031 to AUTH-035 ("Keep me signed in").
 
 ### GAP-AUTH-04: A signed-in user can still open the login page
 

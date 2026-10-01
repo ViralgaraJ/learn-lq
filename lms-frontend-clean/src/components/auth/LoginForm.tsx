@@ -8,7 +8,8 @@ import { AlertCircle, Eye, EyeOff, Info, Laptop, Loader2, Lock, Mail } from 'luc
 
 import { cn } from '@/lib/utils';
 import {
-  SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, type LimitDevice,
+  SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, markBrowserSession,
+  type LimitDevice,
 } from '@/lib/deviceSession';
 
 interface LoginFormProps {
@@ -50,6 +51,7 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
     setError(null);
     setLoading(true);
     ensureDeviceId(); // the server reads it from the cookie to recognise this browser
+    markBrowserSession(); // without "Keep me signed in", the sign-in ends when this cookie does
 
     try {
       const result = await signIn('credentials', {
@@ -231,7 +233,7 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
         </div>
       </div>
 
-      {/* Unticked: the sign-in ends after 12 hours (enforced by the server). */}
+      {/* Unticked: the sign-in ends when the browser closes (middleware), and after 12 hours at most (server). */}
       <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-text2">
         <input
           type="checkbox"

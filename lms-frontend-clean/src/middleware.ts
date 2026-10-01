@@ -4,6 +4,9 @@ import type { JWT } from 'next-auth/jwt';
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import type { UserRole } from '@/types';
+import {
+  BROWSER_CLOSED_REASON, BROWSER_SESSION_COOKIE, SESSION_REVOKED_HEADER, sessionEndedUrl,
+} from '@/lib/deviceSession';
 
 // Role → its own dashboard area. A bare '/dashboard' prefix must never be listed: it would
 // match every area and let any role open another role's pages.
@@ -145,6 +148,18 @@ export default withAuth(
     const { pathname } = req.nextUrl;
     const isApi = pathname.startsWith('/api/backend');
     let token = req.nextauth.token as JWT | null;
+
+    // Signed in without "Keep me signed in" and the browser has since been closed (its
+    // session-only marker cookie is gone): end the sign-in. session-ended signs out, which
+    // also ends the device session on the backend.
+    if (token?.rememberMe === false && !req.cookies.has(BROWSER_SESSION_COOKIE)) {
+      if (isApi) {
+        return NextResponse.json({ message: 'Session ended' }, {
+          status: 401, headers: { [SESSION_REVOKED_HEADER]: BROWSER_CLOSED_REASON },
+        });
+      }
+      return NextResponse.redirect(new URL(sessionEndedUrl(BROWSER_CLOSED_REASON), req.url));
+    }
 
     // Keep the backend token fresh (and persisted) before anything downstream runs.
     let fresh: { name: string; value: string }[] | null = null;

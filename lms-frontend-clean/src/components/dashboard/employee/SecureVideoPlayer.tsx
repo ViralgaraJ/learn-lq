@@ -19,6 +19,10 @@ interface SecureVideoPlayerProps {
 type Mode = 'loading' | 'hls' | 'none' | 'locked';
 
 const HEARTBEAT_MS = 8000;
+/** How far past furthest-watched a seek may land before it's snapped back (seconds). */
+const SEEK_SLACK_SEC = 0.5;
+/** Most real time one timeupdate may credit; they normally fire every ~0.25s while playing. */
+const MAX_TICK_SEC = 1.5;
 
 export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }: SecureVideoPlayerProps) {
   const [mode, setMode] = useState<Mode>('loading');
@@ -114,28 +118,48 @@ function HlsPlayer({
     return () => { hls?.destroy(); };
   }, [src]);
 
-  // No-forward-seek: grow furthest only via natural playback; snap back forward seeks.
+  // No-forward-seek: furthest grows only as fast as real playback time; anything ahead of
+  // it snaps back. Checked on every timeupdate as well as on seeking, because mobile native
+  // controls (double-tap +10s, iOS fullscreen scrubbing) don't always go through 'seeking'
+  // the way desktop does. Rewinding and rewatching up to furthest stays allowed.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
+    let lastWall = performance.now();
+    const snapBack = () => { video.currentTime = furthestRef.current; };
+
     const onTimeUpdate = () => {
-      if (!video.seeking && video.currentTime > furthestRef.current) {
-        furthestRef.current = video.currentTime;
+      const now = performance.now();
+      // Rate is held at 1x, so playback can't advance more than the real time that passed
+      // (capped: a stalled/background tab doesn't bank extra time).
+      const realSec = video.paused ? 0 : Math.min((now - lastWall) / 1000, MAX_TICK_SEC);
+      lastWall = now;
+      const t = video.currentTime;
+      if (t > furthestRef.current + realSec + SEEK_SLACK_SEC) {
+        snapBack();
+        return;
       }
+      if (t > furthestRef.current) furthestRef.current = t;
     };
     const onSeeking = () => {
-      // Allow rewind/rewatch (<= furthest); block jumping ahead of watched content.
-      if (video.currentTime > furthestRef.current + 0.5) {
-        video.currentTime = furthestRef.current;
-      }
+      if (video.currentTime > furthestRef.current + SEEK_SLACK_SEC) snapBack();
     };
+    const onPlay = () => { lastWall = performance.now(); };
+    // controlsList="noplaybackrate" only hides the menu; some players still offer a speed.
+    const onRateChange = () => { if (video.playbackRate > 1) video.playbackRate = 1; };
 
     video.addEventListener('timeupdate', onTimeUpdate);
     video.addEventListener('seeking', onSeeking);
+    video.addEventListener('seeked', onSeeking);
+    video.addEventListener('play', onPlay);
+    video.addEventListener('ratechange', onRateChange);
     return () => {
       video.removeEventListener('timeupdate', onTimeUpdate);
       video.removeEventListener('seeking', onSeeking);
+      video.removeEventListener('seeked', onSeeking);
+      video.removeEventListener('play', onPlay);
+      video.removeEventListener('ratechange', onRateChange);
     };
   }, []);
 
