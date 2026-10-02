@@ -33,6 +33,8 @@ export interface EmployeeRecord {
   awaitingApproval?: boolean;
   /** ISO timestamp the account was created — used for "requested Xh ago" on access requests. */
   createdAt?: string;
+  /** Profile photo path, or null/absent for initials. */
+  avatarUrl?: string | null;
 }
 
 export const EMPLOYEES: EmployeeRecord[] = [

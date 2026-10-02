@@ -161,7 +161,7 @@ export default function HREmployeeDetailPage() {
       )}
 
       <Card glow padding="lg" className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
-        <Avatar name={employee.fullName} size="lg" className="h-20 w-20 text-xl" />
+        <Avatar name={employee.fullName} src={employee.avatarUrl} size="lg" className="h-20 w-20 text-xl" />
         <div className="min-w-0 flex-1 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
             <h1 className="truncate font-display text-[26px] font-extrabold tracking-tight text-text">{employee.fullName}</h1>

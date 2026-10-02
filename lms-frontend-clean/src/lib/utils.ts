@@ -72,3 +72,15 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 80);
 }
+
+/**
+ * One quoted CSV cell. Text starting with = + - @ (or tab / carriage return) gets a
+ * leading apostrophe, so Excel and Sheets show it as text instead of running it as a
+ * formula (CSV injection). Numbers are written as they are; null/undefined as empty.
+ */
+export function csvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '""';
+  let text = String(value);
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}

@@ -4,7 +4,6 @@ import type { UserRole } from '@/types';
 
 declare module 'next-auth' {
   interface Session {
-    accessToken?: string;
     /** Set when the backend session is gone, e.g. "SessionRevoked:LIMIT_EVICTED". */
     error?: string;
     user: {

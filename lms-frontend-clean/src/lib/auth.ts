@@ -315,9 +315,8 @@ export const authOptions: NextAuthOptions = {
         session.user.department = token.department as string;
         session.user.provider = token.provider as string;
       }
-      // Exposed so React Server Components can call auth-protected backend
-      // endpoints directly (server-side) via getServerSession.
-      session.accessToken = token.accessToken;
+      // The backend tokens stay out of the session: it is also served to the browser
+      // (/api/auth/session). Server Components read them from the cookie (lib/server/api).
       // Lets the client notice a dead backend session and sign out (SessionGuard).
       session.error = token.error;
       return session;

@@ -173,6 +173,26 @@ class VideoServiceTest {
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
     }
 
+    // ─── Heartbeat anti-cheat ────────────────────────────────────────────────
+
+    @Test
+    void firstHeartbeatCreditsAtMostTenSeconds() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
+        when(videoProgressRepository.insertIfAbsent(user.getId(), s1.getId())).thenReturn(1);
+        com.viralgaraj.lms.domain.VideoProgress vp = com.viralgaraj.lms.domain.VideoProgress.builder().user(user).section(s1).build();
+        when(videoProgressRepository.lockByUserAndSection(user, s1)).thenReturn(Optional.of(vp));
+        lenient().when(platformSettingsService.completionThresholdPct()).thenReturn(90);
+
+        var state = videoService.heartbeat(user.getId(), "c", 1, new com.viralgaraj.lms.dto.VideoDtos.ProgressHeartbeat(
+                BigDecimal.valueOf(9999), BigDecimal.valueOf(9999), BigDecimal.valueOf(9999)));
+
+        assertThat(state.furthestPositionSeconds()).isEqualByComparingTo("10");
+        assertThat(state.completed()).isFalse();
+    }
+
     // ─── Admin/HR review ─────────────────────────────────────────────────────
 
     private void reviewStubs(Course course, int position, Section section) {
