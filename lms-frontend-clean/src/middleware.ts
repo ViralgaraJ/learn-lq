@@ -162,8 +162,12 @@ export default withAuth(
     }
 
     // Keep the backend token fresh (and persisted) before anything downstream runs.
+    // Not for SessionGuard's background ping: it isn't the user doing anything, and
+    // refreshing on it would keep an untouched open tab signed in forever. With an
+    // expired token the ping just gets a plain 401, which SessionGuard ignores.
+    const isBackgroundPing = pathname === '/api/backend/sessions/me/ping';
     let fresh: { name: string; value: string }[] | null = null;
-    if (needsRefresh(token)) {
+    if (needsRefresh(token) && !isBackgroundPing) {
       const outcome = await refreshSession(token, clientHeaders(req));
       if (outcome.kind === 'ok') {
         token = outcome.token;

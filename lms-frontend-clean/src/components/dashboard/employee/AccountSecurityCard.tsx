@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { signOut } from 'next-auth/react';
 import { AlertCircle, CheckCircle2, KeyRound, Mail, X } from 'lucide-react';
 
@@ -33,6 +33,7 @@ function PasswordCard() {
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'done'>('idle');
+  const id = useId(); // ties each label to its input
   const [error, setError] = useState<string | null>(null);
 
   const onSubmit = async (e: React.FormEvent) => {
@@ -93,16 +94,16 @@ function PasswordCard() {
       )}
 
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Current password" className="sm:col-span-2">
-          <PasswordInput autoComplete="current-password" required
+        <Field label="Current password" className="sm:col-span-2" htmlFor={`${id}-current`}>
+          <PasswordInput id={`${id}-current`} autoComplete="current-password" required
             value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         </Field>
-        <Field label="New password" hint="At least 8 characters">
-          <PasswordInput autoComplete="new-password" required
+        <Field label="New password" hint="At least 8 characters" htmlFor={`${id}-new`}>
+          <PasswordInput id={`${id}-new`} autoComplete="new-password" required
             value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </Field>
-        <Field label="Confirm new password">
-          <PasswordInput autoComplete="new-password" required
+        <Field label="Confirm new password" htmlFor={`${id}-confirm`}>
+          <PasswordInput id={`${id}-confirm`} autoComplete="new-password" required
             value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">
@@ -121,6 +122,7 @@ function EmailCard({ email, initialPendingEmail }: { email: string; initialPendi
   const [newEmail, setNewEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [status, setStatus] = useState<'idle' | 'saving' | 'canceling'>('idle');
+  const id = useId(); // ties each label to its input
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
@@ -195,12 +197,12 @@ function EmailCard({ email, initialPendingEmail }: { email: string; initialPendi
       )}
 
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="New email address">
-          <Input type="email" autoComplete="email" required
+        <Field label="New email address" htmlFor={`${id}-email`}>
+          <Input id={`${id}-email`} type="email" autoComplete="email" required
             value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@company.com" />
         </Field>
-        <Field label="Current password">
-          <PasswordInput autoComplete="current-password" required
+        <Field label="Current password" htmlFor={`${id}-password`}>
+          <PasswordInput id={`${id}-password`} autoComplete="current-password" required
             value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         </Field>
         <div className="sm:col-span-2">

@@ -224,6 +224,24 @@ class UserServiceTest {
     }
 
     @Test
+    void anotherAdminCannotBeRenamedButTheirEmailSwitchStillWorks() {
+        User admin = Fixtures.user(acme, Role.ADMIN, "Root");
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> userService.update(admin.getId(),
+                new UpdateUserRequest(null, null, null, "Renamed", null, null, null), UUID.randomUUID()))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Admin accounts can't be changed here.");
+        assertThatThrownBy(() -> userService.update(admin.getId(),
+                new UpdateUserRequest(null, null, "Sales", null, null, null, null), UUID.randomUUID()))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(admin.getFullName()).isEqualTo("Root");
+
+        userService.update(admin.getId(), new UpdateUserRequest(null, null, null, null, null, null, false), UUID.randomUUID());
+        assertThat(admin.isEmailSuppressed()).isTrue();
+    }
+
+    @Test
     void resendInviteOnlyForInvitedAccountsWithoutPassword() {
         User invited = Fixtures.user(acme, Role.EMPLOYEE, "Ivy");
         invited.setStatus(UserStatus.PENDING);

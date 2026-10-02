@@ -35,7 +35,9 @@ public final class EmployeeDtos {
             /** True for a self-registered account still waiting on HR/Admin approval. */
             boolean awaitingApproval,
             /** Account creation instant — used to show "requested Xh ago" for access requests. */
-            Instant createdAt) {
+            Instant createdAt,
+            /** Profile photo path (served by /profile-photos/{id}), or null for initials. */
+            String avatarUrl) {
     }
 
     /** {@code status}: on-pace | at-risk | completed-all. */

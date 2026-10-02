@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { cn, formatDuration, getProgressColor, truncate } from './utils';
+import { cn, csvCell, formatDuration, getProgressColor, truncate } from './utils';
 
 describe('cn', () => {
   it('merges truthy class names and drops falsy ones', () => {
@@ -31,5 +31,29 @@ describe('truncate', () => {
   });
   it('adds an ellipsis when over the limit', () => {
     expect(truncate('hello world', 5)).toBe('hello…');
+  });
+});
+
+describe('csvCell', () => {
+  it('quotes text and doubles inner quotes', () => {
+    expect(csvCell('Jane "JJ" Doe')).toBe('"Jane ""JJ"" Doe"');
+  });
+
+  it('defuses text that a spreadsheet would run as a formula', () => {
+    expect(csvCell('=HYPERLINK("http://x","click")')).toBe('"\'=HYPERLINK(""http://x"",""click"")"');
+    for (const lead of ['+', '-', '@', '\t', '\r']) {
+      expect(csvCell(`${lead}1`).startsWith(`"'${lead}`)).toBe(true);
+    }
+  });
+
+  it('leaves numbers (including negative ones) and ordinary text alone', () => {
+    expect(csvCell(-5)).toBe('"-5"');
+    expect(csvCell(42)).toBe('"42"');
+    expect(csvCell('Engineering')).toBe('"Engineering"');
+  });
+
+  it('writes null and undefined as an empty cell', () => {
+    expect(csvCell(null)).toBe('""');
+    expect(csvCell(undefined)).toBe('""');
   });
 });

@@ -81,7 +81,9 @@ public class UserService {
     public UserResponse update(UUID id, UpdateUserRequest req, UUID actorId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> ResourceNotFoundException.of("User", id));
-        if (user.getRole() == Role.ADMIN && (req.role() != null || req.status() != null || req.email() != null || req.companyId() != null)) {
+        // Admin accounts are managed outside User Management; only their email delivery switch applies.
+        if (user.getRole() == Role.ADMIN && (req.role() != null || req.status() != null || req.email() != null
+                || req.companyId() != null || req.fullName() != null || req.department() != null)) {
             throw new BadRequestException("Admin accounts can't be changed here.");
         }
         if (id.equals(actorId) && (req.role() != null || req.status() != null)) {

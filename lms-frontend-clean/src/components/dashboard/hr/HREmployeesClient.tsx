@@ -12,7 +12,7 @@ import {
 import { summaryOf, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
 import type { Course } from '@/data/courses';
 import { accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, type BulkImportResult } from '@/lib/services';
-import { cn, localDateString } from '@/lib/utils';
+import { cn, csvCell, localDateString } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
 
@@ -38,7 +38,7 @@ const ACCOUNT_LABEL: Record<AccountStatus, string> = { ACTIVE: 'Active', PENDING
 const ACCOUNT_TONE: Record<AccountStatus, BadgeTone> = { ACTIVE: 'teal', PENDING: 'amber', INACTIVE: 'neutral' };
 
 function exportCsv(rows: EmployeeSummary[]) {
-  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const head = ['Name', 'Email', 'Department', 'Account status', 'Overall progress %', 'Overdue lessons', 'Joined'];
   const lines = rows.map((s) => [
     s.employee.fullName, s.employee.email, s.employee.department,
@@ -108,7 +108,8 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
         const matchSearch = !q
           || e.fullName.toLowerCase().includes(q)
           || e.email.toLowerCase().includes(q)
-          || e.department.toLowerCase().includes(q);
+          // Admin-created accounts may have no department.
+          || (e.department ?? '').toLowerCase().includes(q);
         const matchDept = dept === 'ALL' || e.department === dept;
         const matchStatus = statusTab === 'ALL' || statusTab === 'REQUESTS' || (e.status ?? 'ACTIVE') === statusTab;
         return matchSearch && matchDept && matchStatus;
@@ -247,7 +248,7 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
             <ul>
               {requests.map((r, i) => (
                 <li key={r.id} className={cn('flex flex-wrap items-center gap-4 px-5 py-4', i < requests.length - 1 && 'border-b border-border')}>
-                  <Avatar name={r.fullName} size="md" tone="amber" />
+                  <Avatar name={r.fullName} src={r.avatarUrl} size="md" tone="amber" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[14px] font-bold text-text">{r.fullName}</div>
                     <div className="truncate text-[12px] font-semibold text-text3">{r.email}</div>
@@ -325,7 +326,7 @@ function EmployeeRow({ summary }: { summary: EmployeeSummary }) {
     <Link href={`/dashboard/hr/employees/${summary.employee.id}`}
       className="grid grid-cols-[1fr_auto] items-center gap-4 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer md:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto]">
       <div className="flex min-w-0 items-center gap-3">
-        <Avatar name={summary.employee.fullName} size="sm" tone={tone} />
+        <Avatar name={summary.employee.fullName} src={summary.employee.avatarUrl} size="sm" tone={tone} />
         <div className="min-w-0">
           <div className="truncate text-[13px] font-bold text-text">{summary.employee.fullName}</div>
           <div className="truncate text-[11.5px] font-semibold text-text3">{summary.employee.email}</div>

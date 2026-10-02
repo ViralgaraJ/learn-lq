@@ -15,7 +15,7 @@ import {
 import { Badge, Button, Card, PageHeader, ProgressBar, Select, StatCard } from '@/components/ui';
 import { analyticsApi, type CompanyRow } from '@/lib/services';
 import type { AnalyticsBundle } from '@/data/analytics';
-import { cn } from '@/lib/utils';
+import { cn, csvCell } from '@/lib/utils';
 import { AURORA, GRID_STROKE, SEMANTIC, tick } from './theme';
 import { ChartCard } from './ChartCard';
 import { ChartTooltip } from './ChartTooltip';
@@ -108,7 +108,7 @@ function buildInsights(d: AnalyticsBundle): Insight[] {
 }
 
 function exportCsv(d: AnalyticsBundle, label: string) {
-  const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const lines: string[] = [];
   const section = (title: string, head: string[], rows: (string | number)[][]) => {
     lines.push(esc(title));

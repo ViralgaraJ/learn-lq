@@ -327,7 +327,8 @@ public class EmployeeService {
                 user.getStatus().name(),
                 user.getLastLoginAt(),
                 user.isAwaitingApproval(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                user.getAvatarUrl());
     }
 
     /**

@@ -16,7 +16,7 @@ import {
 } from '@/components/ui';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
-import { cn, formatDate, localDateString } from '@/lib/utils';
+import { cn, csvCell, formatDate, localDateString } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
 const PAGE_SIZE = 10;
@@ -49,7 +49,7 @@ function lastSeen(iso?: string): string {
 }
 
 function exportCsv(rows: LMSUser[]) {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const esc = csvCell;
   const head = ['Name', 'Email', 'Company', 'Role', 'Department', 'Status', 'Joined', 'Account created', 'Last login'];
   const lines = rows.map((u) => [
     u.fullName, u.email, u.companyName ?? '', ROLE_LABEL[u.role], u.department ?? '',

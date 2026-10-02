@@ -174,12 +174,13 @@ public class VideoService {
         // Anti-cheat: furthest-watched may only advance as fast as real time passes
         // since the previous heartbeat (x1.5 for jitter, capped so a long pause grants
         // nothing extra). No fixed allowance per request, so sending many requests
-        // earns nothing. The very first heartbeat may credit one heartbeat interval.
+        // earns nothing. The very first heartbeat may credit one heartbeat interval, as is
+        // (there is no elapsed time to be jittery about).
         Instant prevUpdate = vp.getUpdatedAt();
-        double elapsedSec = firstBeat || prevUpdate == null
+        double allowanceSec = firstBeat || prevUpdate == null
                 ? FIRST_BEAT_ALLOWANCE_SEC
-                : Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0);
-        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(Math.min(elapsedSec, 30) * 1.5));
+                : Math.min(Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0), 30) * 1.5;
+        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(allowanceSec));
 
         BigDecimal reported = beat.furthestPositionSec() != null ? beat.furthestPositionSec() : BigDecimal.ZERO;
         if (reported.signum() < 0) {
