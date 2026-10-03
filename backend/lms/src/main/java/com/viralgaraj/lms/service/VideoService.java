@@ -84,7 +84,10 @@ public class VideoService {
         VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section).orElse(null);
         BigDecimal furthest = vp != null ? vp.getFurthestPositionSeconds() : BigDecimal.ZERO;
         boolean completed = vp != null && vp.isCompleted();
-        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, completed);
+        // Resume point: the last reported position, but never beyond what was actually watched.
+        BigDecimal last = vp != null && vp.getLastPositionSeconds() != null ? vp.getLastPositionSeconds() : BigDecimal.ZERO;
+        BigDecimal resumeAt = last.max(BigDecimal.ZERO).min(furthest);
+        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, completed, resumeAt);
     }
 
     /**

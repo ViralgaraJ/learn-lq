@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import { nextStepAfterLesson } from './lessonFlow';
+import { nextStepAfterLesson, resumePoint } from './lessonFlow';
 
 const sections = [
   { id: 1, status: 'done' as const },
@@ -38,5 +38,25 @@ describe('nextStepAfterLesson', () => {
   it('stays while the server has not recorded the video as watched', () => {
     const step = nextStepAfterLesson(1, sections, quizzes, { videoCompleted: {}, quizPassed: {} });
     expect(step).toEqual({ kind: 'stay' });
+  });
+});
+
+describe('resumePoint', () => {
+  it('resumes where the learner stopped', () => {
+    expect(resumePoint({ lastPositionSeconds: 25, furthestPositionSeconds: 40, durationSeconds: 120 })).toBe(25);
+  });
+
+  it('never resumes past what was watched', () => {
+    expect(resumePoint({ lastPositionSeconds: 90, furthestPositionSeconds: 30, durationSeconds: 120 })).toBe(30);
+  });
+
+  it('starts over once the end was reached', () => {
+    expect(resumePoint({ lastPositionSeconds: 120, furthestPositionSeconds: 120, durationSeconds: 120 })).toBe(0);
+    expect(resumePoint({ lastPositionSeconds: 119.5, furthestPositionSeconds: 120, durationSeconds: 120 })).toBe(0);
+  });
+
+  it('starts at the beginning with no saved position', () => {
+    expect(resumePoint({ lastPositionSeconds: null, furthestPositionSeconds: 0, durationSeconds: 120 })).toBe(0);
+    expect(resumePoint({ lastPositionSeconds: 0.4, furthestPositionSeconds: 10, durationSeconds: 120 })).toBe(0);
   });
 });

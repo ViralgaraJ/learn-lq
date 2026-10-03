@@ -1,5 +1,6 @@
 import type { SectionView } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
+import type { PlaybackGrant } from '@/lib/services/videos';
 
 /** What the course page should do once a lesson's video ends or its quiz is passed. */
 export type NextStep =
@@ -28,4 +29,12 @@ export function nextStepAfterLesson(
   const next = sections[idx + 1];
   if (!next || next.status === 'locked') return { kind: 'stay' };
   return { kind: 'play-next', sectionId: next.id };
+}
+
+/** Where to start: the last stopping point, or the start again once the end was reached. */
+export function resumePoint(grant: Pick<PlaybackGrant, 'lastPositionSeconds' | 'furthestPositionSeconds' | 'durationSeconds'>): number {
+  const at = Math.min(Number(grant.lastPositionSeconds) || 0, Number(grant.furthestPositionSeconds) || 0);
+  const duration = Number(grant.durationSeconds) || 0;
+  if (at < 1 || (duration > 0 && at >= duration - 1)) return 0;
+  return at;
 }

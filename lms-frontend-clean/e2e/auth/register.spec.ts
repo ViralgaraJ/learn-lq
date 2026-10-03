@@ -10,6 +10,8 @@ async function optionsOf(page: Page, name: string): Promise<string[]> {
   await dropdown(page, name).click();
   const labels = (await page.getByRole('listbox').getByRole('option').allTextContents()).map((t) => t.trim());
   await page.keyboard.press('Escape');
+  // Let the closing animation finish so the next open finds a single list.
+  await expect(page.getByRole('listbox')).toHaveCount(0);
   return labels;
 }
 

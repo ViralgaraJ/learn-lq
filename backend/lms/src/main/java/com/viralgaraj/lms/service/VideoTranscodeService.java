@@ -85,6 +85,9 @@ public class VideoTranscodeService {
     private void runFfmpeg(Path source, Path outDir) throws IOException, InterruptedException {
         List<String> cmd = List.of("ffmpeg", "-y", "-i", source.toString(),
                 "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                // A keyframe every 2s: resuming or seeking mid-lesson starts promptly instead
+                // of decoding from a keyframe up to ~10s back (x264's default spacing).
+                "-force_key_frames", "expr:gte(t,n_forced*2)", "-sc_threshold", "0",
                 "-c:a", "aac",
                 "-hls_time", "6", "-hls_playlist_type", "vod",
                 "-hls_segment_filename", "seg%d.ts", "master.m3u8");

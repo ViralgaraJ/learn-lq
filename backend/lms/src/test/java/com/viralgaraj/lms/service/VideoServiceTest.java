@@ -21,6 +21,7 @@ import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
+import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -124,6 +125,33 @@ class VideoServiceTest {
         PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
         assertThat(grant.completed()).isFalse();
+        assertThat(grant.lastPositionSeconds()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void playbackResumesWhereTheLearnerStopped() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
+        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(VideoProgress.builder()
+                .user(user).section(s1).furthestPositionSeconds(new BigDecimal("40"))
+                .lastPositionSeconds(new BigDecimal("25")).build()));
+
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("25");
+    }
+
+    @Test
+    void playbackNeverResumesPastWhatWasWatched() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
+        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(VideoProgress.builder()
+                .user(user).section(s1).furthestPositionSeconds(new BigDecimal("30"))
+                .lastPositionSeconds(new BigDecimal("90")).build()));
+
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("30");
     }
 
     @Test

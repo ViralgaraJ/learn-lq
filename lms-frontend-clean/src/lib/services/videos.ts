@@ -8,6 +8,8 @@ export interface PlaybackGrant {
   durationSeconds: number | null;
   furthestPositionSeconds: number;
   completed: boolean;
+  /** Where the learner last stopped (never past furthest); playback resumes here. */
+  lastPositionSeconds?: number | null;
 }
 
 /** Admin/HR review of a lesson video: no gating, nothing recorded. Admins may fast-forward. */
@@ -39,7 +41,8 @@ export interface AssetStatus {
 export interface VideoApi {
   /** Authorize playback for a lesson. Throws ApiError(404) when the lesson has no uploaded video asset. */
   playback(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
-  heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat): Promise<ProgressState>;
+  /** `keepalive` lets the request finish while the page is closing. */
+  heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
   /** Admin/HR: watch a lesson for review. HR gets 404 for lessons outside their company's curriculum. */
   review(courseSlug: string, sectionId: number): Promise<ReviewGrant>;
   /** Absolute (same-origin proxy) URL the <video>/hls.js loads. */
@@ -53,10 +56,11 @@ export interface VideoApi {
 export const videoApi: VideoApi = {
   playback: (courseSlug, sectionId) =>
     http<PlaybackGrant>(`/videos/${sectionId}/playback?courseSlug=${encodeURIComponent(courseSlug)}`),
-  heartbeat: (courseSlug, sectionId, beat) =>
+  heartbeat: (courseSlug, sectionId, beat, opts) =>
     http<ProgressState>(`/videos/${sectionId}/progress?courseSlug=${encodeURIComponent(courseSlug)}`, {
       method: 'POST',
       body: JSON.stringify(beat),
+      keepalive: opts?.keepalive,
     }),
   review: (courseSlug, sectionId) =>
     http<ReviewGrant>(`/videos/${sectionId}/review?courseSlug=${encodeURIComponent(courseSlug)}`),

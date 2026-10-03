@@ -20,7 +20,7 @@ E2E_BASE_URL=http://localhost:3100 E2E_API_URL=http://localhost:8181 \
 cd .. && docker compose -f docker-compose.e2e.yml down -v  # throw it away
 ```
 
-The video tests need a browser that plays H.264 (the seeded sample clip). Playwright's own
+The video tests (EMP-15 to EMP-19, video review) need a browser that plays H.264 (the seeded sample clip). Playwright's own
 Chromium can't, so point `E2E_CHROMIUM` at Google Chrome for those.
 
 | Variable       | Meaning                                  | Default                 |
@@ -92,6 +92,21 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 | EMP-13 | A quiz shows a failing score with a retry, then a passing score, and marks the lesson done |
 | EMP-14 | Quiz choices tell screen readers whether they are selected |
 
+### Lesson flow (`employee/lesson-flow.spec.ts`, needs Google Chrome)
+
+| ID     | Case |
+| ------ | ---- |
+| EMP-15 | At video end the quiz opens and scrolls into view; passing it counts down "Up next" and the next lesson starts playing on its own; "Play now" skips the countdown |
+| EMP-16 | A lesson without a quiz goes straight to "Up next" at video end, and Cancel keeps the learner on the lesson |
+
+### Resuming a video (`employee/resume-video.spec.ts`, needs Google Chrome)
+
+| ID     | Case |
+| ------ | ---- |
+| EMP-17 | Closing the tab partway through a lesson video: after signing in again it resumes where it stopped |
+| EMP-18 | Signing out partway through: after signing in again it resumes where it stopped |
+| EMP-19 | Going to another page partway through and back resumes there; "Start over" goes back to 0:00 |
+
 ### Progress, notifications and profile (`employee/progress-profile.spec.ts`)
 
 | ID     | Case |
@@ -107,6 +122,22 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 | ID     | Case |
 | ------ | ---- |
 | EMP-30 | No employee page scrolls sideways; the menu opens and navigates |
+
+### Sign-up (`auth/register.spec.ts`)
+
+| ID     | Case |
+| ------ | ---- |
+| REG-01 | The department list is the chosen company's own departments; changing company swaps the list and clears the choice |
+| REG-02 | The department endpoint is public and returns nothing for an unknown company |
+| REG-03 | Signing up with a department, or without one, both go through and are stored that way |
+
+### App shell (`shell/top-bar.spec.ts`, `shell/app-shell-mobile.spec.ts`)
+
+| ID      | Case |
+| ------- | ---- |
+| SHELL-01 | On a phone, for admin, HR and an employee: the menu, notification and profile buttons are all 40×40, the logo replaces the breadcrumb, nothing scrolls sideways, the end of every page scrolls into view with the top bar still on screen, and the menu opens |
+| SHELL-02 | On a desktop the breadcrumb shows the path, and the bell and avatar are 40×40 |
+| QUIZ-M1 | On a phone the admin quiz editor keeps every control inside its question card, answers stay readable, and Save stays on screen |
 
 ### API security (`employee/security.spec.ts`)
 
