@@ -66,6 +66,12 @@ public class CompanyService {
                 .toList();
     }
 
+    /** For callers where a missing company is a normal answer, not an error. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Company> findById(UUID id) {
+        return companyRepository.findById(id);
+    }
+
     @Transactional(readOnly = true)
     public Company requireById(UUID id) {
         return companyRepository.findById(id)

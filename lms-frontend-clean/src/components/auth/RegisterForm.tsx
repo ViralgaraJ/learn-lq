@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertCircle, Building2, CheckCircle2, ChevronRight, Mail, User } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ChevronRight, Mail, User } from 'lucide-react';
 
 import { Button, Field, Input, Select } from '@/components/ui';
 
@@ -25,6 +25,9 @@ export function RegisterForm() {
   const [form, setForm] = useState<FormState>({ fullName: '', email: '', companyId: '', department: '' });
   const [companies, setCompanies] = useState<CompanyOption[]>([]);
   const [companiesError, setCompaniesError] = useState(false);
+  /** The chosen company's departments; null while they load (or before a company is picked). */
+  const [departments, setDepartments] = useState<string[] | null>(null);
+  const [departmentsError, setDepartmentsError] = useState(false);
   const [status, setStatus] = useState<Status>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -37,8 +40,23 @@ export function RegisterForm() {
       .catch(() => setCompaniesError(true));
   }, []);
 
+  // Load the chosen company's departments for the picker.
+  useEffect(() => {
+    setDepartments(null);
+    setDepartmentsError(false);
+    if (!form.companyId) return;
+    let active = true;
+    fetch(`/api/backend/auth/registration-departments?companyId=${encodeURIComponent(form.companyId)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((rows: string[]) => { if (active) setDepartments(rows); })
+      .catch(() => { if (active) { setDepartments([]); setDepartmentsError(true); } });
+    return () => { active = false; };
+  }, [form.companyId]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    // A department belongs to one company, so changing company clears it.
+    setForm((prev) => ({ ...prev, [name]: value, ...(name === 'companyId' ? { department: '' } : {}) }));
     if (status === 'error') setStatus('idle');
   };
 
@@ -144,9 +162,32 @@ export function RegisterForm() {
         </Select>
       </Field>
 
-      <Field label="Department (optional)">
-        <Input icon={Building2} type="text" name="department" value={form.department} onChange={handleChange}
-          placeholder="e.g. Engineering" maxLength={100} />
+      <Field
+        label="Department (optional)"
+        hint={departmentsError
+          ? 'Could not load departments. You can leave this blank.'
+          : form.companyId && departments?.length === 0
+            ? 'Your company has no departments listed yet. Leave this blank.'
+            : undefined}
+      >
+        <Select
+          name="department"
+          value={form.department}
+          onChange={handleChange}
+          aria-label="Department"
+          disabled={!form.companyId || !departments || departments.length === 0}
+        >
+          <option value="">
+            {!form.companyId
+              ? 'Choose your company first'
+              : departments === null
+                ? 'Loading…'
+                : departments.length === 0
+                  ? 'No departments'
+                  : '— Select your department —'}
+          </option>
+          {departments?.map((d) => <option key={d} value={d}>{d}</option>)}
+        </Select>
       </Field>
 
       <Button type="submit" size="lg" loading={status === 'loading'} className="mt-2 w-full">
