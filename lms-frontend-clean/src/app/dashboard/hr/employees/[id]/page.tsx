@@ -12,6 +12,7 @@ import { employeeCourseStart, summarizeEmployee, type EmployeeCourseProgress, ty
 import { buildSectionViews, type Course } from '@/data/courses';
 import { ApiError, courseApi, departmentApi, employeeApi } from '@/lib/services';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
+import { parseDate } from '@/lib/utils';
 
 type AccountStatus = 'ACTIVE' | 'PENDING' | 'INACTIVE';
 const ACCOUNT_LABEL: Record<AccountStatus, string> = { ACTIVE: 'Active', PENDING: 'Invited', INACTIVE: 'Inactive' };
@@ -170,7 +171,7 @@ export default function HREmployeeDetailPage() {
           <div className="mt-1 flex flex-wrap items-center justify-center gap-3 text-sm font-semibold text-text2 sm:justify-start">
             <span>{employee.department}</span>
             <span className="inline-flex items-center gap-1.5"><Mail size={12} /> {employee.email}</span>
-            <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Joined {new Date(employee.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Joined {parseDate(employee.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
           </div>
         </div>
         {!editing && !employee.awaitingApproval && (

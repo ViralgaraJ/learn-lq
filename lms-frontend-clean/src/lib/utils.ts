@@ -15,6 +15,13 @@ export function parseDate(value: string): Date {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(value);
 }
 
+/** A YYYY-MM-DD calendar date moved by whole days (no timezone involved). */
+export function addDaysToDate(value: string, days: number): string {
+  const d = parseDate(value);
+  d.setDate(d.getDate() + days);
+  return localDateString(d);
+}
+
 /** Today (or the given moment) as YYYY-MM-DD in the viewer's own timezone. */
 export function localDateString(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -49,7 +49,7 @@ function exportCsv(rows: EmployeeSummary[]) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `employees-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `employees-${localDateString()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }

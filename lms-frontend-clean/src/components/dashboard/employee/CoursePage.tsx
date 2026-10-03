@@ -10,7 +10,7 @@ import { buildSectionViews, type Course, type SectionView } from '@/data/courses
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
 import type { Presenter } from '@/data/presenters';
 import { presenterApi, progressApi, quizApi, scheduleApi } from '@/lib/services';
-import { cn } from '@/lib/utils';
+import { addDaysToDate, cn, parseDate } from '@/lib/utils';
 
 import { SecureVideoPlayer } from './SecureVideoPlayer';
 import { QuizPanel } from './QuizPanel';
@@ -32,12 +32,6 @@ interface EView extends SectionView {
   effective: Effective;
   /** Locked because a prior lesson isn't finished (vs. drip date not reached). */
   blockedBySequence: boolean;
-}
-
-function addDaysISO(iso: string, days: number): string {
-  const d = new Date(iso);
-  d.setHours(0, 0, 0, 0);
-  return new Date(d.getTime() + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function CoursePage({ course, startDateOverride }: CoursePageProps) {
@@ -65,7 +59,7 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
       setQuizzes(qs);
       const byId = new Map(allPresenters.map((pr) => [pr.id, pr]));
       setPresenters(course.presenterIds.map((id) => byId.get(id)).filter((pr): pr is Presenter => !!pr));
-      if (sched) setScheduleStart(addDaysISO(sched.programStartDate, (course.phase - 1) * 7));
+      if (sched) setScheduleStart(addDaysToDate(sched.programStartDate, (course.phase - 1) * 7));
     });
     return () => { active = false; };
   }, [userId, course.slug, course.phase, course.presenterIds]);
@@ -337,7 +331,7 @@ function SectionsRail({ sections, activeId, onSelect, schedule }: {
           <CalendarClock size={13} className="flex-shrink-0 text-cyan" />
           <span>Releases {schedule.videosPerRelease} lesson{schedule.videosPerRelease !== 1 ? 's' : ''} every {schedule.releaseIntervalDays}d</span>
         </div>
-        <div className="text-text3">Starts on {formatLongDate(new Date(schedule.startDate))}</div>
+        <div className="text-text3">Starts on {formatLongDate(parseDate(schedule.startDate))}</div>
         {lockedCount > 0 && (
           <div className="flex items-center gap-2 text-text3"><Lock size={11} className="flex-shrink-0" /><span>{lockedCount} locked</span></div>
         )}

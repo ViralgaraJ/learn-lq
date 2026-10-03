@@ -2,6 +2,7 @@ import { EMPLOYEES, type EmployeeRecord } from '@/data/employees';
 import { API_BASE, USE_HTTP } from './client';
 import { ApiError, http } from './http';
 import { genId, readJSON, writeJSON } from './local';
+import { localDateString } from '@/lib/utils';
 
 const KEY = 'lms:employees';
 
@@ -77,7 +78,7 @@ const local: EmployeeApi = {
       const email = (cols[idx('email')] ?? '').toLowerCase() || null;
       const fullName = cols[idx('fullname')] ?? '';
       const department = cols[idx('department')] ?? '';
-      const joinedAt = cols[idx('joinedat')] || new Date().toISOString().slice(0, 10);
+      const joinedAt = cols[idx('joinedat')] || localDateString();
       const row = i + 1;
       if (!fullName || !email || !department) {
         rows.push({ row, email, created: false, reason: 'Missing required field' });
