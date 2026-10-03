@@ -55,6 +55,28 @@ class DepartmentServiceTest {
     }
 
     @Test
+    void registrationListsAnActiveCompanysDepartmentsWithoutSignIn() {
+        when(companyService.findById(acme.getId())).thenReturn(Optional.of(acme));
+        when(departmentRepository.findByCompanyOrderByNameAsc(acme))
+                .thenReturn(List.of(Fixtures.department(acme, "Engineering"), Fixtures.department(acme, "Sales")));
+        assertThat(departmentService.listForRegistration(acme.getId())).containsExactly("Engineering", "Sales");
+    }
+
+    @Test
+    void registrationShowsNoDepartmentsForAnInactiveCompany() {
+        acme.setActive(false);
+        when(companyService.findById(acme.getId())).thenReturn(Optional.of(acme));
+        assertThat(departmentService.listForRegistration(acme.getId())).isEmpty();
+    }
+
+    @Test
+    void registrationShowsNoDepartmentsForAnUnknownCompany() {
+        java.util.UUID unknown = java.util.UUID.randomUUID();
+        when(companyService.findById(unknown)).thenReturn(Optional.empty());
+        assertThat(departmentService.listForRegistration(unknown)).isEmpty();
+    }
+
+    @Test
     void adminWithNoCompanyGetsDistinctUnion() {
         TestSecurity.asAdmin();
         when(departmentRepository.findAll()).thenReturn(List.of(

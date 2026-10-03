@@ -24,6 +24,7 @@ public class AuthController {
     private final LoginThrottle loginThrottle;
     private final com.viralgaraj.lms.service.PlatformSettingsService platformSettingsService;
     private final com.viralgaraj.lms.service.CompanyService companyService;
+    private final com.viralgaraj.lms.service.DepartmentService departmentService;
 
     @PostMapping("/login")
     public AuthResultResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http) {
@@ -49,6 +50,12 @@ public class AuthController {
     @GetMapping("/registration-companies")
     public java.util.List<com.viralgaraj.lms.dto.CompanyDtos.CompanyOptionResponse> registrationCompanies() {
         return companyService.listActiveOptions();
+    }
+
+    /** Public: the department picker on the sign-up form — one active company's department names. */
+    @GetMapping("/registration-departments")
+    public java.util.List<String> registrationDepartments(@RequestParam java.util.UUID companyId) {
+        return departmentService.listForRegistration(companyId);
     }
 
     @PostMapping("/register")

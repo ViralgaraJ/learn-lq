@@ -47,6 +47,20 @@ public class DepartmentService {
                 .stream().map(Department::getName).toList();
     }
 
+    /**
+     * Public sign-up form: the department names of one active company, so a new user can
+     * pick theirs. An unknown or inactive company has none to show.
+     */
+    @Transactional(readOnly = true)
+    public List<String> listForRegistration(UUID companyId) {
+        // Not requireById: its exception would mark this transaction rollback-only (a 500).
+        return companyService.findById(companyId)
+                .filter(Company::isActive)
+                .map(company -> departmentRepository.findByCompanyOrderByNameAsc(company)
+                        .stream().map(Department::getName).toList())
+                .orElse(List.of());
+    }
+
     /** Every department with its headcount. ADMIN sees all companies (or the one passed in). */
     @Transactional(readOnly = true)
     public List<DepartmentDetail> details(UUID companyId) {
