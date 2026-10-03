@@ -213,12 +213,8 @@ const PROFILE: Record<string, string> = {
 };
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
-/**
- * The input under a form label. The profile forms' labels aren't tied to their inputs
- * (no htmlFor/id), so getByLabel can't find them; go through the label's field instead.
- */
-const field = (page: Page, label: string) =>
-  page.locator('label', { hasText: new RegExp(`^${label}$`) }).locator('xpath=..').locator('input');
+/** A profile form input, found the way a screen reader finds it: by its label. */
+const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 
 async function changePassword(page: Page, current: string, next: string, confirm = next) {
   await field(page, 'Current password').first().fill(current);

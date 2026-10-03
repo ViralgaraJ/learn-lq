@@ -64,7 +64,8 @@ test.describe('Sign-in', () => {
     const nav = page.getByRole('navigation').first();
     for (const item of ['Dashboard', 'Companies', 'User Management', 'Departments', 'Courses', 'Quizzes',
       'Presenters', 'Analytics', 'Notifications', 'Email Alerts', 'Settings']) {
-      await expect(nav.getByRole('link', { name: item, exact: true })).toBeVisible();
+      // A count badge (e.g. pending access requests) may follow the label.
+      await expect(nav.getByRole('link', { name: new RegExp(`^${item}\\s*\\d*$`) })).toBeVisible();
     }
   });
 

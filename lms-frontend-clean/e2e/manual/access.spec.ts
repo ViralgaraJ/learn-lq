@@ -783,7 +783,9 @@ test.describe('Security', () => {
     const watch = (p: Page) => p.on('dialog', async (d) => { dialogs.push(d.message()); await d.dismiss(); });
     watch(page);
     await login(page, USERS.hrAcme);
-    // The roster search is left out: it crashes while any employee has no department (TENANT-001).
+    await page.goto('/dashboard/hr/employees');
+    await page.getByLabel('Search employees').fill(RUN);
+    await expect(page.getByText(name).first()).toBeVisible();
     await page.goto(`/dashboard/hr/employees/${created.id}`);
     await expect(page.getByText(name).first()).toBeVisible();
     await page.goto('/dashboard/hr/notifications');
@@ -807,7 +809,9 @@ test.describe('Security', () => {
     const departments: string[] = await (await hr.api.get('/departments')).json();
     await hr.api.post('/employees', { data: { fullName: name, email: `qa.formula.${RUN}@example.com`, department: departments[0], joinedAt: '2026-01-15' } });
     await login(page, USERS.hrAcme);
-    await page.goto('/dashboard/hr/employees'); // exports the whole roster (search crashes, see TENANT-001)
+    await page.goto('/dashboard/hr/employees');
+    await page.getByLabel('Search employees').fill(RUN);
+    await expect(page.getByText(name).first()).toBeVisible();
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
     const csv = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks).toString('utf8'));
     const line = csv.split(/\r?\n/).find((l) => l.includes('HYPERLINK'))!;
