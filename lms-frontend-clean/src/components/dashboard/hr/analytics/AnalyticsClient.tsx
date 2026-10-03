@@ -40,6 +40,10 @@ interface AnalyticsClientProps {
   courseBasePath?: string;
   /** Admin only: per-company headline numbers for benchmarking. */
   companyRows?: CompanyRow[];
+  /** Department `initial` was fetched for (a dashboard link); the filter starts on it. */
+  initialDepartment?: string;
+  /** Scroll to this section on arrival (a dashboard link). */
+  focus?: 'at-risk';
 }
 
 const WEEK_OPTIONS = [4, 8, 12, 26];
@@ -160,9 +164,11 @@ function TableCard({ title, subtitle, children, action }: { title: string; subti
 
 const TH = 'px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3';
 
-export function AnalyticsClient({ initial, roster, showCompanyFilter = false, employeeBasePath, courseBasePath, companyRows }: AnalyticsClientProps) {
+export function AnalyticsClient({
+  initial, roster, showCompanyFilter = false, employeeBasePath, courseBasePath, companyRows, initialDepartment, focus,
+}: AnalyticsClientProps) {
   const router = useRouter();
-  const [dept, setDept] = useState<string>('all');
+  const [dept, setDept] = useState<string>(initialDepartment ?? 'all');
   const [company, setCompany] = useState<string>('all');
   const [weeks, setWeeks] = useState<number>(8);
 
@@ -201,6 +207,11 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
   const firstRun = useRef(true);
 
   useEffect(() => { setUpdatedAt(new Date()); }, []);
+
+  const atRiskRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focus === 'at-risk') atRiskRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [focus]);
 
   const load = useCallback(() => {
     const id = ++reqId.current;
@@ -515,6 +526,7 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
             )}
 
             {/* Top at-risk */}
+            <div ref={atRiskRef} id="at-risk" className="scroll-mt-24">
             <TableCard
               title="Employees at risk"
               subtitle="Ranked by overdue lessons"
@@ -565,6 +577,7 @@ export function AnalyticsClient({ initial, roster, showCompanyFilter = false, em
                 </table>
               )}
             </TableCard>
+            </div>
           </>
         )}
       </div>

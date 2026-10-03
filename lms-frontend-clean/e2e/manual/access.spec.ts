@@ -95,6 +95,7 @@ test.describe('Role pages', () => {
   });
 
   test('RBAC-008 each role\'s menu has only that role\'s links', async ({ browser }) => {
+    test.setTimeout(180_000); // three separate sign-ins
     const menus: [string, string[]][] = [
       [USERS.sarah, ['My Courses', 'My Progress', 'Notifications']],
       [USERS.hrAcme, ['Dashboard', 'Employees', 'Courses', 'Quizzes', 'Analytics', 'Notifications']],
@@ -109,10 +110,15 @@ test.describe('Role pages', () => {
       const hrefs = await nav.getByRole('link').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
       const role = email === USERS.sarah ? 'employee' : email === USERS.hrAcme ? 'hr' : 'admin';
       expect(hrefs.filter((h) => h.startsWith('/dashboard/') && !h.startsWith(`/dashboard/${role}`)), `${email}: links outside own area`).toEqual([]);
-      for (const name of expected) await expect(nav.getByRole('link', { name, exact: true }), `${email}: ${name}`).toBeVisible();
+      // A link may carry a count badge ("User Management2" while requests wait).
+      for (const name of expected) {
+        await expect(nav.getByRole('link', { name: new RegExp(`^${name}\\s*\\d*$`) }), `${email}: ${name}`).toBeVisible();
+      }
       if (role === 'employee') {
         const courses: unknown[] = await (await (await apiLogin(USERS.sarah, 'e2e-rbac008')).api.get('/courses')).json();
-        expect(hrefs.filter((h) => /\/dashboard\/employee\/courses\/[^/]+$/.test(h)).length).toBe(courses.length);
+        // The sidebar's course list loads after the page; wait for it rather than reading it once.
+        await expect.poll(async () => (await nav.getByRole('link').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? '')))
+          .filter((h) => /\/dashboard\/employee\/courses\/[^/]+$/.test(h)).length).toBe(courses.length);
       }
       await expect(page.getByTitle('View profile').first()).toBeVisible();
       await ctx.close();

@@ -20,7 +20,7 @@ interface CompanyApiRow {
   createdAt: string;
 }
 
-export default async function CompaniesPage() {
+export default async function CompaniesPage({ searchParams }: { searchParams: { filter?: string } }) {
   const [companies, users] = await Promise.all([
     serverGet<CompanyApiRow[]>('/companies'),
     serverGet<PersonRow[]>('/users'),
@@ -50,5 +50,11 @@ export default async function CompaniesPage() {
     }),
   );
 
-  return <CompaniesClient companies={rows} people={users} />;
+  return (
+    <CompaniesClient
+      companies={rows}
+      people={users}
+      initialTab={searchParams.filter === 'inactive' ? 'INACTIVE' : searchParams.filter === 'active' ? 'ACTIVE' : undefined}
+    />
+  );
 }

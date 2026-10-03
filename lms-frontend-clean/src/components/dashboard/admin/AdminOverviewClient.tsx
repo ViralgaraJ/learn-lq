@@ -135,19 +135,19 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
     key: 'risk', icon: AlertOctagon, tone: 'rose',
     title: `${plural(org.atRisk, 'employee')} at risk`,
     detail: `${plural(org.overdueSections, 'overdue section')} across all companies.`,
-    href: '/dashboard/admin/analytics', cta: 'Investigate',
+    href: '/dashboard/admin/analytics?focus=at-risk', cta: 'Investigate',
   });
   if (invited > 0) attention.push({
     key: 'invited', icon: Mail, tone: 'cyan',
     title: `${plural(invited, 'invitation')} not accepted`,
     detail: 'These accounts have not set a password yet.',
-    href: '/dashboard/admin/users', cta: 'View users',
+    href: '/dashboard/admin/users?filter=invited', cta: 'View invitations',
   });
   if (inactiveCompanies > 0) attention.push({
     key: 'inactive', icon: Building2, tone: 'cyan',
-    title: `${plural(inactiveCompanies, 'inactive company')}`,
+    title: inactiveCompanies === 1 ? '1 inactive company' : `${inactiveCompanies} inactive companies`,
     detail: 'Their users can not sign in.',
-    href: '/dashboard/admin/companies', cta: 'Manage',
+    href: '/dashboard/admin/companies?filter=inactive', cta: 'Manage',
   });
 
   const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

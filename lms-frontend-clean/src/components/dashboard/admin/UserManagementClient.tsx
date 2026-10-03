@@ -69,7 +69,7 @@ function exportCsv(rows: LMSUser[]) {
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUESTS' }) {
+export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUESTS' | 'PENDING' }) {
   const [users, setUsers] = useState<LMSUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);

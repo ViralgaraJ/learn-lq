@@ -7,13 +7,15 @@ import { serverGet } from '@/lib/server/api';
 export const metadata: Metadata = { title: 'Analytics' };
 export const dynamic = 'force-dynamic';
 
-export default async function AdminAnalyticsPage() {
+export default async function AdminAnalyticsPage({ searchParams }: { searchParams: { department?: string; focus?: string } }) {
   // Platform-wide analytics computed by the backend (all companies); the client
   // can narrow to one company/department. Admin has no per-employee route, so
   // at-risk rows render without drill-down links (no employeeBasePath).
-  const [initial, roster, companyRows] = await Promise.all([
-    fetchAnalyticsBundle(serverGet),
-    serverGet<FilterEmployee[]>('/analytics/filters'),
+  // ?department= opens on that team (a dashboard link); unknown names fall back to everyone.
+  const roster = await serverGet<FilterEmployee[]>('/analytics/filters');
+  const department = roster.some((e) => e.department === searchParams.department) ? searchParams.department : undefined;
+  const [initial, companyRows] = await Promise.all([
+    fetchAnalyticsBundle(serverGet, { department }),
     serverGet<CompanyRow[]>('/analytics/by-company'),
   ]);
 
@@ -21,6 +23,8 @@ export default async function AdminAnalyticsPage() {
     <AnalyticsClient
       initial={initial}
       roster={roster}
+      initialDepartment={department}
+      focus={searchParams.focus === 'at-risk' ? 'at-risk' : undefined}
       companyRows={companyRows}
       showCompanyFilter
       courseBasePath="/dashboard/admin/courses"

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   AlertOctagon, Check, ChevronLeft, ChevronRight, Download, Inbox, Plus, Search, Send, Upload, UserCheck, UserPlus, Users, X,
 } from 'lucide-react';
@@ -54,10 +55,14 @@ function exportCsv(rows: EmployeeSummary[]) {
   URL.revokeObjectURL(url);
 }
 
-export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
+export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?: 'REQUESTS'; openAdd?: boolean }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
   const [courses, setCourses] = useState<Course[]>([]);
-  const [modalOpen, setModalOpen] = useState(false);
+  // "Add employee" elsewhere links here with ?action=add: open the form straight away.
+  const [modalOpen, setModalOpen] = useState(openAdd);
   const [importOpen, setImportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [reqBusy, setReqBusy] = useState<string | null>(null);
@@ -73,6 +78,15 @@ export function HREmployeesClient({ initialTab }: { initialTab?: 'REQUESTS' }) {
     load();
     courseApi.list().then(setCourses);
   }, []);
+
+  // Drop ?action=add once the form is open, so a refresh or Back doesn't reopen it.
+  useEffect(() => {
+    if (!searchParams.has('action')) return;
+    const rest = new URLSearchParams(searchParams.toString());
+    rest.delete('action');
+    const query = rest.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }, [searchParams, pathname, router]);
 
   // A self-registration is a User row (role EMPLOYEE) with awaitingApproval — it
   // isn't a real roster member yet, so it's kept out of the normal roster and

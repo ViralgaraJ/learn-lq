@@ -71,7 +71,7 @@ export default async function HRDashboardPage() {
     key: 'risk', icon: AlertOctagon, tone: 'rose',
     title: `${plural(org.atRisk, 'employee')} at risk`,
     detail: `${plural(org.overdueSections, 'overdue lesson')} across your team.`,
-    href: '/dashboard/hr/analytics', cta: 'Investigate',
+    href: '/dashboard/hr/analytics?focus=at-risk', cta: 'Investigate',
   });
   const weakestCourse = byCourse.length > 0 ? [...byCourse].sort((a, b) => a.avg - b.avg)[0] : null;
   if (weakestCourse && weakestCourse.avg < 50) attention.push({
@@ -85,7 +85,7 @@ export default async function HRDashboardPage() {
     key: 'department', icon: Users, tone: 'violet',
     title: `${weakestDept.department} trails at ${weakestDept.avg}%`,
     detail: `${plural(weakestDept.atRisk, 'employee')} at risk in this team.`,
-    href: '/dashboard/hr/analytics', cta: 'View breakdown',
+    href: `/dashboard/hr/analytics?department=${encodeURIComponent(weakestDept.department)}&focus=at-risk`, cta: 'View breakdown',
   });
 
   return (
@@ -96,7 +96,7 @@ export default async function HRDashboardPage() {
         actions={
           <div className="flex gap-2">
             <Link
-              href="/dashboard/hr/employees"
+              href="/dashboard/hr/employees?action=add"
               className="inline-flex items-center gap-2 rounded-cin border border-border px-3.5 py-2 text-[13px] font-bold text-text2 transition-colors hover:bg-cyan-dimmer hover:text-text"
             >
               <UserPlus size={15} /> Add employee

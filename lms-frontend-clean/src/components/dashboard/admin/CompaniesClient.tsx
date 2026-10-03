@@ -104,12 +104,16 @@ function Logo({ name, url, size = 44 }: { name: string; url?: string | null; siz
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
-export function CompaniesClient({ companies, people }: { companies: CompanyRow[]; people: PersonRow[] }) {
+export function CompaniesClient({ companies, people, initialTab }: {
+  companies: CompanyRow[];
+  people: PersonRow[];
+  initialTab?: 'ACTIVE' | 'INACTIVE';
+}) {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
   const [search, setSearch] = useState('');
-  const [tab, setTab] = useState<Tab>('ALL');
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'ALL');
   const [sort, setSort] = useState<Sort>('NAME');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
