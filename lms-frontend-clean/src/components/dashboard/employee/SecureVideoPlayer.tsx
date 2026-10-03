@@ -14,6 +14,10 @@ interface SecureVideoPlayerProps {
   title: string;
   /** Fired when the lesson video is complete (server-derived from watch progress). */
   onCompleted: () => void;
+  /** Fired when playback reaches the end, after that final position is saved. */
+  onEnded?: () => void;
+  /** Start playing as soon as the stream is ready (auto-advance from the previous lesson). */
+  autoPlay?: boolean;
 }
 
 type Mode = 'loading' | 'hls' | 'none' | 'locked';
@@ -24,7 +28,7 @@ const SEEK_SLACK_SEC = 0.5;
 /** Most real time one timeupdate may credit; they normally fire every ~0.25s while playing. */
 const MAX_TICK_SEC = 1.5;
 
-export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }: SecureVideoPlayerProps) {
+export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, onEnded, autoPlay }: SecureVideoPlayerProps) {
   const [mode, setMode] = useState<Mode>('loading');
   const [grant, setGrant] = useState<PlaybackGrant | null>(null);
 
@@ -65,6 +69,8 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted }:
         sectionId={sectionId}
         completed={grant.completed}
         onCompleted={onCompleted}
+        onEnded={onEnded}
+        autoPlay={autoPlay}
       />
     );
   }
@@ -117,14 +123,22 @@ export interface HlsPlayerProps {
   sectionId?: number;
   completed?: boolean;
   onCompleted?: () => void;
+  /** Employee lessons: fired at the end of playback, once the final heartbeat is saved. */
+  onEnded?: () => void;
+  /** Start playing once the stream is ready. Browsers may still block it; then it just waits. */
+  autoPlay?: boolean;
 }
 
 export function HlsPlayer({
   src, title, initialFurthest = 0, allowSeek = false, courseSlug, sectionId, completed = false, onCompleted,
+  onEnded, autoPlay = false,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const furthestRef = useRef<number>(initialFurthest);
   const completedRef = useRef<boolean>(completed);
+  // Latest callback without re-binding the heartbeat listeners on every parent render.
+  const onEndedRef = useRef(onEnded);
+  onEndedRef.current = onEnded;
   const tracksProgress = !!courseSlug && sectionId != null && !!onCompleted;
 
   // Attach hls.js (or native HLS on Safari).
@@ -132,16 +146,24 @@ export function HlsPlayer({
     const video = videoRef.current;
     if (!video) return;
     let hls: Hls | null = null;
+    // Blocked autoplay (no prior user gesture, iOS low-power, ...) rejects; the learner
+    // just presses play.
+    const start = () => { if (autoPlay) video.play().catch(() => {}); };
 
     if (Hls.isSupported()) {
       hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls.on(Hls.Events.MANIFEST_PARSED, start);
       hls.loadSource(src);
       hls.attachMedia(video);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.addEventListener('loadedmetadata', start, { once: true });
       video.src = src;
     }
-    return () => { hls?.destroy(); };
-  }, [src]);
+    return () => {
+      video.removeEventListener('loadedmetadata', start);
+      hls?.destroy();
+    };
+  }, [src, autoPlay]);
 
   // No-forward-seek: furthest grows only as fast as real playback time; anything ahead of
   // it snaps back. Checked on every timeupdate as well as on seeking, because mobile native
@@ -209,15 +231,22 @@ export function HlsPlayer({
       }
     };
 
+    // Save the final position first, so the server already counts the lesson as watched
+    // when the page moves on to the quiz / next lesson.
+    const end = async () => {
+      await beat();
+      onEndedRef.current?.();
+    };
+
     const id = window.setInterval(() => {
       if (!video.paused && !video.ended) beat();
     }, HEARTBEAT_MS);
     video.addEventListener('pause', beat);
-    video.addEventListener('ended', beat);
+    video.addEventListener('ended', end);
     return () => {
       window.clearInterval(id);
       video.removeEventListener('pause', beat);
-      video.removeEventListener('ended', beat);
+      video.removeEventListener('ended', end);
     };
   }, [tracksProgress, courseSlug, sectionId, onCompleted]);
 

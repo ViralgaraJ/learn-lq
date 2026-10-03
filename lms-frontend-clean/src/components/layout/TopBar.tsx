@@ -5,10 +5,17 @@ import { usePathname } from 'next/navigation';
 import { Menu } from 'lucide-react';
 
 import { IconButton } from '@/components/ui';
+import { LMSLogo } from '@/components/ui/LMSLogo';
 import { useBreadcrumbLabel } from './BreadcrumbLabel';
 import { NotificationBell } from './NotificationBell';
 import { UserMenu } from './UserMenu';
 import type { UserRole } from '@/types';
+
+const HOME_HREF: Record<UserRole, string> = {
+  ADMIN: '/dashboard/admin',
+  HR: '/dashboard/hr',
+  EMPLOYEE: '/dashboard/employee',
+};
 
 const SEGMENT_LABELS: Record<string, string> = {
   admin: 'Admin', hr: 'HR', employee: 'Home',
@@ -49,8 +56,13 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
         <Menu size={18} />
       </IconButton>
 
+      {/* Phones: the logo instead of the breadcrumb (no room for a readable path). */}
+      <Link href={HOME_HREF[role]} aria-label="LearnIQ home" className="min-w-0 rounded-cin md:hidden">
+        <LMSLogo size="sm" />
+      </Link>
+
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-text3">
+      <nav aria-label="Breadcrumb" className="hidden min-w-0 items-center md:flex gap-1.5 text-[12.5px] font-semibold text-text3">
         {crumbs.map((c, i) => (
           <span key={c.href} className="flex min-w-0 items-center gap-1.5">
             {i > 0 && <span className="text-text3" aria-hidden>›</span>}

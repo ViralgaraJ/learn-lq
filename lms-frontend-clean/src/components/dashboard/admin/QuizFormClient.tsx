@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, Plus, Save, Trash2 } from 'lucide-react';
 
-import { Badge, Button, Card, Field, IconButton, Input, PageHeader, Select } from '@/components/ui';
+import { Badge, Button, Card, Field, IconButton, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import type { QuizDef } from '@/data/quizzes';
 import { ApiError, courseApi, quizApi } from '@/lib/services';
@@ -135,13 +135,13 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
         title={mode === 'create' ? 'New quiz' : initial?.title ?? 'Edit quiz'}
         subtitle="Attach a quiz to a lesson. Employees take it after finishing that lesson's video and must pass to continue."
         actions={
-          <>
+          <div className="hidden items-center gap-2.5 sm:flex">
             <Button variant="ghost" type="button" onClick={cancel}>Cancel</Button>
             <Button type="submit" loading={status === 'saving'} disabled={status === 'saving'}>
               {status !== 'saving' && <Save size={14} />}
               {mode === 'create' ? 'Create quiz' : 'Save changes'}
             </Button>
-          </>
+          </div>
         }
       />
 
@@ -195,7 +195,7 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
           <p className="text-[12px] font-bold text-rose">{errors.questions.message}</p>
         )}
 
-        <ul className="space-y-4">
+        <ul className="space-y-3 sm:space-y-4">
           {questions.fields.map((field, qIdx) => (
             <li key={field.id}>
               <QuestionEditor
@@ -211,7 +211,19 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
             </li>
           ))}
         </ul>
+        <Button variant="secondary" type="button" className="w-full" onClick={() => questions.append(newQuestion())}>
+          <Plus size={14} /> Add another question
+        </Button>
       </Card>
+
+      {/* Phones: save/cancel stay within reach at the bottom of the screen. */}
+      <div className="sticky -bottom-5 z-20 -mx-4 flex gap-2.5 border-t border-border bg-void/85 px-4 py-3 backdrop-blur-lg sm:hidden">
+        <Button variant="ghost" type="button" onClick={cancel} className="flex-1">Cancel</Button>
+        <Button type="submit" loading={status === 'saving'} disabled={status === 'saving'} className="flex-[2]">
+          {status !== 'saving' && <Save size={14} />}
+          {mode === 'create' ? 'Create quiz' : 'Save changes'}
+        </Button>
+      </div>
     </form>
   );
 }
@@ -249,68 +261,94 @@ function QuestionEditor({ control, register, setValue, watch, qIdx, onRemove, ca
   };
 
   return (
-    <div className="rounded-cin border border-border bg-cyan-dimmer p-4 space-y-3">
-      <div className="flex items-start gap-3">
-        <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-[12px] font-extrabold text-cyan">
-          {qIdx + 1}
-        </span>
-        <div className="flex-1 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_160px]">
-          <Field label="Question" error={qErr?.text?.message}>
-            <Input placeholder="Question text" {...register(`questions.${qIdx}.text` as const)} />
-          </Field>
-          <Field label="Type">
-            <Select value={type} onChange={(e) => onTypeChange(e.target.value as typeof type)}>
-              <option value="single">Single choice</option>
-              <option value="multi">Multiple answers</option>
-              <option value="truefalse">True / False</option>
-            </Select>
-          </Field>
+    <div className="space-y-3 rounded-cin border border-border bg-cyan-dimmer p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-[12px] font-extrabold text-cyan">
+            {qIdx + 1}
+          </span>
+          <span className="text-[12px] font-bold uppercase tracking-wider text-text2">Question {qIdx + 1}</span>
         </div>
-        <IconButton type="button" aria-label="Remove question" onClick={onRemove} disabled={!canRemove}
-          className="mt-6 text-rose/70 hover:text-rose"><Trash2 size={14} /></IconButton>
+        <IconButton type="button" aria-label={`Remove question ${qIdx + 1}`} onClick={onRemove} disabled={!canRemove}
+          className="text-rose/70 hover:text-rose"><Trash2 size={14} /></IconButton>
       </div>
 
-      <div className="space-y-2 pl-10">
-        {optionsErrorMessage && (
-          <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-rose"><AlertCircle size={12} />{optionsErrorMessage}</p>
-        )}
-        {!optionsErrorMessage && type !== 'multi' && (
-          <p className="text-[11px] font-semibold text-text3">Mark exactly one option as correct.</p>
-        )}
-        {options.fields.map((opt, oIdx) => (
-          <div key={opt.id} className="flex items-center gap-2.5">
-            <label className="flex items-center gap-1.5 text-[11px] font-bold text-text2 select-none">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px]">
+        <Field error={qErr?.text?.message}>
+          <Textarea
+            rows={2}
+            aria-label={`Question ${qIdx + 1} text`}
+            placeholder="Question text"
+            invalid={!!qErr?.text}
+            className="min-h-[64px]"
+            {...register(`questions.${qIdx}.text` as const)}
+          />
+        </Field>
+        <Field>
+          <Select aria-label="Question type" value={type} onChange={(e) => onTypeChange(e.target.value as typeof type)}>
+            <option value="single">Single choice</option>
+            <option value="multi">Multiple answers</option>
+            <option value="truefalse">True / False</option>
+          </Select>
+        </Field>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-text3">Answers</span>
+          {optionsErrorMessage ? (
+            <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-rose"><AlertCircle size={12} />{optionsErrorMessage}</p>
+          ) : (
+            <p className="text-[11px] font-semibold text-text3">
+              {type === 'multi' ? 'Tick every correct answer.' : 'Tick the one correct answer.'}
+            </p>
+          )}
+        </div>
+        {options.fields.map((opt, oIdx) => {
+          const isCorrect = !!watch(`questions.${qIdx}.options.${oIdx}.correct` as const);
+          return (
+            <div key={opt.id} className="flex items-center gap-2">
+              <label
+                title="Correct answer"
+                className={cn(
+                  'flex h-10 flex-shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-cin border px-2.5 text-[11px] font-bold uppercase tracking-wider transition-colors',
+                  isCorrect ? 'border-teal/40 bg-teal/10 text-teal' : 'border-border bg-panel text-text3 hover:border-border2',
+                )}
+              >
+                <input
+                  type={type === 'multi' ? 'checkbox' : 'radio'}
+                  name={type === 'multi' ? undefined : `q${qIdx}-correct`}
+                  checked={isCorrect}
+                  aria-label={`Option ${oIdx + 1} is correct`}
+                  onChange={(e) => {
+                    if (type === 'multi') {
+                      setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, e.target.checked, { shouldDirty: true, shouldValidate: true });
+                    } else {
+                      // Single-answer types: selecting one clears the others (radio semantics).
+                      options.fields.forEach((_, i) => setValue(`questions.${qIdx}.options.${i}.correct` as const, i === oIdx, { shouldDirty: true }));
+                      setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, true, { shouldDirty: true, shouldValidate: true });
+                    }
+                  }}
+                  className={cn('h-4 w-4', type === 'multi' ? 'accent-[#00DCA0]' : 'accent-cyan')}
+                />
+                <span className="hidden sm:inline">Correct</span>
+              </label>
               <input
-                type={type === 'multi' ? 'checkbox' : 'radio'}
-                name={type === 'multi' ? undefined : `q${qIdx}-correct`}
-                checked={watch(`questions.${qIdx}.options.${oIdx}.correct` as const)}
-                onChange={(e) => {
-                  if (type === 'multi') {
-                    setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, e.target.checked, { shouldDirty: true, shouldValidate: true });
-                  } else {
-                    // Single-answer types: selecting one clears the others (radio semantics).
-                    options.fields.forEach((_, i) => setValue(`questions.${qIdx}.options.${i}.correct` as const, i === oIdx, { shouldDirty: true }));
-                    setValue(`questions.${qIdx}.options.${oIdx}.correct` as const, true, { shouldDirty: true, shouldValidate: true });
-                  }
-                }}
-                className={cn('h-4 w-4', type === 'multi' ? 'accent-[#00DCA0]' : 'accent-cyan')}
+                placeholder={`Option ${oIdx + 1}`}
+                aria-label={`Option ${oIdx + 1}`}
+                disabled={type === 'truefalse'}
+                {...register(`questions.${qIdx}.options.${oIdx}.text` as const)}
+                className="h-10 min-w-0 flex-1 rounded-cin border border-border bg-panel px-3 text-sm font-medium text-text outline-none placeholder:text-text3 focus:border-border2 disabled:opacity-60"
               />
-              <span className="uppercase tracking-wider">Correct</span>
-            </label>
-            <input
-              placeholder={`Option ${oIdx + 1}`}
-              disabled={type === 'truefalse'}
-              {...register(`questions.${qIdx}.options.${oIdx}.text` as const)}
-              className="flex-1 rounded-cin border border-border bg-panel px-3 py-2 text-sm font-medium text-text outline-none placeholder:text-text3 focus:border-border2 disabled:opacity-60"
-            />
-            {type !== 'truefalse' && (
-              <IconButton type="button" aria-label="Remove option" onClick={() => options.remove(oIdx)}
-                disabled={options.fields.length <= 2} className="text-rose/70 hover:text-rose">
-                <Trash2 size={13} />
-              </IconButton>
-            )}
-          </div>
-        ))}
+              {type !== 'truefalse' && (
+                <IconButton type="button" aria-label={`Remove option ${oIdx + 1}`} onClick={() => options.remove(oIdx)}
+                  disabled={options.fields.length <= 2} className="flex-shrink-0 text-rose/70 hover:text-rose">
+                  <Trash2 size={13} />
+                </IconButton>
+              )}
+            </div>
+          );
+        })}
         {type === 'truefalse' ? (
           <Badge tone="neutral">True/False options are fixed</Badge>
         ) : (

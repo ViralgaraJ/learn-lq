@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock, Play, X } from 'lucide-react';
 
-import { Avatar, Badge, Card, ProgressBar, ProgressRing } from '@/components/ui';
+import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing } from '@/components/ui';
 import { buildSectionViews, type Course, type SectionView } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
 import type { Presenter } from '@/data/presenters';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 import { SecureVideoPlayer } from './SecureVideoPlayer';
 import { QuizPanel } from './QuizPanel';
+import { nextStepAfterLesson } from './lessonFlow';
 
 export interface CoursePageProps {
   course: Course;
@@ -34,6 +35,9 @@ interface EView extends SectionView {
   blockedBySequence: boolean;
 }
 
+/** Seconds the "Up next" card counts down before the next lesson starts on its own. */
+const UP_NEXT_SECONDS = 5;
+
 function addDaysISO(iso: string, days: number): string {
   const d = new Date(iso);
   d.setHours(0, 0, 0, 0);
@@ -49,6 +53,16 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
   const [presenters, setPresenters] = useState<Presenter[]>([]);
   const [scheduleStart, setScheduleStart] = useState<string | undefined>(startDateOverride);
   const [activeId, setActiveId] = useState<number | null>(null);
+  /** Next lesson queued to start once the current one is finished. */
+  const [upNextId, setUpNextId] = useState<number | null>(null);
+  /** Lesson opened by auto-advance, whose video should start on its own. */
+  const [autoPlayId, setAutoPlayId] = useState<number | null>(null);
+  /** Lesson whose video just ended with its quiz still to pass — scroll the quiz into view. */
+  const [focusQuizId, setFocusQuizId] = useState<number | null>(null);
+  const activeIdRef = useRef<number | null>(null);
+  const playerRef = useRef<HTMLDivElement>(null);
+  const quizRef = useRef<HTMLDivElement>(null);
+  const upNextRef = useRef<HTMLDivElement>(null);
 
   // Load per-user progress, course quizzes, the HR schedule, and presenters.
   useEffect(() => {
@@ -70,9 +84,12 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
     return () => { active = false; };
   }, [userId, course.slug, course.phase, course.presenterIds]);
 
-  const reloadProgress = () => {
-    if (userId) progressApi.getForUserCourse(userId, course.slug).then(setProgress);
-  };
+  const reloadProgress = useCallback(async () => {
+    if (!userId) return null;
+    const p = await progressApi.getForUserCourse(userId, course.slug);
+    setProgress(p);
+    return p;
+  }, [userId, course.slug]);
 
   const quizBySection = useMemo(() => {
     const map: Record<number, QuizDef> = {};
@@ -122,6 +139,44 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
   }, [progress, eviews]);
 
   const active = eviews.find((v) => v.id === activeId) ?? eviews[0];
+  activeIdRef.current = active?.id ?? null;
+
+  // Video ended or quiz passed: open the quiz if it's still to pass, otherwise queue the
+  // next lesson when it's released. Decided on fresh progress so a just-saved watch counts.
+  const onLessonFinished = useCallback(async (sectionId: number) => {
+    const p = await reloadProgress().catch(() => null);
+    // The learner moved to another lesson in the meantime — leave them there.
+    if (!p || activeIdRef.current !== sectionId) return;
+    const step = nextStepAfterLesson(sectionId, timed, quizBySection, p);
+    if (step.kind === 'take-quiz') setFocusQuizId(step.sectionId);
+    else if (step.kind === 'play-next') setUpNextId(step.sectionId);
+  }, [reloadProgress, timed, quizBySection]);
+
+  const openLesson = useCallback((id: number, autoPlay: boolean) => {
+    setUpNextId(null);
+    setFocusQuizId(null);
+    setAutoPlayId(autoPlay ? id : null);
+    setActiveId(id);
+  }, []);
+
+  const startUpNext = useCallback(() => {
+    if (upNextId == null) return;
+    openLesson(upNextId, true);
+    playerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [upNextId, openLesson]);
+
+  // Bring the quiz / "Up next" card into view once it has rendered.
+  useEffect(() => {
+    if (focusQuizId == null || focusQuizId !== active?.id || !active.videoDone) return;
+    quizRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setFocusQuizId(null);
+  }, [focusQuizId, active]);
+  useEffect(() => {
+    if (upNextId != null) upNextRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [upNextId]);
+
+  const upNext = upNextId != null ? eviews.find((v) => v.id === upNextId && v.accessible) : undefined;
+
   const completedCount = eviews.filter((v) => v.done).length;
   const progressPct = eviews.length === 0 ? 0 : Math.round((completedCount / eviews.length) * 100);
 
@@ -139,25 +194,31 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
         </Card>
 
         {active && (
-          <PlayerArea
-            key={active.id}
-            section={active}
-            courseSlug={course.slug}
-            onCompleted={reloadProgress}
-          />
+          <div ref={playerRef} className="scroll-mt-4">
+            <PlayerArea
+              key={active.id}
+              section={active}
+              courseSlug={course.slug}
+              autoPlay={autoPlayId === active.id}
+              onCompleted={reloadProgress}
+              onEnded={() => onLessonFinished(active.id)}
+            />
+          </div>
         )}
         {active && <ActiveSectionCard section={active} totalSections={eviews.length} />}
 
         {/* Quiz: appears only once the lesson video is done */}
         {active?.quiz && active.videoDone && (
-          <QuizPanel
-            key={active.quiz.id}
-            quiz={active.quiz}
-            userId={userId}
-            courseSlug={course.slug}
-            passed={active.quizPassed}
-            onPassed={reloadProgress}
-          />
+          <div ref={quizRef} className="scroll-mt-4">
+            <QuizPanel
+              key={active.quiz.id}
+              quiz={active.quiz}
+              userId={userId}
+              courseSlug={course.slug}
+              passed={active.quizPassed}
+              onPassed={() => onLessonFinished(active.id)}
+            />
+          </div>
         )}
         {active?.quiz && !active.videoDone && active.accessible && (
           <Card padding="md" className="flex items-center gap-3 text-text3">
@@ -165,10 +226,16 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
           </Card>
         )}
 
+        {upNext && (
+          <div ref={upNextRef} className="scroll-mt-4">
+            <UpNextCard key={upNext.id} section={upNext} onStart={startUpNext} onCancel={() => setUpNextId(null)} />
+          </div>
+        )}
+
         <PresenterStrip presenters={presenters} course={course} />
       </div>
 
-      <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={setActiveId} schedule={{ ...course.schedule, startDate: scheduleStart ?? course.schedule.startDate }} />
+      <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={(id) => openLesson(id, false)} schedule={{ ...course.schedule, startDate: scheduleStart ?? course.schedule.startDate }} />
     </div>
   );
 }
@@ -195,10 +262,12 @@ function CourseHeader({ course, completedCount, progressPct }: { course: Course;
 
 // ─── Player ──────────────────────────────────────────────────────────────────
 
-function PlayerArea({ section, courseSlug, onCompleted }: {
+function PlayerArea({ section, courseSlug, autoPlay, onCompleted, onEnded }: {
   section: EView;
   courseSlug: string;
+  autoPlay: boolean;
   onCompleted: () => void;
+  onEnded: () => void;
 }) {
   if (!section.accessible) {
     return section.blockedBySequence
@@ -211,8 +280,38 @@ function PlayerArea({ section, courseSlug, onCompleted }: {
       courseSlug={courseSlug}
       sectionId={section.id}
       title={section.title}
+      autoPlay={autoPlay}
       onCompleted={onCompleted}
+      onEnded={onEnded}
     />
+  );
+}
+
+// ─── Up next ──────────────────────────────────────────────────────────────────
+
+function UpNextCard({ section, onStart, onCancel }: { section: EView; onStart: () => void; onCancel: () => void }) {
+  const [secondsLeft, setSecondsLeft] = useState(UP_NEXT_SECONDS);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) {
+      onStart();
+      return;
+    }
+    const id = window.setTimeout(() => setSecondsLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [secondsLeft, onStart]);
+
+  return (
+    <Card accent glow padding="md" className="flex flex-col gap-3 pl-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">Up next · starting in {secondsLeft}s</div>
+        <div className="truncate font-display text-[15px] font-extrabold text-text">Section {section.id}: {section.title}</div>
+      </div>
+      <div className="flex flex-shrink-0 gap-2">
+        <Button onClick={onStart}><Play size={14} /> Play now</Button>
+        <Button variant="ghost" onClick={onCancel}><X size={14} /> Cancel</Button>
+      </div>
+    </Card>
   );
 }
 
