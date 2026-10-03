@@ -71,11 +71,11 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
     return () => window.removeEventListener(NOTIF_READ_CHANGED_EVENT, onChanged);
   }, [storageKey]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (background = false) => {
     setLoading(true);
     const [alerts, broadcasts] = await Promise.allSettled([
-      notificationApi.listAlerts(undefined, BELL_ALERT_LIMIT),
-      notificationApi.listBroadcasts(),
+      notificationApi.listAlerts(undefined, BELL_ALERT_LIMIT, { background }),
+      notificationApi.listBroadcasts({ background }),
     ]);
     if (alerts.status === 'rejected' && broadcasts.status === 'rejected') {
       setError(true);
@@ -120,7 +120,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   // Load on mount for the badge, then keep it fresh.
   useEffect(() => {
     load();
-    const t = setInterval(load, REFRESH_MS);
+    const t = setInterval(() => load(true), REFRESH_MS);
     return () => clearInterval(t);
   }, [load]);
 

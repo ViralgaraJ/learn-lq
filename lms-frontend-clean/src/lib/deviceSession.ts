@@ -18,6 +18,16 @@ export const BROWSER_SESSION_COOKIE = 'lms_bs';
 /** Session-end reason used when the browser was closed after a sign-in without "Keep me signed in". */
 export const BROWSER_CLOSED_REASON = 'BROWSER_CLOSED';
 
+/**
+ * Marks a request the app makes on its own (liveness ping, notification polling) rather
+ * than because the user did something. The middleware doesn't refresh the sign-in for
+ * these, so an open tab nobody touches can still time out.
+ */
+export const BACKGROUND_REQUEST_HEADER = 'x-background-request';
+
+/** Init for a background request (see BACKGROUND_REQUEST_HEADER). */
+export const backgroundRequest = (): RequestInit => ({ headers: { [BACKGROUND_REQUEST_HEADER]: '1' } });
+
 /** Header the backend sets on a 401 when the device session ended (value = reason). */
 export const SESSION_REVOKED_HEADER = 'x-session-revoked';
 
