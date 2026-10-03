@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import type { UserRole } from '@/types';
 import {
-  BROWSER_CLOSED_REASON, BROWSER_SESSION_COOKIE, SESSION_REVOKED_HEADER, sessionEndedUrl,
+  BACKGROUND_REQUEST_HEADER, BROWSER_CLOSED_REASON, BROWSER_SESSION_COOKIE, SESSION_REVOKED_HEADER, sessionEndedUrl,
 } from '@/lib/deviceSession';
 
 // Role → its own dashboard area. A bare '/dashboard' prefix must never be listed: it would
@@ -162,12 +162,13 @@ export default withAuth(
     }
 
     // Keep the backend token fresh (and persisted) before anything downstream runs.
-    // Not for SessionGuard's background ping: it isn't the user doing anything, and
-    // refreshing on it would keep an untouched open tab signed in forever. With an
-    // expired token the ping just gets a plain 401, which SessionGuard ignores.
-    const isBackgroundPing = pathname === '/api/backend/sessions/me/ping';
+    // Not for requests the page makes on its own (SessionGuard's ping, the bell's
+    // polling): they aren't the user doing anything, and refreshing on them would keep
+    // an untouched open tab signed in forever. With an expired token such a request
+    // just gets a plain 401, which those callers ignore.
+    const isBackground = req.headers.get(BACKGROUND_REQUEST_HEADER) === '1';
     let fresh: { name: string; value: string }[] | null = null;
-    if (needsRefresh(token) && !isBackgroundPing) {
+    if (needsRefresh(token) && !isBackground) {
       const outcome = await refreshSession(token, clientHeaders(req));
       if (outcome.kind === 'ok') {
         token = outcome.token;

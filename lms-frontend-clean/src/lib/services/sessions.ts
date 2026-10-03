@@ -1,3 +1,4 @@
+import { backgroundRequest } from '@/lib/deviceSession';
 import { http } from './http';
 
 /** One signed-in device (GET /sessions/me, /sessions/users/{id}). */
@@ -66,7 +67,7 @@ export interface CompanySessionPolicyResponse {
 export const sessionApi = {
   mine: () => http<DeviceSession[]>('/sessions/me'),
   /** Liveness ping; a signed-out device gets a 401 that http() turns into a sign-out. */
-  ping: () => http<void>('/sessions/me/ping'),
+  ping: () => http<void>('/sessions/me/ping', backgroundRequest()),
   signOutMine: (sessionId: string) => http<void>(`/sessions/me/${sessionId}`, { method: 'DELETE' }),
   signOutOthers: () => http<{ signedOut: number }>('/sessions/me/sign-out-others', { method: 'POST' }),
 

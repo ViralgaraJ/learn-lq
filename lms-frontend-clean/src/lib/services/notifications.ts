@@ -1,3 +1,4 @@
+import { backgroundRequest } from '@/lib/deviceSession';
 import { SEED_BROADCASTS, type Audience, type Broadcast, type BroadcastInput, type DeadlineAlert } from '@/data/notifications';
 import { USE_HTTP } from './client';
 import { http } from './http';
@@ -10,7 +11,8 @@ function all(): Broadcast[] {
 }
 
 export interface NotificationApi {
-  listBroadcasts(): Promise<Broadcast[]>;
+  /** {@code background}: a poll, not a user action (see BACKGROUND_REQUEST_HEADER). */
+  listBroadcasts(opts?: { background?: boolean }): Promise<Broadcast[]>;
   createBroadcast(input: BroadcastInput): Promise<Broadcast>;
   updateBroadcast(id: string, input: Pick<BroadcastInput, 'title' | 'message' | 'audience'>): Promise<Broadcast>;
   removeBroadcast(id: string): Promise<void>;
@@ -22,7 +24,7 @@ export interface NotificationApi {
    * Deadline alerts for the caller (employee=own, HR=company, admin=all/filter), most
    * urgent first. HR / admin lists are capped (500 unless {@code limit} says otherwise).
    */
-  listAlerts(companyId?: string, limit?: number): Promise<DeadlineAlert[]>;
+  listAlerts(companyId?: string, limit?: number, opts?: { background?: boolean }): Promise<DeadlineAlert[]>;
   /** The most urgent alerts plus totals for all of them (for large companies). */
   pageAlerts(companyId?: string, limit?: number): Promise<AlertPage>;
 }
@@ -79,7 +81,7 @@ const local: NotificationApi = {
 };
 
 const remote: NotificationApi = {
-  listBroadcasts: () => http<Broadcast[]>('/notifications/broadcasts'),
+  listBroadcasts: (opts) => http<Broadcast[]>('/notifications/broadcasts', opts?.background ? backgroundRequest() : undefined),
   createBroadcast: ({ companyId, ...body }) =>
     http<Broadcast>(`/notifications/broadcasts${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`, {
       method: 'POST',
@@ -91,7 +93,8 @@ const remote: NotificationApi = {
   emailEnabled: () => http<boolean>('/notifications/broadcasts/email-enabled'),
   reach: (audience, companyId) =>
     http<number>(`/notifications/broadcasts/reach?audience=${audience}${companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`),
-  listAlerts: (companyId, limit) => http<DeadlineAlert[]>(`/notifications/alerts${alertQuery(companyId, limit)}`),
+  listAlerts: (companyId, limit, opts) =>
+    http<DeadlineAlert[]>(`/notifications/alerts${alertQuery(companyId, limit)}`, opts?.background ? backgroundRequest() : undefined),
   pageAlerts: (companyId, limit) => http<AlertPage>(`/notifications/alerts/page${alertQuery(companyId, limit)}`),
 };
 
