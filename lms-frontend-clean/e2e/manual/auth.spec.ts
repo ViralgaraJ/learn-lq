@@ -430,7 +430,8 @@ test.describe('Keep me signed in', () => {
     test.skip(!SHORT, SHORT_REASON);
     test.setTimeout(4 * 60_000);
     await login(page, USERS.ravindu);
-    const id = await employeeId(admin, USERS.ravindu);
+    // Short-token run: the suite's admin token from beforeAll has long expired by now.
+    const id = await employeeId(await apiLogin(USERS.admin, 'e2e-auth033'), USERS.ravindu);
     const hours = Number(sql(`select extract(epoch from (expires_at - created_at)) / 3600 from user_sessions
       where user_id = '${id}' and revoked_at is null order by created_at desc limit 1`));
     expect(hours, 'session lifetime in hours').toBeCloseTo(12, 0);
