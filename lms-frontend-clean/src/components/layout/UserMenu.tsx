@@ -49,11 +49,12 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
         aria-expanded={open}
         aria-label="Open user menu"
         className={cn(
-          'rounded-cin transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40',
+          'flex rounded-cin transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan/40',
           open && 'shadow-glow',
         )}
       >
-        <Avatar name={name} src={image} size="md" />
+        {/* 40px, matching the menu and notification buttons beside it in the top bar. */}
+        <Avatar name={name} src={image} size="md" className="h-10 w-10" />
       </button>
 
       {open && (
