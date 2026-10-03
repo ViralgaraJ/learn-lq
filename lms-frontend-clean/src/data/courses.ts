@@ -22,6 +22,8 @@
  * corresponding redirect rule.
  */
 
+import { parseDate } from '@/lib/utils';
+
 export interface CourseSection {
   id: number;
   title: string;
@@ -284,7 +286,7 @@ export function getSectionTiming(
 ): SectionTiming {
   const schedule = scheduleOverride ? { ...course.schedule, ...scheduleOverride } : course.schedule;
   const { startDate, videosPerRelease, releaseIntervalDays } = schedule;
-  const start = startOfDay(new Date(startDate));
+  const start = startOfDay(parseDate(startDate));
   const windowIdx = Math.floor(sectionIndex / videosPerRelease);
   const unlockAt   = new Date(start.getTime() + windowIdx * releaseIntervalDays * DAY_MS);
   const deadlineAt = new Date(start.getTime() + (windowIdx + 1) * releaseIntervalDays * DAY_MS);

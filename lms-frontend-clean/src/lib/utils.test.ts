@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 
-import { cn, csvCell, formatDuration, getProgressColor, truncate } from './utils';
+import { addDaysToDate, cn, csvCell, formatDuration, getProgressColor, truncate } from './utils';
 
 describe('cn', () => {
   it('merges truthy class names and drops falsy ones', () => {
@@ -56,4 +56,20 @@ describe('csvCell', () => {
     expect(csvCell(null)).toBe('""');
     expect(csvCell(undefined)).toBe('""');
   });
+});
+
+describe('addDaysToDate', () => {
+  const zones = ['Asia/Colombo', 'America/New_York', 'UTC'];
+  const original = process.env.TZ;
+  afterAll(() => { process.env.TZ = original; });
+
+  for (const zone of zones) {
+    it(`keeps the calendar day in ${zone}`, () => {
+      process.env.TZ = zone;
+      // A course's start = program start + 7 days per phase after the first.
+      expect(addDaysToDate('2026-10-03', 0)).toBe('2026-10-03');
+      expect(addDaysToDate('2026-10-03', 7)).toBe('2026-10-10');
+      expect(addDaysToDate('2026-10-28', 7)).toBe('2026-11-04');
+    });
+  }
 });

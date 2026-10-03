@@ -15,7 +15,7 @@ import {
 import { Badge, Button, Card, PageHeader, ProgressBar, Select, StatCard } from '@/components/ui';
 import { analyticsApi, type CompanyRow } from '@/lib/services';
 import type { AnalyticsBundle } from '@/data/analytics';
-import { cn, csvCell } from '@/lib/utils';
+import { cn, csvCell, localDateString } from '@/lib/utils';
 import { AURORA, GRID_STROKE, SEMANTIC, tick } from './theme';
 import { ChartCard } from './ChartCard';
 import { ChartTooltip } from './ChartTooltip';
@@ -132,7 +132,7 @@ function exportCsv(d: AnalyticsBundle, label: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.download = `analytics-${localDateString()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
