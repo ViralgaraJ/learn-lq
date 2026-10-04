@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { anonymous, apiLogin, USERS } from '../support/api';
+import { login } from '../support/auth';
 
 // The form's dropdowns are the app's own listbox (a hidden native <select> backs them).
 const dropdown = (page: Page, name: string) => page.getByRole('combobox', { name });
@@ -101,5 +102,38 @@ test.describe('Sign-up form', () => {
     const users: { email: string; department?: string | null }[] = await (await admin.api.get('/users')).json();
     expect(users.find((u) => u.email === withDept)?.department).toBe(acmeDepts[0]);
     expect(users.find((u) => u.email === withoutDept)?.department ?? null).toBeNull();
+  });
+
+  test('REG-04 the admin switch closes and reopens the sign-up page at once, with no separate save', async ({ page, browser }) => {
+    const admin = await apiLogin(USERS.admin);
+    const before = await (await admin.api.get('/settings')).json();
+    if (!before.selfRegistrationEnabled) await admin.api.put('/settings', { data: { ...before, selfRegistrationEnabled: true } });
+    const visitor = await browser.newContext({ baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000' });
+    const signUp = await visitor.newPage();
+    try {
+      await login(page, USERS.admin);
+      await page.goto('/dashboard/admin/settings');
+      const toggle = page.getByRole('switch', { name: 'Allow self-registration' });
+      await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+      await toggle.click();
+      await expect(page.getByRole('status').filter({ hasText: 'Saved. The sign-up page is closed.' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save settings' })).toBeDisabled(); // nothing left to save
+      await signUp.goto('/auth/register');
+      await expect(signUp.getByText('Sign-up is currently closed')).toBeVisible();
+      await expect(signUp.locator('form')).toHaveCount(0);
+
+      // Still off after a reload: it was stored, not just shown.
+      await page.reload();
+      await expect(toggle).toHaveAttribute('aria-checked', 'false');
+
+      await toggle.click();
+      await expect(page.getByRole('status').filter({ hasText: 'Saved. The sign-up page is open.' })).toBeVisible();
+      await signUp.goto('/auth/register');
+      await expect(signUp.locator('input[name=email]')).toBeVisible();
+    } finally {
+      await visitor.close();
+      await admin.api.put('/settings', { data: before });
+    }
   });
 });

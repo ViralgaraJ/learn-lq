@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -32,10 +32,13 @@ const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled'
   completionThresholdPct: [50, 100, 'Completion threshold must be 50 to 100'],
 };
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled }: {
+  checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean;
+}) {
   return (
     <button
       type="button"
+      disabled={disabled}
       role="switch"
       aria-checked={checked}
       aria-label={label}
@@ -98,6 +101,34 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
   const invalid = Object.keys(errors).length > 0;
   const dirty = JSON.stringify(form) !== JSON.stringify(toInput(saved));
 
+  // Leaving with unsaved numbers would silently drop them.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  // The registration switch applies at once, like any on/off switch: nothing else on the
+  // page has to be saved with it, and the sign-up page opens or closes straight away.
+  const [regSaving, setRegSaving] = useState(false);
+  const [regMessage, setRegMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const toggleRegistration = async (on: boolean) => {
+    setRegSaving(true);
+    setRegMessage(null);
+    try {
+      const next = await settingsApi.update({ ...toInput(saved), selfRegistrationEnabled: on });
+      setSaved(next);
+      setForm((f) => ({ ...f, selfRegistrationEnabled: next.selfRegistrationEnabled }));
+      setRegMessage({ ok: true, text: next.selfRegistrationEnabled ? 'Saved. The sign-up page is open.' : 'Saved. The sign-up page is closed.' });
+      router.refresh();
+    } catch (e) {
+      setRegMessage({ ok: false, text: e instanceof ApiError || e instanceof Error ? e.message : 'Could not change registration' });
+    } finally {
+      setRegSaving(false);
+    }
+  };
+
   const num = (k: keyof typeof RANGES) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     setForm({ ...form, [k]: raw === '' ? NaN : parseInt(raw, 10) });
@@ -108,7 +139,8 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
     setSaving(true);
     setMessage(null);
     try {
-      const next = await settingsApi.update(form);
+      // The registration switch saves on its own; keep its saved value here.
+      const next = await settingsApi.update({ ...form, selfRegistrationEnabled: saved.selfRegistrationEnabled });
       setSaved(next);
       setForm(toInput(next));
       setMessage({ ok: true, text: 'Settings saved.' });
@@ -185,13 +217,18 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
           <div className="min-w-0 flex-1">
             <div className="text-[13.5px] font-bold text-text">Allow self-registration</div>
             <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
-              {form.selfRegistrationEnabled
+              {saved.selfRegistrationEnabled
                 ? 'People with a registered company email can request access. HR or an admin still has to approve each request.'
                 : 'The sign-up page is closed. New accounts can only be created by invitation, CSV import or an administrator.'}
             </p>
           </div>
-          <Switch checked={form.selfRegistrationEnabled} onChange={(on) => { setForm({ ...form, selfRegistrationEnabled: on }); setMessage(null); }} label="Allow self-registration" />
+          <Switch checked={saved.selfRegistrationEnabled} onChange={toggleRegistration} disabled={regSaving} label="Allow self-registration" />
         </div>
+        {regMessage && (
+          <p role="status" className={cn('inline-flex items-center gap-1.5 text-[12.5px] font-semibold', regMessage.ok ? 'text-teal' : 'text-rose')}>
+            {regMessage.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}{regMessage.text}
+          </p>
+        )}
       </SectionCard>
 
       <SessionPolicySettings />

@@ -106,6 +106,10 @@ test.describe('Role pages', () => {
       const ctx = await otherBrowser(browser);
       const page = await ctx.newPage();
       await login(page, email);
+      // An employee's home redirects on to the course with their next lesson; read the
+      // menu once that page has settled.
+      if (email === USERS.sarah) await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
+      await page.waitForLoadState();
       const nav = page.getByRole('navigation').first();
       const hrefs = await nav.getByRole('link').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
       const role = email === USERS.sarah ? 'employee' : email === USERS.hrAcme ? 'hr' : 'admin';
