@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { FastForward, Film, Loader2, Lock, ShieldCheck } from 'lucide-react';
+import { FastForward, Film, Loader2, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
 
 import { Card } from '@/components/ui';
 import { ApiError } from '@/lib/services';
 import { videoApi, type PlaybackGrant } from '@/lib/services/videos';
+import { beforeSignOut } from '@/lib/beforeSignOut';
+
+import { resumeAt } from './lessonFlow';
 
 interface SecureVideoPlayerProps {
   courseSlug: string;
@@ -65,6 +68,7 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
         src={videoApi.manifestSrc(grant)}
         title={title}
         initialFurthest={grant.furthestPositionSeconds || 0}
+        startAt={resumeAt(grant)}
         courseSlug={courseSlug}
         sectionId={sectionId}
         completed={grant.completed}
@@ -127,13 +131,26 @@ export interface HlsPlayerProps {
   onEnded?: () => void;
   /** Start playing once the stream is ready. Browsers may still block it; then it just waits. */
   autoPlay?: boolean;
+  /** Seconds to open the video at (where the learner stopped last time); within initialFurthest. */
+  startAt?: number;
+}
+
+/** 75 -> "1:15", 3725 -> "1:02:05". */
+function clock(sec: number): string {
+  const s = Math.floor(sec % 60).toString().padStart(2, '0');
+  const m = Math.floor(sec / 60) % 60;
+  const h = Math.floor(sec / 3600);
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
 export function HlsPlayer({
   src, title, initialFurthest = 0, allowSeek = false, courseSlug, sectionId, completed = false, onCompleted,
-  onEnded, autoPlay = false,
+  onEnded, autoPlay = false, startAt = 0,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Only where the stream opens; later prop changes mustn't reload it.
+  const startAtRef = useRef(startAt);
+  const [resumedAt, setResumedAt] = useState(startAt > 0 ? startAt : 0);
   const furthestRef = useRef<number>(initialFurthest);
   const completedRef = useRef<boolean>(completed);
   // Latest callback without re-binding the heartbeat listeners on every parent render.
@@ -149,18 +166,23 @@ export function HlsPlayer({
     // Blocked autoplay (no prior user gesture, iOS low-power, ...) rejects; the learner
     // just presses play.
     const start = () => { if (autoPlay) video.play().catch(() => {}); };
+    const resume = startAtRef.current > 0 ? startAtRef.current : -1;
+    const startNative = () => {
+      if (resume > 0) video.currentTime = resume;
+      start();
+    };
 
     if (Hls.isSupported()) {
-      hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+      hls = new Hls({ enableWorker: true, lowLatencyMode: false, startPosition: resume });
       hls.on(Hls.Events.MANIFEST_PARSED, start);
       hls.loadSource(src);
       hls.attachMedia(video);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.addEventListener('loadedmetadata', start, { once: true });
+      video.addEventListener('loadedmetadata', startNative, { once: true });
       video.src = src;
     }
     return () => {
-      video.removeEventListener('loadedmetadata', start);
+      video.removeEventListener('loadedmetadata', startNative);
       hls?.destroy();
     };
   }, [src, autoPlay]);
@@ -215,13 +237,19 @@ export function HlsPlayer({
     const video = videoRef.current;
     if (!video || !tracksProgress) return;
 
-    const beat = async () => {
+    // Nothing to save until the learner has played it: a beat before that would record the
+    // opening position (0 while the stream loads) over where they had stopped.
+    let played = false;
+    const onPlaying = () => { played = true; };
+
+    const beat = async (keepalive = false) => {
+      if (!played) return;
       try {
         const state = await videoApi.heartbeat(courseSlug!, sectionId!, {
           positionSec: Math.floor(video.currentTime),
           furthestPositionSec: Math.floor(furthestRef.current),
           watchedSec: Math.floor(furthestRef.current),
-        });
+        }, { keepalive });
         if (state.completed && !completedRef.current) {
           completedRef.current = true;
           onCompleted!();
@@ -238,15 +266,30 @@ export function HlsPlayer({
       onEndedRef.current?.();
     };
 
+    const onPause = () => { beat(); };
+    // Closing the tab/browser or switching away: save where they are, so the next visit
+    // resumes there. keepalive lets the request outlive the page.
+    const onLeave = () => { beat(true); };
+    const onHidden = () => { if (document.visibilityState === 'hidden') beat(true); };
+
     const id = window.setInterval(() => {
       if (!video.paused && !video.ended) beat();
     }, HEARTBEAT_MS);
-    video.addEventListener('pause', beat);
+    video.addEventListener('playing', onPlaying);
+    video.addEventListener('pause', onPause);
     video.addEventListener('ended', end);
+    window.addEventListener('pagehide', onLeave);
+    document.addEventListener('visibilitychange', onHidden);
+    // Signing out revokes the token, so save before it happens.
+    const unregister = beforeSignOut(() => beat(true));
     return () => {
       window.clearInterval(id);
-      video.removeEventListener('pause', beat);
+      video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('pause', onPause);
       video.removeEventListener('ended', end);
+      window.removeEventListener('pagehide', onLeave);
+      document.removeEventListener('visibilitychange', onHidden);
+      unregister();
     };
   }, [tracksProgress, courseSlug, sectionId, onCompleted]);
 
@@ -257,6 +300,22 @@ export function HlsPlayer({
           <ShieldCheck size={12} /> Secure stream
         </span>
         <span className="truncate text-[12.5px] font-semibold text-text2">{title}</span>
+        {resumedAt > 0 && (
+          <span className="inline-flex flex-shrink-0 items-center gap-2 text-[11px] font-bold text-text3">
+            <span>Resumed at {clock(resumedAt)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                const video = videoRef.current;
+                if (video) video.currentTime = 0;
+                setResumedAt(0);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-cyan transition-colors hover:bg-cyan-dimmer"
+            >
+              <RotateCcw size={11} /> Start over
+            </button>
+          </span>
+        )}
         <span className="ml-auto hidden items-center gap-1 text-[10.5px] font-bold text-text3 sm:inline-flex">
           {allowSeek ? <><FastForward size={11} /> Fast-forward allowed</> : <><Lock size={11} /> No fast-forward</>}
         </span>

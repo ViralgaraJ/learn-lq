@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { LogOut, UserCircle2 } from 'lucide-react';
-import { signOut } from 'next-auth/react';
+import { signOutUser } from '@/lib/beforeSignOut';
 
 import { Avatar } from '@/components/ui';
 import { cn } from '@/lib/utils';
@@ -88,7 +88,7 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
           <button
             type="button"
             role="menuitem"
-            onClick={() => signOut({ callbackUrl: '/auth/login' })}
+            onClick={() => signOutUser({ callbackUrl: '/auth/login' })}
             className="flex w-full items-center gap-3 rounded-cin px-3 py-2.5 text-[13px] font-bold text-rose/80 transition-colors hover:bg-rose/[0.06] hover:text-rose"
           >
             <LogOut size={16} />

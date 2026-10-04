@@ -13,6 +13,8 @@ public final class VideoDtos {
             String manifestUrl,
             BigDecimal durationSeconds,
             BigDecimal furthestPositionSeconds,
+            /** Where the learner last stopped (never past furthest): the player resumes here. */
+            BigDecimal lastPositionSeconds,
             boolean completed) {
     }
 

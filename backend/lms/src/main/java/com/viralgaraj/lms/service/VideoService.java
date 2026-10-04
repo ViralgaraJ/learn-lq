@@ -83,8 +83,12 @@ public class VideoService {
 
         VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section).orElse(null);
         BigDecimal furthest = vp != null ? vp.getFurthestPositionSeconds() : BigDecimal.ZERO;
+        // The client reports the last position, so it's only trusted up to what was really watched.
+        BigDecimal last = vp != null && vp.getLastPositionSeconds() != null
+                ? vp.getLastPositionSeconds().max(BigDecimal.ZERO).min(furthest)
+                : BigDecimal.ZERO;
         boolean completed = vp != null && vp.isCompleted();
-        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, completed);
+        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, last, completed);
     }
 
     /**

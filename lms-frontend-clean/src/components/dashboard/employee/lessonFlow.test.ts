@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 
-import { nextStepAfterLesson } from './lessonFlow';
+import type { SectionView } from '@/data/courses';
+import type { QuizDef } from '@/data/quizzes';
+
+import { lessonStates, nextLesson, nextStepAfterLesson, resumeAt } from './lessonFlow';
 
 const sections = [
   { id: 1, status: 'done' as const },
@@ -38,5 +41,48 @@ describe('nextStepAfterLesson', () => {
   it('stays while the server has not recorded the video as watched', () => {
     const step = nextStepAfterLesson(1, sections, quizzes, { videoCompleted: {}, quizPassed: {} });
     expect(step).toEqual({ kind: 'stay' });
+  });
+});
+
+describe('resumeAt', () => {
+  const grant = { durationSeconds: 600, furthestPositionSeconds: 300, lastPositionSeconds: 200, completed: false };
+
+  it('opens where the learner stopped', () => {
+    expect(resumeAt(grant)).toBe(200);
+  });
+
+  it('never opens past what was really watched', () => {
+    expect(resumeAt({ ...grant, lastPositionSeconds: 450 })).toBe(300);
+  });
+
+  it('falls back to the furthest point when no stop position was saved', () => {
+    expect(resumeAt({ ...grant, lastPositionSeconds: 0 })).toBe(300);
+  });
+
+  it('starts over for a finished video, a barely started one, or one stopped at the very end', () => {
+    expect(resumeAt({ ...grant, completed: true })).toBe(0);
+    expect(resumeAt({ ...grant, furthestPositionSeconds: 2, lastPositionSeconds: 2 })).toBe(0);
+    expect(resumeAt({ ...grant, durationSeconds: 203 })).toBe(0);
+  });
+});
+
+describe('nextLesson', () => {
+  const timed = [1, 2, 3, 4].map((id) => ({ id, status: id === 4 ? 'locked' : 'active' }) as SectionView);
+  const quizBySection: Record<number, QuizDef | undefined> = { 2: { id: 'q2', sectionId: 2 } as QuizDef };
+
+  it('continues with the first released lesson not yet finished', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true }, quizPassed: {} });
+    expect(nextLesson(lessons)?.id).toBe(2);
+  });
+
+  it('stays on a lesson whose quiz is still to pass', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true, 2: true }, quizPassed: {} });
+    expect(nextLesson(lessons)?.id).toBe(2);
+    expect(lessons[1].effective).toBe('quiz-required');
+  });
+
+  it('has nothing to continue when every released lesson is done', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true, 2: true, 3: true }, quizPassed: { q2: true } });
+    expect(nextLesson(lessons)).toBeUndefined();
   });
 });

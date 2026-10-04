@@ -124,6 +124,25 @@ class VideoServiceTest {
         PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
         assertThat(grant.completed()).isFalse();
+        assertThat(grant.lastPositionSeconds()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void playbackResumesAtLastPositionButNeverPastFurthestWatched() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
+        com.viralgaraj.lms.domain.VideoProgress vp = com.viralgaraj.lms.domain.VideoProgress.builder().user(user).section(s1).build();
+        vp.setFurthestPositionSeconds(BigDecimal.valueOf(120));
+        vp.setLastPositionSeconds(BigDecimal.valueOf(75));
+        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(vp));
+
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("75");
+
+        // The last position is client-reported: a value past what was really watched is capped.
+        vp.setLastPositionSeconds(BigDecimal.valueOf(500));
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("120");
     }
 
     @Test
