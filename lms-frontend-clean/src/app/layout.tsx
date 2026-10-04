@@ -20,7 +20,9 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className="overflow-hidden">
+      {/* Only clip sideways: auth pages (register, etc.) grow taller than the
+          viewport and must scroll. The dashboard scrolls inside AppShell. */}
+      <body className="overflow-x-hidden">
         {/* Cinematic Aurora background effects */}
         <div className="scene" />
         <div className="bg-grid" />
