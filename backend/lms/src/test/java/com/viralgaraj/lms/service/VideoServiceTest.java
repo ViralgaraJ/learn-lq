@@ -21,7 +21,6 @@ import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
-import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,29 +128,21 @@ class VideoServiceTest {
     }
 
     @Test
-    void playbackResumesWhereTheLearnerStopped() {
+    void playbackResumesAtLastPositionButNeverPastFurthestWatched() {
         Course course = courseStarting(LocalDate.now().minusDays(30));
         Section s1 = course.getSections().get(0);
         baseStubs(course, 1, s1);
         when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(VideoProgress.builder()
-                .user(user).section(s1).furthestPositionSeconds(new BigDecimal("40"))
-                .lastPositionSeconds(new BigDecimal("25")).build()));
+        com.viralgaraj.lms.domain.VideoProgress vp = com.viralgaraj.lms.domain.VideoProgress.builder().user(user).section(s1).build();
+        vp.setFurthestPositionSeconds(BigDecimal.valueOf(120));
+        vp.setLastPositionSeconds(BigDecimal.valueOf(75));
+        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(vp));
 
-        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("25");
-    }
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("75");
 
-    @Test
-    void playbackNeverResumesPastWhatWasWatched() {
-        Course course = courseStarting(LocalDate.now().minusDays(30));
-        Section s1 = course.getSections().get(0);
-        baseStubs(course, 1, s1);
-        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(VideoProgress.builder()
-                .user(user).section(s1).furthestPositionSeconds(new BigDecimal("30"))
-                .lastPositionSeconds(new BigDecimal("90")).build()));
-
-        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("30");
+        // The last position is client-reported: a value past what was really watched is capped.
+        vp.setLastPositionSeconds(BigDecimal.valueOf(500));
+        assertThat(videoService.playback(user.getId(), "c", 1).lastPositionSeconds()).isEqualByComparingTo("120");
     }
 
     @Test

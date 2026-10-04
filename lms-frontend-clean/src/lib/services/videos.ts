@@ -7,9 +7,9 @@ export interface PlaybackGrant {
   manifestUrl: string;
   durationSeconds: number | null;
   furthestPositionSeconds: number;
+  /** Where the learner last stopped (never past furthest). */
+  lastPositionSeconds: number;
   completed: boolean;
-  /** Where the learner last stopped (never past furthest); playback resumes here. */
-  lastPositionSeconds?: number | null;
 }
 
 /** Admin/HR review of a lesson video: no gating, nothing recorded. Admins may fast-forward. */
@@ -41,7 +41,7 @@ export interface AssetStatus {
 export interface VideoApi {
   /** Authorize playback for a lesson. Throws ApiError(404) when the lesson has no uploaded video asset. */
   playback(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
-  /** `keepalive` lets the request finish while the page is closing. */
+  /** `keepalive`: still delivered if the page is closing (pagehide). */
   heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
   /** Admin/HR: watch a lesson for review. HR gets 404 for lessons outside their company's curriculum. */
   review(courseSlug: string, sectionId: number): Promise<ReviewGrant>;

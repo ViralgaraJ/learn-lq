@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import type { SectionView } from '@/data/courses';
 import type { QuizDef } from '@/data/quizzes';
 
-import { lessonStates, nextLesson, nextStepAfterLesson, resumePoint } from './lessonFlow';
+import { lessonStates, nextLesson, nextStepAfterLesson, resumeAt } from './lessonFlow';
 
 const sections = [
   { id: 1, status: 'done' as const },
@@ -44,23 +44,25 @@ describe('nextStepAfterLesson', () => {
   });
 });
 
-describe('resumePoint', () => {
-  it('resumes where the learner stopped', () => {
-    expect(resumePoint({ lastPositionSeconds: 25, furthestPositionSeconds: 40, durationSeconds: 120 })).toBe(25);
+describe('resumeAt', () => {
+  const grant = { durationSeconds: 600, furthestPositionSeconds: 300, lastPositionSeconds: 200, completed: false };
+
+  it('opens where the learner stopped', () => {
+    expect(resumeAt(grant)).toBe(200);
   });
 
-  it('never resumes past what was watched', () => {
-    expect(resumePoint({ lastPositionSeconds: 90, furthestPositionSeconds: 30, durationSeconds: 120 })).toBe(30);
+  it('never opens past what was really watched', () => {
+    expect(resumeAt({ ...grant, lastPositionSeconds: 450 })).toBe(300);
   });
 
-  it('starts over once the end was reached', () => {
-    expect(resumePoint({ lastPositionSeconds: 120, furthestPositionSeconds: 120, durationSeconds: 120 })).toBe(0);
-    expect(resumePoint({ lastPositionSeconds: 119.5, furthestPositionSeconds: 120, durationSeconds: 120 })).toBe(0);
+  it('falls back to the furthest point when no stop position was saved', () => {
+    expect(resumeAt({ ...grant, lastPositionSeconds: 0 })).toBe(300);
   });
 
-  it('starts at the beginning with no saved position', () => {
-    expect(resumePoint({ lastPositionSeconds: null, furthestPositionSeconds: 0, durationSeconds: 120 })).toBe(0);
-    expect(resumePoint({ lastPositionSeconds: 0.4, furthestPositionSeconds: 10, durationSeconds: 120 })).toBe(0);
+  it('starts over for a finished video, a barely started one, or one stopped at the very end', () => {
+    expect(resumeAt({ ...grant, completed: true })).toBe(0);
+    expect(resumeAt({ ...grant, furthestPositionSeconds: 2, lastPositionSeconds: 2 })).toBe(0);
+    expect(resumeAt({ ...grant, durationSeconds: 203 })).toBe(0);
   });
 });
 

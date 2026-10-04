@@ -3,8 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { signOut } from 'next-auth/react';
-import { flushWatchProgress } from '@/lib/watchProgress';
+import { signOutUser } from '@/lib/beforeSignOut';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
   Mail, Settings, ShieldCheck, TrendingUp, Users,
@@ -226,7 +225,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
 
       {/* Sign out */}
       <button
-        onClick={() => { flushWatchProgress().finally(() => signOut({ callbackUrl: '/auth/login' })); }}
+        onClick={() => signOutUser({ callbackUrl: '/auth/login' })}
         className="relative z-10 flex items-center gap-2 border-t border-border px-5 py-3 text-[12px] font-bold uppercase tracking-wider text-rose/60 transition-colors hover:bg-rose/[0.06] hover:text-rose"
       >
         <LogOut size={15} />
