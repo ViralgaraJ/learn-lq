@@ -89,6 +89,8 @@ public class VideoSampleSeeder implements ApplicationRunner {
                 "-f", "lavfi", "-i", "testsrc=duration=20:size=640x360:rate=15",
                 "-f", "lavfi", "-i", "sine=frequency=440:duration=20",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
+                // Keyframe every 2s, as uploads get (see VideoTranscodeService).
+                "-force_key_frames", "expr:gte(t,n_forced*2)", "-sc_threshold", "0",
                 "-c:a", "aac", "-shortest",
                 "-hls_time", "4", "-hls_playlist_type", "vod",
                 "-hls_segment_filename", "seg%d.ts", "master.m3u8");

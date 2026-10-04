@@ -359,7 +359,7 @@ test.describe('Company isolation', () => {
   test('TENANT-011 HR cannot widen lists and analytics with another companyId', async ({ page }) => {
     await as(page, USERS.hrAcme);
     const globex = companyId('Globex');
-    const employees = (await browserFetch(page, `/employees?companyId=${globex}`)).json() as { companyName: string }[];
+    const employees = (await browserFetch(page, `/employees?companyId=${globex}`)).json() as { companyName: string; awaitingApproval?: boolean }[];
     expect(employees.length).toBeGreaterThan(0);
     expect(employees.every((e) => e.companyName === 'Acme Corp')).toBeTruthy();
     for (const path of ['/analytics/org', '/notifications/alerts', '/access-requests']) {
@@ -369,7 +369,8 @@ test.describe('Company isolation', () => {
     }
     const org = (await browserFetch(page, `/analytics/org?companyId=${globex}`)).json() as Record<string, unknown>;
     const total = JSON.stringify(org).match(/"totalEmployees":(\d+)/)?.[1];
-    if (total) expect(Number(total)).toBe(employees.length);
+    // Analytics counts the roster; sign-up requests waiting for approval aren't on it yet.
+    if (total) expect(Number(total)).toBe(employees.filter((e) => !e.awaitingApproval).length);
   });
 
   test('TENANT-012 HR cannot approve another company\'s access request', async ({ page }) => {
