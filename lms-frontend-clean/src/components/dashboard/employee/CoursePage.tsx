@@ -6,15 +6,17 @@ import { useSession } from 'next-auth/react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock, Play, X } from 'lucide-react';
 
 import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing } from '@/components/ui';
-import { buildSectionViews, type Course, type SectionView } from '@/data/courses';
+import type { Course } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
 import type { Presenter } from '@/data/presenters';
 import { presenterApi, progressApi, quizApi, scheduleApi } from '@/lib/services';
-import { addDaysToDate, cn, parseDate } from '@/lib/utils';
+import { cn, parseDate } from '@/lib/utils';
 
 import { SecureVideoPlayer } from './SecureVideoPlayer';
 import { QuizPanel } from './QuizPanel';
-import { nextStepAfterLesson } from './lessonFlow';
+import {
+  courseStartFor, lessonStates, nextLesson, nextStepAfterLesson, timedSections, type LessonState,
+} from './lessonFlow';
 
 export interface CoursePageProps {
   course: Course;
@@ -22,18 +24,7 @@ export interface CoursePageProps {
   startDateOverride?: string;
 }
 
-type Effective = 'locked' | 'active' | 'overdue' | 'quiz-required' | 'done';
-
-interface EView extends SectionView {
-  quiz?: QuizDef;
-  videoDone: boolean;
-  quizPassed: boolean;
-  accessible: boolean;
-  done: boolean;
-  effective: Effective;
-  /** Locked because a prior lesson isn't finished (vs. drip date not reached). */
-  blockedBySequence: boolean;
-}
+type EView = LessonState;
 
 /** Seconds the "Up next" card counts down before the next lesson starts on its own. */
 const UP_NEXT_SECONDS = 5;
@@ -73,7 +64,7 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
       setQuizzes(qs);
       const byId = new Map(allPresenters.map((pr) => [pr.id, pr]));
       setPresenters(course.presenterIds.map((id) => byId.get(id)).filter((pr): pr is Presenter => !!pr));
-      if (sched) setScheduleStart(addDaysToDate(sched.programStartDate, (course.phase - 1) * 7));
+      if (sched) setScheduleStart(courseStartFor(course, sched.programStartDate));
     });
     return () => { active = false; };
   }, [userId, course.slug, course.phase, course.presenterIds]);
@@ -91,44 +82,14 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
     return map;
   }, [quizzes]);
 
-  // Drip timing, ignoring the static `completed` flags (we derive done per-user).
-  const timed = useMemo(
-    () => buildSectionViews(
-      { ...course, sections: course.sections.map((s) => ({ ...s, completed: false })) },
-      new Date(),
-      scheduleStart ? { startDate: scheduleStart } : undefined,
-    ),
-    [course, scheduleStart],
-  );
+  const timed = useMemo(() => timedSections(course, new Date(), scheduleStart), [course, scheduleStart]);
 
-  const eviews: EView[] = useMemo(() => {
-    const out: EView[] = [];
-    let prevDone: boolean = true;
-    for (const v of timed) {
-      const quiz = quizBySection[v.id];
-      const videoDone = !!progress?.videoCompleted[v.id];
-      const quizPassed = quiz ? !!progress?.quizPassed[quiz.id] : true;
-      const dripUnlocked: boolean = v.status !== 'locked';
-      const accessible: boolean = dripUnlocked && prevDone;
-      const done: boolean = accessible && videoDone && quizPassed;
-      let effective: Effective;
-      if (!accessible) effective = 'locked';
-      else if (done) effective = 'done';
-      else if (videoDone && quiz && !quizPassed) effective = 'quiz-required';
-      else effective = v.status === 'overdue' ? 'overdue' : 'active';
-      out.push({
-        ...v, quiz, videoDone, quizPassed, accessible, done, effective,
-        blockedBySequence: dripUnlocked && !prevDone,
-      });
-      prevDone = done;
-    }
-    return out;
-  }, [timed, progress, quizBySection]);
+  const eviews: EView[] = useMemo(() => lessonStates(timed, quizBySection, progress), [timed, progress, quizBySection]);
 
-  // Default selection: first open lesson.
+  // Default selection: the lesson to continue with (where a returning learner left off).
   useEffect(() => {
     if (progress === null) return;
-    const firstOpen = eviews.find((v) => v.accessible && !v.done) ?? eviews.find((v) => v.done) ?? eviews[0];
+    const firstOpen = nextLesson(eviews) ?? eviews.find((v) => v.done) ?? eviews[0];
     setActiveId((prev) => prev ?? firstOpen?.id ?? null);
   }, [progress, eviews]);
 

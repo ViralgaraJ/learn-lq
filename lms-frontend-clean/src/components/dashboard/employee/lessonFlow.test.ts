@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 
-import { nextStepAfterLesson, resumePoint } from './lessonFlow';
+import type { SectionView } from '@/data/courses';
+import type { QuizDef } from '@/data/quizzes';
+
+import { lessonStates, nextLesson, nextStepAfterLesson, resumePoint } from './lessonFlow';
 
 const sections = [
   { id: 1, status: 'done' as const },
@@ -58,5 +61,26 @@ describe('resumePoint', () => {
   it('starts at the beginning with no saved position', () => {
     expect(resumePoint({ lastPositionSeconds: null, furthestPositionSeconds: 0, durationSeconds: 120 })).toBe(0);
     expect(resumePoint({ lastPositionSeconds: 0.4, furthestPositionSeconds: 10, durationSeconds: 120 })).toBe(0);
+  });
+});
+
+describe('nextLesson', () => {
+  const timed = [1, 2, 3, 4].map((id) => ({ id, status: id === 4 ? 'locked' : 'active' }) as SectionView);
+  const quizBySection: Record<number, QuizDef | undefined> = { 2: { id: 'q2', sectionId: 2 } as QuizDef };
+
+  it('continues with the first released lesson not yet finished', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true }, quizPassed: {} });
+    expect(nextLesson(lessons)?.id).toBe(2);
+  });
+
+  it('stays on a lesson whose quiz is still to pass', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true, 2: true }, quizPassed: {} });
+    expect(nextLesson(lessons)?.id).toBe(2);
+    expect(lessons[1].effective).toBe('quiz-required');
+  });
+
+  it('has nothing to continue when every released lesson is done', () => {
+    const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true, 2: true, 3: true }, quizPassed: { q2: true } });
+    expect(nextLesson(lessons)).toBeUndefined();
   });
 });
