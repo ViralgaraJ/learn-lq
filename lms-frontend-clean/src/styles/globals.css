@@ -97,6 +97,22 @@
   /* Form controls */
   select, input, textarea, button { font-family: inherit; }
 
+  /* Browser autofill (a saved email or password) paints the field light blue/white with
+     dark text. Keep the field's own look: Chrome/Edge/Safari can't be told another
+     background, so its change is delayed indefinitely; the text keeps the theme colour.
+     Firefox tints autofilled fields with a filter instead. */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active {
+    -webkit-text-fill-color: theme('colors.text');
+    caret-color: theme('colors.text');
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+  input:autofill {
+    filter: none;
+  }
+
   /* Native dropdown popups ignore the translucent control background and fall
      back to the OS light theme, making the light --text invisible. Force a
      dark scheme and give options a solid background. */
