@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-# Control who can open LearnIQ staging (https://learniq.viralgaraj.com). Only listed IPs get the
-# site; everyone else gets a 403 from Caddy. The list is the ALLOWED_IPS parameter in Parameter
-# Store, and every change is applied on the server straight away.
+# Control who can open LearnIQ staging (https://learniq.viralgaraj.com): everyone, or only listed
+# IPs (the rest get a 403 from Caddy). The list is the ALLOWED_IPS parameter in Parameter Store,
+# and every change is applied on the server straight away.
 #   bash allow-my-ip.sh                      -> allow THIS computer's IP (replaces the old one with the same name)
 #   bash allow-my-ip.sh 112.134.1.2 Kasun    -> allow a teammate's IP (replaces their old one)
 #   bash allow-my-ip.sh --remove Kasun       -> remove a person
 #   bash allow-my-ip.sh --list               -> show who is allowed
+#   bash allow-my-ip.sh --everyone           -> open staging to all IPs (keeps the list)
+#   bash allow-my-ip.sh --only-listed        -> back to listed IPs only
 #   bash allow-my-ip.sh --import-sg          -> one-off: copy the old security-group allow-list
 # A teammate finds their IP at https://checkip.amazonaws.com
 # Needs AWS CLI signed in to Fresh Canvas (aws login). See README.md in this folder.
@@ -18,10 +20,14 @@ current() {  # "me=1.2.3.4,Kasun=5.6.7.8", or nothing
   aws ssm get-parameter --name $PARAM --query Parameter.Value --output text 2>/dev/null || true
 }
 without() {  # the current list minus the person named $1
-  { current | tr ',' '\n' | grep -v -e "^$1=" -e '^$' || true; } | paste -sd, -
+  { current | tr ',' '\n' | grep -v -x -e "$1=.*" -e "$1" -e '' || true; } | paste -sd, -
 }
 list() {
-  echo "Staging allows:"
+  if current | tr ',' '\n' | grep -qx everyone; then
+    echo "Staging is open to EVERYONE. Listed IPs (used after --only-listed):"
+  else
+    echo "Staging allows only:"
+  fi
   current | tr ',' '\n' | sed -n 's/^\(.*\)=\(.*\)$/  \2  \1/p'
 }
 save() {  # store the new list, then apply it on the server
@@ -55,6 +61,10 @@ save() {  # store the new list, then apply it on the server
 
 case "${1:-}" in
   --list) list; exit 0 ;;
+  --everyone)
+    REST=$(without everyone); save "everyone${REST:+,$REST}"; list; exit 0 ;;
+  --only-listed)
+    save "$(without everyone)"; list; exit 0 ;;
   --remove)
     NAME=${2:?name required}
     save "$(without "$NAME")"; list; exit 0 ;;

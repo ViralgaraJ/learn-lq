@@ -49,8 +49,11 @@ To fix forward instead, revert the bad commit on `main`. The normal pipeline the
 
 The security group `sg-034b4cbb679ce8620` leaves ports 80 and 443 open to everyone, because
 Let's Encrypt has to reach the server to issue and renew the certificate. Who gets the site is
-decided by Caddy (`caddy/Caddyfile`): only IPs in the `ALLOWED_IPS` parameter get through, and
-everyone else sees a 403 page. Port 80 only redirects to HTTPS.
+decided by Caddy (`caddy/Caddyfile`) from the `ALLOWED_IPS` parameter. Port 80 only redirects to HTTPS.
+
+Staging is currently **open to everyone** (`ALLOWED_IPS` contains `everyone`). Run
+`bash allow-my-ip.sh --only-listed` to let in only the listed IPs (everyone else sees a 403 page),
+and `bash allow-my-ip.sh --everyone` to open it again.
 
 Use the helper script (it needs the AWS CLI signed in to Fresh Canvas with `aws login`). Each
 change is applied on the server within a few seconds, without a deploy:
@@ -60,16 +63,19 @@ bash allow-my-ip.sh                    # allow this computer's current IP (as "m
 bash allow-my-ip.sh 112.134.1.2 Kasun  # allow a teammate; replaces their previous IP
 bash allow-my-ip.sh --remove Kasun
 bash allow-my-ip.sh --list
+bash allow-my-ip.sh --everyone         # open to all IPs (the list is kept)
+bash allow-my-ip.sh --only-listed      # back to listed IPs only
 ```
 
 A teammate finds their IP at https://checkip.amazonaws.com. Home and mobile IPs change
 from time to time, so if staging shows the 403 page for someone, add their new IP.
 
-`ALLOWED_IPS` is a plain String parameter like `me=112.134.1.2,Kasun=112.134.9.9`. On the server,
-`apply-allowlist.sh` turns it into `caddy/allowlist.caddy` and reloads Caddy.
+`ALLOWED_IPS` is a plain String parameter like `everyone,me=112.134.1.2,Kasun=112.134.9.9`. On the
+server, `apply-allowlist.sh` turns it into `caddy/allowlist.caddy` and reloads Caddy.
 
-The app has demo data (`SEED_ENABLED=true`). Demo logins such as `admin@company.com` /
-`password` work, so keep the allow-list short.
+The app has demo data (`SEED_ENABLED=true`). The demo accounts were seeded with the password
+`password`, and the seeder never resets them, so while staging is public, change the passwords of
+the demo admin (`admin@company.com`) and HR accounts, or deactivate the accounts you don't use.
 
 ### HTTPS
 
