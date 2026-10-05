@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AlertCircle, Eye, EyeOff, Info, Laptop, Loader2, Lock, Mail } from 'lucide-react';
+import { AlertCircle, Info, Laptop, Lock, Mail } from 'lucide-react';
 
+import { Button, Field, Input, PasswordInput } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
   SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, markBrowserSession,
@@ -32,7 +33,6 @@ function lastSeen(iso: string): string {
 export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
@@ -141,19 +141,16 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
 
         {error && <p className="text-[12.5px] font-semibold text-rose">{error}</p>}
 
-        <button
+        <Button
           type="button"
-          disabled={loading || evict.size === 0}
+          size="lg"
+          loading={loading}
+          disabled={evict.size === 0}
           onClick={() => attempt(Array.from(evict))}
-          className={cn(
-            'w-full py-2.5 px-4 rounded-cin-lg font-bold text-sm transition-all duration-200',
-            'bg-gradient-to-r from-cyan to-violet hover:shadow-glow',
-            'text-white disabled:opacity-50 disabled:cursor-not-allowed',
-            'flex items-center justify-center gap-2',
-          )}
+          className="w-full"
         >
-          {loading ? <><Loader2 size={16} className="animate-spin" /> Signing in...</> : 'Sign out selected & sign in'}
-        </button>
+          {loading ? 'Signing in…' : 'Sign out selected & sign in'}
+        </Button>
         <button
           type="button"
           onClick={() => { setLimit(null); setEvict(new Set()); }}
@@ -166,7 +163,7 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-4">
       {notice && (
         <div className="flex gap-3 rounded-cin-lg border border-cyan/30 bg-cyan/10 p-4 text-sm text-cyan animate-fade-slide">
           <Info size={16} className="mt-0.5 flex-shrink-0" />
@@ -181,57 +178,34 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
         </div>
       )}
 
-      {/* Email Field */}
-      <div>
-        <label className="block text-xs font-bold uppercase tracking-wider text-text3 mb-2">
-          Email Address
-        </label>
-        <div className="relative flex items-center">
-          <Mail size={16} className="absolute left-3 text-text3" />
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="w-full bg-cyan-dimmer border border-border rounded-cin-lg pl-10 pr-4 py-2.5 text-text placeholder:text-text3 focus:outline-none focus:border-border2 focus:shadow-glow transition-all"
-            disabled={loading}
-          />
-        </div>
-      </div>
+      <Field label="Email Address" htmlFor="login-email">
+        <Input
+          id="login-email"
+          icon={Mail}
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@example.com"
+          autoComplete="email"
+          disabled={loading}
+        />
+      </Field>
 
-      {/* Password Field */}
-      <div>
-        <div className="flex items-center justify-between mb-2">
-          <label className="block text-xs font-bold uppercase tracking-wider text-text3">
-            Password
-          </label>
-          <Link href="/auth/forgot-password" className="text-xs font-bold text-cyan hover:underline">
-            Forgot?
-          </Link>
-        </div>
-        <div className="relative flex items-center">
-          <Lock size={16} className="absolute left-3 text-text3" />
-          <input
-            type={showPassword ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            autoComplete="current-password"
-            className="w-full bg-cyan-dimmer border border-border rounded-cin-lg pl-10 pr-11 py-2.5 text-text placeholder:text-text3 focus:outline-none focus:border-border2 focus:shadow-glow transition-all"
-            disabled={loading}
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? 'Hide password' : 'Show password'}
-            title={showPassword ? 'Hide password' : 'Show password'}
-            className="absolute right-3 text-text3 hover:text-text"
-            disabled={loading}
-          >
-            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-          </button>
-        </div>
-      </div>
+      <Field
+        label="Password"
+        htmlFor="login-password"
+        aside={<Link href="/auth/forgot-password" className="text-xs font-bold text-cyan hover:underline">Forgot?</Link>}
+      >
+        <PasswordInput
+          id="login-password"
+          icon={Lock}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="••••••••"
+          autoComplete="current-password"
+          disabled={loading}
+        />
+      </Field>
 
       {/* Unticked: the sign-in ends when the browser closes (middleware), and after 12 hours at most (server). */}
       <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-text2">
@@ -245,26 +219,9 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
         Keep me signed in
       </label>
 
-      {/* Sign In Button */}
-      <button
-        type="submit"
-        disabled={loading || !email || !password}
-        className={cn(
-          'w-full py-2.5 px-4 rounded-cin-lg font-bold text-sm transition-all duration-200',
-          'bg-gradient-to-r from-cyan to-violet hover:shadow-glow',
-          'text-white disabled:opacity-50 disabled:cursor-not-allowed',
-          'flex items-center justify-center gap-2',
-        )}
-      >
-        {loading ? (
-          <>
-            <Loader2 size={16} className="animate-spin" />
-            Signing in...
-          </>
-        ) : (
-          'Sign In'
-        )}
-      </button>
+      <Button type="submit" size="lg" loading={loading} disabled={!email || !password} className="mt-2 w-full">
+        {loading ? 'Signing in…' : 'Sign In'}
+      </Button>
 
       {(oauth?.google || oauth?.microsoft) && (
         <>
@@ -273,16 +230,14 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
           </div>
           <div className="space-y-2.5">
             {oauth.google && (
-              <button type="button" onClick={() => signInWith('google')} disabled={loading}
-                className="w-full rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-2.5 text-sm font-bold text-text transition-all hover:border-border2 disabled:opacity-50">
+              <Button type="button" variant="secondary" size="lg" onClick={() => signInWith('google')} disabled={loading} className="w-full">
                 Continue with Google
-              </button>
+              </Button>
             )}
             {oauth.microsoft && (
-              <button type="button" onClick={() => signInWith('azure-ad')} disabled={loading}
-                className="w-full rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-2.5 text-sm font-bold text-text transition-all hover:border-border2 disabled:opacity-50">
+              <Button type="button" variant="secondary" size="lg" onClick={() => signInWith('azure-ad')} disabled={loading} className="w-full">
                 Continue with Microsoft
-              </button>
+              </Button>
             )}
           </div>
         </>

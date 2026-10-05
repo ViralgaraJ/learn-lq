@@ -5,6 +5,8 @@ export interface FieldProps {
   hint?: string;
   error?: string;
   htmlFor?: string;
+  /** Shown at the right end of the label row (e.g. a "Forgot?" link). */
+  aside?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }
@@ -12,13 +14,16 @@ export interface FieldProps {
 /**
  * Form field wrapper: label + control + hint/error.
  */
-export function Field({ label, hint, error, htmlFor, className, children }: FieldProps) {
+export function Field({ label, hint, error, htmlFor, aside, className, children }: FieldProps) {
   return (
     <div className={cn('space-y-1.5', className)}>
       {label && (
-        <label htmlFor={htmlFor} className="block text-[12px] font-bold uppercase tracking-wider text-text2">
-          {label}
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={htmlFor} className="block text-[12px] font-bold uppercase tracking-wider text-text2">
+            {label}
+          </label>
+          {aside}
+        </div>
       )}
       {children}
       {error ? (
