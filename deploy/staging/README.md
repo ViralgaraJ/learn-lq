@@ -5,7 +5,7 @@ Staging runs on one EC2 server in AWS Sydney (`ap-southeast-2`), account
 
 | | |
 |---|---|
-| URL | http://54.253.57.69 (only allow-listed IPs, see [Access](#access)) |
+| URL | http://learniq.viralgaraj.com (Elastic IP `54.253.57.69`; only allow-listed IPs, see [Access](#access)) |
 | Server | EC2 `learniq-staging` (`i-04e53cbaa3e84208b`), t3.small, Amazon Linux 2023, 30 GB gp3 |
 | Stack | `docker-compose.yml` in this folder: Postgres 16, backend, frontend (port 80) |
 | Images | ECR `learniq-backend`, `learniq-frontend`, tagged with the full commit SHA |
@@ -74,30 +74,53 @@ sudo docker compose ps
 sudo docker compose logs --tail 100 backend
 ```
 
+## Domain
+
+`learniq.viralgaraj.com` is a subdomain of `viralgaraj.com`, whose DNS is hosted at LankaHost
+(`dns70-72.lankahost.net`) and edited in cPanel → **Zone Editor**. Records for staging:
+
+| Type | Name | Value |
+|---|---|---|
+| A | `learniq.viralgaraj.com` | `54.253.57.69` |
+| CNAME ×3 | `<token>._domainkey.learniq.viralgaraj.com` | `<token>.dkim.amazonses.com` (SES DKIM, values in SES → Identities) |
+
+Don't create the subdomain with cPanel's **Subdomains** page; that points it at the LankaHost server.
+The site's address is also in Parameter Store as `PUBLIC_URL` (used for NextAuth, CORS and the links
+in emails), so the site only works properly on this domain, not on the bare IP.
+
 ## Email (AWS SES)
 
-The backend sends email over SMTP through Amazon SES in `ap-southeast-2`. Staging runs in
-**sandbox mode** (`MAIL_MODE: sandbox`): only addresses in `MAIL_SANDBOX_ALLOW` are emailed,
-and everyone else (including the demo accounts) is logged as suppressed.
+The backend sends email over SMTP through Amazon SES in `ap-southeast-2`, from
+`LearnIQ <no-reply@learniq.viralgaraj.com>`. The SES domain identity `learniq.viralgaraj.com`
+is verified with Easy DKIM, and the SES account has **production access** (50,000 emails a day,
+14 a second), so recipients don't need to be verified in SES.
+
+Staging runs in **live mode**: every real user is emailed. The seeded demo accounts are marked
+"never email" and are logged as not sent. To limit email to a few addresses again, set
+`MAIL_MODE=sandbox` and `MAIL_SANDBOX_ALLOW` in Parameter Store.
 
 Settings live in Parameter Store next to the other secrets:
 
 | Parameter (`/learniq/staging/…`) | Type | Value |
 |---|---|---|
-| `MAIL_ENABLED` | String | `true` (delete it or set `false` to stop email) |
+| `MAIL_ENABLED` | String | `true` (set `false` to stop all email) |
+| `MAIL_MODE` | String | optional: `live` (default) or `sandbox` |
 | `MAIL_HOST` | String | `email-smtp.ap-southeast-2.amazonaws.com` |
 | `MAIL_PORT` | String | `587` |
-| `MAIL_USERNAME` | String | SES SMTP username |
+| `MAIL_USERNAME` | String | SES SMTP username (access key ID of IAM user `learniq-staging-ses-smtp`) |
 | `MAIL_PASSWORD` | SecureString | SES SMTP password |
-| `MAIL_FROM` | String | e.g. `LearnIQ <no-reply@example.com>`, on a verified SES identity |
-| `MAIL_SANDBOX_ALLOW` | String | comma-separated addresses or `@domains` that may be emailed |
+| `MAIL_FROM` | String | `LearnIQ <no-reply@learniq.viralgaraj.com>` |
+| `MAIL_SANDBOX_ALLOW` | String | only used in sandbox mode: comma-separated addresses or `@domains` |
 
-While the SES account is itself in the SES sandbox, every recipient must also be a verified
-identity in SES, and SES allows 200 emails a day at 1 per second.
+The IAM user `learniq-staging-ses-smtp` has one inline policy, `AmazonSesSendingAccess`, which allows
+only `ses:SendRawEmail`. The organisation's service control policy blocks the IAM console's policy
+validation, so change that policy with `aws iam put-user-policy` in CloudShell.
 
-After changing a parameter, run **Deploy staging** by hand with the deployed commit SHA so
+After changing a parameter, run **Deploy staging** by hand (leave **image_tag** empty) so
 `deploy.sh` rewrites `/opt/learniq/.env` and restarts the backend. Delivery results show in
-Admin → Email alerts, and in `sudo docker compose logs backend | grep -i mail` on the server.
+Admin → Email alerts → **Email log**, and in `sudo docker compose logs backend | grep -i mail` on the
+server. A `535 Authentication Credentials Invalid` error there means `MAIL_USERNAME` or
+`MAIL_PASSWORD` is wrong.
 
 ## Backups and restore
 
