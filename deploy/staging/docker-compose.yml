@@ -38,16 +38,17 @@ services:
       SEED_ENABLED: "true"
       # Email goes out through AWS SES over SMTP. The MAIL_* values come from
       # Parameter Store; without MAIL_ENABLED=true there, nothing is sent.
-      # Sandbox mode: only MAIL_SANDBOX_ALLOW addresses/@domains are emailed.
+      # live = every real user is emailed (demo accounts never are). Set
+      # MAIL_MODE=sandbox in Parameter Store to email only MAIL_SANDBOX_ALLOW.
       MAIL_ENABLED: ${MAIL_ENABLED:-false}
-      MAIL_MODE: sandbox
+      MAIL_MODE: ${MAIL_MODE:-live}
       MAIL_SANDBOX_ALLOW: ${MAIL_SANDBOX_ALLOW:-}
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_USERNAME: ${MAIL_USERNAME:-}
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-LearnIQ <no-reply@learniq.local>}
-      # SES sandbox accounts may send at most 1 email per second.
+      # SES allows 14 emails per second on this account; this stays well under it.
       MAIL_MAX_PER_MINUTE: ${MAIL_MAX_PER_MINUTE:-30}
       APP_TIMEZONE: Asia/Colombo
       # Course videos in real S3, using the EC2 instance role (no stored keys).
