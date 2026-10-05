@@ -1,8 +1,10 @@
 # Staging stack on the single EC2 host (ap-southeast-2). Same shape as the
 # root docker-compose.yml, but images come from ECR (tagged with the commit SHA)
 # and secrets come from /opt/learniq/.env, which deploy.sh writes from SSM
-# Parameter Store. Only the frontend is reachable from outside (port 80); the
-# browser talks to the backend through the frontend's /api/backend proxy.
+# Parameter Store. Only Caddy is reachable from outside (ports 80/443): it serves
+# HTTPS with a Let's Encrypt certificate, lets in only allow-listed IPs, and
+# proxies to the frontend. The browser talks to the backend through the
+# frontend's /api/backend proxy.
 name: learniq
 
 services:
@@ -71,12 +73,32 @@ services:
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?}
       BACKEND_INTERNAL_URL: http://backend:8080
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    # Only Caddy (and health checks on the host) reach the frontend directly.
     ports:
-      - "80:3000"
+      - "127.0.0.1:3000:3000"
     depends_on:
       backend:
         condition: service_healthy
     mem_limit: 384m
 
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    # Host networking, so Caddy sees each visitor's real IP for the allow-list.
+    network_mode: host
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?}
+    volumes:
+      # Caddyfile from this folder, plus allowlist.caddy written by apply-allowlist.sh.
+      - ./caddy:/etc/caddy:ro
+      # Certificates and the ACME account; keep them across restarts.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    mem_limit: 128m
+
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:

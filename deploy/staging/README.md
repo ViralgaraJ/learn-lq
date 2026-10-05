@@ -5,9 +5,9 @@ Staging runs on one EC2 server in AWS Sydney (`ap-southeast-2`), account
 
 | | |
 |---|---|
-| URL | http://learniq.viralgaraj.com (Elastic IP `54.253.57.69`; only allow-listed IPs, see [Access](#access)) |
+| URL | https://learniq.viralgaraj.com (Elastic IP `54.253.57.69`; only allow-listed IPs, see [Access](#access)) |
 | Server | EC2 `learniq-staging` (`i-04e53cbaa3e84208b`), t3.small, Amazon Linux 2023, 30 GB gp3 |
-| Stack | `docker-compose.yml` in this folder: Postgres 16, backend, frontend (port 80) |
+| Stack | `docker-compose.yml` in this folder: Postgres 16, backend, frontend, Caddy (HTTPS on 443, redirect on 80) |
 | Images | ECR `learniq-backend`, `learniq-frontend`, tagged with the full commit SHA |
 | Secrets | SSM Parameter Store `/learniq/staging/*` (DB password, JWT, NextAuth, internal API key) |
 | Videos | S3 `learniq-staging-videos-901486127334` (private, streamed through the backend) |
@@ -22,8 +22,9 @@ PR merged to main
   -> Deploy staging    (copy this folder to S3, run deploy.sh on the server via SSM)
 ```
 
-`deploy.sh` runs on the server. It writes `/opt/learniq/.env` from Parameter Store, runs
-`docker compose pull` and `up -d`, and waits until `http://localhost/` answers. If the site doesn't
+`deploy.sh` runs on the server. It writes `/opt/learniq/.env` from Parameter Store, writes
+`caddy/allowlist.caddy` from `ALLOWED_IPS`, runs `docker compose pull` and `up -d`, reloads Caddy, and waits until
+`http://localhost/` answers. If the site doesn't
 come up, the workflow fails and prints the backend and frontend logs. No SSH port is open.
 
 The deployed commit is in `/opt/learniq/deployed-tag` on the server, and in the
@@ -46,21 +47,42 @@ To fix forward instead, revert the bad commit on `main`. The normal pipeline the
 
 ## Access
 
-Port 80 only accepts IPs listed in security group `sg-034b4cbb679ce8620`. Use the helper
-script (it needs the AWS CLI signed in to Fresh Canvas with `aws login`):
+The security group `sg-034b4cbb679ce8620` leaves ports 80 and 443 open to everyone, because
+Let's Encrypt has to reach the server to issue and renew the certificate. Who gets the site is
+decided by Caddy (`caddy/Caddyfile`) from the `ALLOWED_IPS` parameter. Port 80 only redirects to HTTPS.
+
+Staging is currently **open to everyone** (`ALLOWED_IPS` contains `everyone`). Run
+`bash allow-my-ip.sh --only-listed` to let in only the listed IPs (everyone else sees a 403 page),
+and `bash allow-my-ip.sh --everyone` to open it again.
+
+Use the helper script (it needs the AWS CLI signed in to Fresh Canvas with `aws login`). Each
+change is applied on the server within a few seconds, without a deploy:
 
 ```bash
 bash allow-my-ip.sh                    # allow this computer's current IP (as "me")
 bash allow-my-ip.sh 112.134.1.2 Kasun  # allow a teammate; replaces their previous IP
 bash allow-my-ip.sh --remove Kasun
 bash allow-my-ip.sh --list
+bash allow-my-ip.sh --everyone         # open to all IPs (the list is kept)
+bash allow-my-ip.sh --only-listed      # back to listed IPs only
 ```
 
 A teammate finds their IP at https://checkip.amazonaws.com. Home and mobile IPs change
-from time to time, so if staging stops loading for someone, add their new IP.
+from time to time, so if staging shows the 403 page for someone, add their new IP.
 
-The app has demo data (`SEED_ENABLED=true`). Demo logins such as `admin@company.com` /
-`password` work, so keep the allow-list short.
+`ALLOWED_IPS` is a plain String parameter like `everyone,me=112.134.1.2,Kasun=112.134.9.9`. On the
+server, `apply-allowlist.sh` turns it into `caddy/allowlist.caddy` and reloads Caddy.
+
+The app has demo data (`SEED_ENABLED=true`). The demo accounts were seeded with the password
+`password`, and the seeder never resets them, so while staging is public, change the passwords of
+the demo admin (`admin@company.com`) and HR accounts, or deactivate the accounts you don't use.
+
+### HTTPS
+
+Caddy gets the certificate for the host name in `PUBLIC_URL` (which must be
+`https://learniq.viralgaraj.com`) and renews it by itself. The certificate lives in the
+`caddy_data` Docker volume. If it can't be issued, `sudo docker compose logs caddy` on the server
+says why; usually port 80 or 443 is closed in the security group, or the DNS A record is wrong.
 
 ## Shell on the server
 
@@ -85,8 +107,9 @@ sudo docker compose logs --tail 100 backend
 | CNAME ×3 | `<token>._domainkey.learniq.viralgaraj.com` | `<token>.dkim.amazonses.com` (SES DKIM, values in SES → Identities) |
 
 Don't create the subdomain with cPanel's **Subdomains** page; that points it at the LankaHost server.
-The site's address is also in Parameter Store as `PUBLIC_URL` (used for NextAuth, CORS and the links
-in emails), so the site only works properly on this domain, not on the bare IP.
+The site's address is also in Parameter Store as `PUBLIC_URL` (`https://learniq.viralgaraj.com`, used
+for NextAuth, CORS, the links in emails and Caddy's certificate), so the site only works on this domain.
+Opening the bare IP redirects to it.
 
 ## Email (AWS SES)
 

@@ -18,11 +18,24 @@ umask 077
     --query 'Parameters[].[Name,Value]' --output text \
     | awk -F'\t' '{ sub(".*/", "", $1); print $1 "=" $2 }'
 } > .env.new
+# Caddy serves the host name in PUBLIC_URL, which must be https://<domain>.
+PUBLIC_URL=$(grep '^PUBLIC_URL=' .env.new | cut -d= -f2-)
+[[ "$PUBLIC_URL" =~ ^https://([a-z0-9.-]+)/?$ ]] \
+  || { echo "PUBLIC_URL must look like https://learniq.example.com, got: $PUBLIC_URL" >&2; exit 1; }
+echo "SITE_DOMAIN=${BASH_REMATCH[1]}" >> .env.new
 mv .env.new .env
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null
 docker compose pull --quiet
+bash apply-allowlist.sh
 docker compose up -d --remove-orphans
+# Pick up a changed Caddyfile without restarting Caddy (a no-op when nothing changed).
+# A Caddy that has just started may need a few seconds before it takes a reload.
+for i in 1 2 3 4 5 6; do
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile && break
+  [ "$i" = 6 ] && { echo "Caddy did not accept the Caddyfile" >&2; docker compose logs --tail 40 caddy; exit 1; }
+  sleep 5
+done
 
 # Wait for the site to answer through the frontend (backend must be healthy first).
 for _ in $(seq 1 60); do
@@ -37,5 +50,5 @@ for _ in $(seq 1 60); do
 done
 echo "Site did not come up after deploying $IMAGE_TAG" >&2
 docker compose ps
-docker compose logs --tail 80 backend frontend
+docker compose logs --tail 80 backend frontend caddy
 exit 1
