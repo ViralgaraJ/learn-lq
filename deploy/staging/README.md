@@ -74,6 +74,31 @@ sudo docker compose ps
 sudo docker compose logs --tail 100 backend
 ```
 
+## Email (AWS SES)
+
+The backend sends email over SMTP through Amazon SES in `ap-southeast-2`. Staging runs in
+**sandbox mode** (`MAIL_MODE: sandbox`): only addresses in `MAIL_SANDBOX_ALLOW` are emailed,
+and everyone else (including the demo accounts) is logged as suppressed.
+
+Settings live in Parameter Store next to the other secrets:
+
+| Parameter (`/learniq/staging/…`) | Type | Value |
+|---|---|---|
+| `MAIL_ENABLED` | String | `true` (delete it or set `false` to stop email) |
+| `MAIL_HOST` | String | `email-smtp.ap-southeast-2.amazonaws.com` |
+| `MAIL_PORT` | String | `587` |
+| `MAIL_USERNAME` | String | SES SMTP username |
+| `MAIL_PASSWORD` | SecureString | SES SMTP password |
+| `MAIL_FROM` | String | e.g. `LearnIQ <no-reply@example.com>`, on a verified SES identity |
+| `MAIL_SANDBOX_ALLOW` | String | comma-separated addresses or `@domains` that may be emailed |
+
+While the SES account is itself in the SES sandbox, every recipient must also be a verified
+identity in SES, and SES allows 200 emails a day at 1 per second.
+
+After changing a parameter, run **Deploy staging** by hand with the deployed commit SHA so
+`deploy.sh` rewrites `/opt/learniq/.env` and restarts the backend. Delivery results show in
+Admin → Email alerts, and in `sudo docker compose logs backend | grep -i mail` on the server.
+
 ## Backups and restore
 
 A nightly `pg_dump` runs at 19:30 UTC (01:00 Sri Lanka) and goes to
