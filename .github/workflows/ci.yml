@@ -144,7 +144,21 @@ jobs:
 
       # Build only (no push) to prove the Dockerfiles still work. Layer cache is
       # kept in GitHub Actions cache so repeat builds are fast.
-      - name: Build ${{ matrix.image }} image
+      - name: Build ${{ matrix.image }} image (attempt 1)
+        id: build-image-attempt-1
+        continue-on-error: true
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          push: false
+          build-args: |
+            NEXT_PUBLIC_USE_BACKEND=true
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+      - name: Build ${{ matrix.image }} image (retry)
+        if: steps.build-image-attempt-1.outcome == 'failure'
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
