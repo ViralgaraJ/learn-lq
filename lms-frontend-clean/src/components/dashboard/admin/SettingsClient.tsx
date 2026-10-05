@@ -218,7 +218,7 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
             <div className="text-[13.5px] font-bold text-text">Allow self-registration</div>
             <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
               {saved.selfRegistrationEnabled
-                ? 'People with a registered company email can request access. HR or an admin still has to approve each request.'
+                ? 'Anyone can request access with their email address. HR or an admin still has to approve each request.'
                 : 'The sign-up page is closed. New accounts can only be created by invitation, CSV import or an administrator.'}
             </p>
           </div>

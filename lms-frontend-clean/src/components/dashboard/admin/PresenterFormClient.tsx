@@ -200,7 +200,7 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
                   <Field label="Label" error={errors.socials?.[idx]?.label?.message}>
                     <Input placeholder="@handle or domain" {...register(`socials.${idx}.label` as const)} />
                   </Field>
-                  <Field label="URL / mailto" hint={currentKind === 'email' ? 'e.g. mailto:jane@company.com' : undefined} error={errors.socials?.[idx]?.href?.message}>
+                  <Field label="URL / mailto" hint={currentKind === 'email' ? 'e.g. mailto:jane@example.com' : undefined} error={errors.socials?.[idx]?.href?.message}>
                     <Input icon={Icon} placeholder="https://… or mailto:…" invalid={!!errors.socials?.[idx]?.href} {...register(`socials.${idx}.href` as const)} />
                   </Field>
                   <IconButton type="button" aria-label="Remove link" onClick={() => socialArray.remove(idx)}

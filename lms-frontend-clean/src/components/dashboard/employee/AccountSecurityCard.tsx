@@ -199,7 +199,7 @@ function EmailCard({ email, initialPendingEmail }: { email: string; initialPendi
       <form onSubmit={onSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="New email address" htmlFor={`${id}-email`}>
           <Input id={`${id}-email`} type="email" autoComplete="email" required
-            value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@company.com" />
+            value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="you@example.com" />
         </Field>
         <Field label="Current password" htmlFor={`${id}-password`}>
           <PasswordInput id={`${id}-password`} autoComplete="current-password" required

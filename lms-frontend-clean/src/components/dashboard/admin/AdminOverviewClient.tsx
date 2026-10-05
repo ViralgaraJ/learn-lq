@@ -128,7 +128,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
   if (requests > 0) attention.push({
     key: 'requests', icon: UserPlus, tone: 'amber',
     title: `${plural(requests, 'access request')} waiting`,
-    detail: 'People asked to join with their work email.',
+    detail: 'People asked to join and are waiting for approval.',
     href: '/dashboard/admin/users?filter=requests', cta: 'Review',
   });
   if (org.atRisk > 0) attention.push({

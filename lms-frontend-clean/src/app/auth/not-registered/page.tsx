@@ -34,7 +34,7 @@ export default function NotRegisteredPage() {
               <div>
                 <p className="text-xs font-extrabold text-text">Need access?</p>
                 <p className="mt-1 text-xs font-medium leading-relaxed text-text2">
-                  Contact your administrator or HR team and provide your work email address.
+                  Contact your administrator or HR team and provide your email address.
                   They will register you and you can then sign in.
                 </p>
               </div>
