@@ -589,7 +589,7 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
           <div className="rounded-cin-lg border border-amber/30 bg-amber/[0.07] p-4 text-[13px] font-medium leading-relaxed text-text2">
             <p className="mb-1 font-extrabold text-amber">Access request</p>
             {user.fullName} asked to join <strong className="text-text">{user.companyName ?? 'this company'}</strong> using
-            their work email. Approving sends them a link to set their password; rejecting deactivates the request.
+            their email address. Approving sends them a link to set their password; rejecting deactivates the request.
           </div>
         )}
 
@@ -825,7 +825,7 @@ function RegisterUserDrawer({ open, onClose, onCreated }: {
         </Field>
 
         <Field label="Email" error={errors.email?.message}>
-          <Input icon={Mail} type="email" placeholder="john.doe@company.com" invalid={!!errors.email} {...register('email')} />
+          <Input icon={Mail} type="email" placeholder="john.doe@example.com" invalid={!!errors.email} {...register('email')} />
         </Field>
 
         <Field label="Company" error={errors.companyId?.message}>
@@ -850,7 +850,7 @@ function RegisterUserDrawer({ open, onClose, onCreated }: {
   );
 }
 
-const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@company.com,Engineering,2026-01-15\n';
+const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@example.com,Engineering,2026-01-15\n';
 
 function downloadCsvTemplate() {
   const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv' });

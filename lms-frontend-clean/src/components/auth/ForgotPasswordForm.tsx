@@ -64,7 +64,7 @@ export function ForgotPasswordForm() {
         <div className="relative flex items-center">
           <Mail size={16} className="absolute left-3 text-text3" />
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@company.com" className={INPUT} disabled={loading} autoFocus />
+            placeholder="you@example.com" className={INPUT} disabled={loading} autoFocus />
         </div>
       </div>
 

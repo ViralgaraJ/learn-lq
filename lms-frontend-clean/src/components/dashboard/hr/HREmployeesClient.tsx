@@ -392,7 +392,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
         <div className="space-y-4 px-6 py-5">
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
           <Field label="Full name"><Input placeholder="Jane Smith" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
-          <Field label="Work email"><Input type="email" placeholder="jane@company.com" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Email"><Input type="email" placeholder="jane@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Department">
               <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -415,7 +415,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   );
 }
 
-const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@company.com,Engineering,2026-01-15\n';
+const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@example.com,Engineering,2026-01-15\n';
 
 function downloadCsvTemplate() {
   const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv' });
