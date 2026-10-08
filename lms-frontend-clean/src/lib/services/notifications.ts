@@ -27,6 +27,31 @@ export interface NotificationApi {
   listAlerts(companyId?: string, limit?: number, opts?: { background?: boolean }): Promise<DeadlineAlert[]>;
   /** The most urgent alerts plus totals for all of them (for large companies). */
   pageAlerts(companyId?: string, limit?: number): Promise<AlertPage>;
+  /** HR / admin: overdue and due-soon totals with the worst departments or companies. */
+  alertSummary(opts?: { background?: boolean }): Promise<AlertSummary>;
+}
+
+export interface AlertGroup {
+  id: string;
+  name: string;
+  overdueLessons: number;
+  overdueEmployees: number;
+}
+
+/** Totals behind the HR / admin bell: a couple of summary items a day, not one per lesson. */
+export interface AlertSummary {
+  /** The day the counts are for (yyyy-mm-dd). */
+  asOf: string;
+  overdueLessons: number;
+  overdueEmployees: number;
+  /** Lessons that became overdue today. */
+  newlyOverdueLessons: number;
+  dueSoonLessons: number;
+  dueSoonEmployees: number;
+  dueSoonDays: number;
+  groupedBy: 'department' | 'company';
+  /** Most employees overdue first, at most five. */
+  topGroups: AlertGroup[];
 }
 
 export interface AlertPage {
@@ -78,6 +103,12 @@ const local: NotificationApi = {
   async pageAlerts() {
     return { items: [], total: 0, overdue: 0, dueSoon: 0 };
   },
+  async alertSummary() {
+    return {
+      asOf: new Date().toISOString().slice(0, 10), overdueLessons: 0, overdueEmployees: 0, newlyOverdueLessons: 0,
+      dueSoonLessons: 0, dueSoonEmployees: 0, dueSoonDays: 3, groupedBy: 'department', topGroups: [],
+    };
+  },
 };
 
 const remote: NotificationApi = {
@@ -96,6 +127,8 @@ const remote: NotificationApi = {
   listAlerts: (companyId, limit, opts) =>
     http<DeadlineAlert[]>(`/notifications/alerts${alertQuery(companyId, limit)}`, opts?.background ? backgroundRequest() : undefined),
   pageAlerts: (companyId, limit) => http<AlertPage>(`/notifications/alerts/page${alertQuery(companyId, limit)}`),
+  alertSummary: (opts) =>
+    http<AlertSummary>('/notifications/alerts/summary', opts?.background ? backgroundRequest() : undefined),
 };
 
 export const notificationApi: NotificationApi = USE_HTTP ? remote : local;
