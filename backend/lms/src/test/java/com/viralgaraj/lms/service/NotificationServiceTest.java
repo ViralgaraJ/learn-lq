@@ -74,6 +74,43 @@ class NotificationServiceTest {
     }
 
     @Test
+    void newUserSeesOnlyLaterBroadcastsAndAWelcomeDatedTheDayTheyJoined() {
+        Instant joined = Instant.parse("2026-10-01T09:00:00Z");
+        com.viralgaraj.lms.domain.User sandaru = Fixtures.employee(acme, "Sandaru Wagachchi");
+        sandaru.setCreatedAt(joined);
+        TestSecurity.asEmployee(sandaru.getId(), acme.getId());
+        when(userRepository.findById(sandaru.getId())).thenReturn(java.util.Optional.of(sandaru));
+        Broadcast later = Broadcast.builder().id(UUID.randomUUID()).title("Later").message("m")
+                .audience(Audience.all).sentAt(joined.plusSeconds(3600)).build();
+        Broadcast sameMoment = Broadcast.builder().id(UUID.randomUUID()).title("Same moment").message("m")
+                .audience(Audience.employees).sentAt(joined).build();
+        Broadcast before = Broadcast.builder().id(UUID.randomUUID()).title("Before").message("m")
+                .audience(Audience.all).sentAt(joined.minusSeconds(60)).build();
+        when(broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(acme.getId()))
+                .thenReturn(List.of(later, sameMoment, before));
+
+        List<BroadcastResponse> out = notificationService.listBroadcasts(null);
+
+        assertThat(out).extracting(BroadcastResponse::title)
+                .containsExactly("Later", "Same moment", "Welcome to LearnIQ, Sandaru!");
+        assertThat(out.get(2)).satisfies(w -> {
+            assertThat(w.id()).isEqualTo("welcome-" + sandaru.getId());
+            assertThat(w.sentAt()).isEqualTo(joined);
+            assertThat(w.audience()).isEqualTo(Audience.all);
+        });
+    }
+
+    @Test
+    void adminStillSeesBroadcastsSentBeforeTheyJoinedAndNoWelcome() {
+        TestSecurity.asAdmin();
+        Broadcast old = saved(Broadcast.builder().title("Old").message("m").audience(Audience.all).build());
+        old.setSentAt(Instant.parse("2020-01-01T00:00:00Z"));
+        when(broadcastRepository.findAllByOrderBySentAtDesc()).thenReturn(List.of(old));
+
+        assertThat(notificationService.listBroadcasts(null)).extracting(BroadcastResponse::title).containsExactly("Old");
+    }
+
+    @Test
     void adminSeesEverythingWithRecipientCounts() {
         TestSecurity.asAdmin();
         Broadcast hr = saved(Broadcast.builder().company(acme).title("HR").message("m").audience(Audience.hr).build());

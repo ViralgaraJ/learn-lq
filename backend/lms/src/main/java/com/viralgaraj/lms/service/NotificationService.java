@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,7 +35,8 @@ public class NotificationService {
 
     /**
      * Broadcasts visible to the caller: their company's messages plus global
-     * ones. ADMIN sees everything (optionally narrowed to one {@code companyId}).
+     * ones sent since their account was created, then a welcome note dated that day.
+     * ADMIN sees everything (optionally narrowed to one {@code companyId}).
      */
     @Transactional(readOnly = true)
     public List<BroadcastResponse> listBroadcasts(UUID companyId) {
@@ -42,12 +45,34 @@ public class NotificationService {
                 ? broadcastRepository.findAllByOrderBySentAtDesc()
                 : broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(scope);
         boolean admin = SecurityUtils.isAdmin();
-        Role role = admin ? null : SecurityUtils.currentPrincipal().role();
-        return broadcasts.stream()
-                // Admins manage everything; everyone else only sees messages meant for their role.
-                .filter(b -> admin || reaches(b.getAudience(), role))
-                .map(b -> toResponse(b, admin ? reach(b.getAudience(), companyIdOf(b)) : 0))
-                .toList();
+        if (admin) {
+            // Admins manage everything, including messages sent before they joined.
+            return broadcasts.stream().map(b -> toResponse(b, reach(b.getAudience(), companyIdOf(b)))).toList();
+        }
+        Role role = SecurityUtils.currentPrincipal().role();
+        User me = userRepository.findById(SecurityUtils.currentPrincipal().userId()).orElse(null);
+        Instant joined = me != null ? me.getCreatedAt() : null;
+        List<BroadcastResponse> out = new ArrayList<>(broadcasts.stream()
+                // Only messages meant for their role, sent since their account was created.
+                .filter(b -> reaches(b.getAudience(), role))
+                .filter(b -> joined == null || b.getSentAt() == null || !b.getSentAt().isBefore(joined))
+                .map(b -> toResponse(b, 0))
+                .toList());
+        if (joined != null) {
+            // Newest first, so the welcome note dated the day they joined goes last.
+            out.add(welcome(me, joined));
+        }
+        return out;
+    }
+
+    /** A personal welcome, shown to every user as if sent the moment their account was created. */
+    private static BroadcastResponse welcome(User user, Instant joined) {
+        String name = user.getFullName() == null || user.getFullName().isBlank()
+                ? "" : ", " + user.getFullName().trim().split("\\s+")[0];
+        return new BroadcastResponse("welcome-" + user.getId(), "Welcome to LearnIQ" + name + "!",
+                "Your account is ready. Your courses and their due dates are on your dashboard, "
+                        + "and announcements from your team will show up here.",
+                Audience.all, joined, null, null, null, 0, false, 0, 0);
     }
 
     private static boolean reaches(Audience audience, Role role) {
