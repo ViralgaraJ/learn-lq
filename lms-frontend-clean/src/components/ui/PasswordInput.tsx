@@ -23,7 +23,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, Omit<InputProps, 'type
             title={visible ? 'Hide password' : 'Show password'}
             className="-mr-1 flex-shrink-0 rounded p-1 text-text3 transition-colors hover:text-cyan focus-visible:outline-none focus-visible:text-cyan"
           >
-            {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+            {visible ? <Eye size={16} /> : <EyeOff size={16} />}
           </button>
         }
       />
