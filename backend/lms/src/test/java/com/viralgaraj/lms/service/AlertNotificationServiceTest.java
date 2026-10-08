@@ -143,4 +143,94 @@ class AlertNotificationServiceTest {
         stubEmployee(emp, LocalDate.now().minusDays(30), Fixtures.course("c", 1, null, 3));
         assertThat(service.alertsForCurrentUser(null)).isNotEmpty();
     }
+
+    /** An employee in {@code dept} whose single course started {@code daysAgo} days ago, nothing done. */
+    private User employeeIn(Company company, com.viralgaraj.lms.domain.Department dept, String name,
+                            int daysAgo, Course course) {
+        User u = Fixtures.employee(company, name);
+        u.setDepartment(dept);
+        stubEmployee(u, LocalDate.now().minusDays(daysAgo), course);
+        return u;
+    }
+
+    @Test
+    void hrSummaryCountsOverdueAndDueSoonAndNamesTheWorstDepartments() {
+        Course course = Fixtures.course("c", 1, null, 3);
+        var eng = Fixtures.department(acme, "Engineering");
+        var sales = Fixtures.department(acme, "Sales");
+        // Lesson 1's deadline is start + 7: 30 days ago -> overdue, 8 days ago -> overdue since today,
+        // 5 days ago -> due in 2 days.
+        List<User> staff = List.of(
+                employeeIn(acme, eng, "Ana", 30, course),
+                employeeIn(acme, eng, "Ben", 8, course),
+                employeeIn(acme, sales, "Cal", 30, course),
+                employeeIn(acme, sales, "Dee", 5, course));
+        TestSecurity.asHr(acme.getId());
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE)).thenReturn(staff);
+
+        var summary = service.summary(null);
+
+        assertThat(summary.overdueLessons()).isEqualTo(3);
+        assertThat(summary.overdueEmployees()).isEqualTo(3);
+        assertThat(summary.newlyOverdueLessons()).isEqualTo(1);
+        assertThat(summary.dueSoonLessons()).isEqualTo(1);
+        assertThat(summary.dueSoonEmployees()).isEqualTo(1);
+        assertThat(summary.groupedBy()).isEqualTo("department");
+        assertThat(summary.topGroups()).extracting(g -> g.name() + ":" + g.overdueEmployees())
+                .containsExactly("Engineering:2", "Sales:1");
+    }
+
+    @Test
+    void adminSummaryAcrossAllCompaniesGroupsByCompany() {
+        Course course = Fixtures.course("c", 1, null, 3);
+        Company globex = Fixtures.company("Globex");
+        List<User> staff = List.of(
+                employeeIn(acme, null, "Ana", 30, course),
+                employeeIn(globex, null, "Ben", 30, course),
+                employeeIn(globex, null, "Cal", 30, course));
+        TestSecurity.asAdmin();
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(staff);
+
+        var summary = service.summary(null);
+
+        assertThat(summary.groupedBy()).isEqualTo("company");
+        assertThat(summary.topGroups()).extracting(g -> g.name() + ":" + g.overdueEmployees())
+                .containsExactly("Globex:2", "Acme:1");
+    }
+
+    @Test
+    void organisationAlertsAreReusedWithinTheCacheWindowButAnEmployeesOwnAreNot() {
+        ReflectionTestUtils.setField(service, "orgCacheSeconds", 300);
+        Course course = Fixtures.course("c", 1, null, 3);
+        User emp = employeeIn(acme, null, "Ravi", 30, course);
+        TestSecurity.asHr(acme.getId());
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE)).thenReturn(List.of(emp));
+
+        service.alertsForCurrentUser(null);
+        service.summary(null);
+        service.alertPage(null, 10);
+
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.times(1))
+                .findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE);
+
+        TestSecurity.asEmployee(emp.getId(), acme.getId());
+        when(userRepository.findById(emp.getId())).thenReturn(Optional.of(emp));
+        service.alertsForCurrentUser(null);
+        service.alertsForCurrentUser(null);
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.times(2)).findById(emp.getId());
+    }
+
+    @Test
+    void withoutACacheWindowEveryCallWorksTheListOutAgain() {
+        Course course = Fixtures.course("c", 1, null, 3);
+        User emp = employeeIn(acme, null, "Ravi", 30, course);
+        TestSecurity.asHr(acme.getId());
+        when(userRepository.findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE)).thenReturn(List.of(emp));
+
+        service.alertsForCurrentUser(null);
+        service.alertsForCurrentUser(null);
+
+        org.mockito.Mockito.verify(userRepository, org.mockito.Mockito.times(2))
+                .findByCompany_IdAndRoleOrderByFullNameAsc(acme.getId(), Role.EMPLOYEE);
+    }
 }

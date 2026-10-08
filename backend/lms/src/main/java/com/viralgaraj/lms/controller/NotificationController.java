@@ -3,6 +3,7 @@ package com.viralgaraj.lms.controller;
 import com.viralgaraj.lms.domain.enums.Audience;
 import com.viralgaraj.lms.dto.AlertDtos.AlertPage;
 import com.viralgaraj.lms.dto.AlertDtos.AlertResponse;
+import com.viralgaraj.lms.dto.AlertDtos.AlertSummary;
 import com.viralgaraj.lms.dto.BroadcastDtos.BroadcastResponse;
 import com.viralgaraj.lms.dto.BroadcastDtos.CreateBroadcastRequest;
 import com.viralgaraj.lms.security.AuthPrincipal;
@@ -47,6 +48,16 @@ public class NotificationController {
     public AlertPage alertPage(@RequestParam(required = false) UUID companyId,
                                @RequestParam(required = false) Integer limit) {
         return alertNotificationService.alertPage(companyId, limit);
+    }
+
+    /**
+     * HR / admin: overdue and due-soon totals with the worst departments (HR) or companies
+     * (admin), so the notification bell shows a daily summary instead of one item per lesson.
+     */
+    @GetMapping("/alerts/summary")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public AlertSummary alertSummary(@RequestParam(required = false) UUID companyId) {
+        return alertNotificationService.summary(companyId);
     }
 
     /** Admin: how many active accounts a broadcast to this audience/company would reach. */

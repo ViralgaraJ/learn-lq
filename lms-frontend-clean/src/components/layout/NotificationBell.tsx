@@ -10,10 +10,12 @@ import {
   type Broadcast, type DeadlineAlert,
 } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
+import type { AlertSummary } from '@/lib/services/notifications';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
+import { digestItems } from './alertDigest';
 
-/** The bell lists the most urgent alerts only; the Notifications page has the rest. */
+/** An employee's bell lists their most urgent lessons only; the Notifications page has the rest. */
 const BELL_ALERT_LIMIT = 50;
 
 interface FeedItem {
@@ -73,8 +75,13 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
 
   const load = useCallback(async (background = false) => {
     setLoading(true);
+    // HR and admins get daily summaries: one item per employee and lesson doesn't scale
+    // to companies with thousands of staff. Employees still get each of their own lessons.
+    const staff = role !== 'EMPLOYEE';
     const [alerts, broadcasts] = await Promise.allSettled([
-      notificationApi.listAlerts(undefined, BELL_ALERT_LIMIT, { background }),
+      staff
+        ? notificationApi.alertSummary({ background })
+        : notificationApi.listAlerts(undefined, BELL_ALERT_LIMIT, { background }),
       notificationApi.listBroadcasts({ background }),
     ]);
     if (alerts.status === 'rejected' && broadcasts.status === 'rejected') {
@@ -83,7 +90,11 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
       return;
     }
     const feed: FeedItem[] = [];
-    if (alerts.status === 'fulfilled') {
+    if (alerts.status === 'fulfilled' && staff) {
+      digestItems(alerts.value as AlertSummary).forEach((d, i) => {
+        feed.push({ ...d, href: `${base}/notifications`, weight: i });
+      });
+    } else if (alerts.status === 'fulfilled') {
       (alerts.value as DeadlineAlert[]).forEach((a) => {
         const overdue = a.type === 'overdue';
         feed.push({
