@@ -19,7 +19,7 @@ services:
       retries: 10
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: pgsty/minio:latest # community fork; official MinIO images are no longer published
     container_name: lms-minio
     command: server /data --console-address ":9001"
     environment:

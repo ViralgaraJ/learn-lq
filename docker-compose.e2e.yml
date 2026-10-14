@@ -22,7 +22,7 @@ services:
       retries: 20
 
   minio:
-    image: quay.io/minio/minio:latest
+    image: pgsty/minio:latest # community fork; official MinIO images are no longer published
     command: server /data
     environment:
       MINIO_ROOT_USER: minioadmin
