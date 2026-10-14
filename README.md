@@ -37,6 +37,14 @@ Requires Docker.
 # create .env at the repo root (see lms-frontend-clean/.env.example for the
 # OAuth/SMTP/AWS keys docker-compose.yml expects — most can stay blank locally)
 docker compose up -d --build
+
+or steps by steps,
+
+docker compose ps                 # what containers run 
+docker compose logs -f backend    # see backend logs 
+docker compose down               # stop 
+docker compose down -v            # stop and clear db data
+
 ```
 
 This starts:
