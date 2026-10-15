@@ -16,6 +16,8 @@ public final class SettingsDtos {
             int defaultPassingScorePct,
             int completionThresholdPct,
             boolean selfRegistrationEnabled,
+            boolean allowRewatchCompleted,
+            boolean hrAllowRewatchReviewed,
             Instant updatedAt,
             String updatedByName) {
     }
@@ -25,7 +27,11 @@ public final class SettingsDtos {
             @Min(1) @Max(60) int defaultReleaseIntervalDays,
             @Min(1) @Max(100) int defaultPassingScorePct,
             @Min(50) @Max(100) int completionThresholdPct,
-            boolean selfRegistrationEnabled) {
+            boolean selfRegistrationEnabled,
+            /* null = leave as it is. */
+            Boolean allowRewatchCompleted,
+            /* null = leave as it is. */
+            Boolean hrAllowRewatchReviewed) {
     }
 
     /** Read-only health of the moving parts, for the admin's system panel. */

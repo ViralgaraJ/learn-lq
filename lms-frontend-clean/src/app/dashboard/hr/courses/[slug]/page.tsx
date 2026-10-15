@@ -131,7 +131,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
         <div className="border-b border-border px-5 py-4">
           <h2 className="font-display text-[15px] font-extrabold text-text">Lesson videos</h2>
           <p className="mt-0.5 text-[12px] font-semibold text-text3">
-            Watch what your team is learning. Your viewing isn’t recorded, and fast-forward is off.
+            Watch what your team is learning. It doesn’t count as training, and fast-forward is off.
           </p>
         </div>
         <ul>

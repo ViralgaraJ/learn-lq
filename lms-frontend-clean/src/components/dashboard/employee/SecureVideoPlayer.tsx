@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { FastForward, Film, Loader2, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, FastForward, Film, Loader2, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
 
 import { Card } from '@/components/ui';
 import { ApiError } from '@/lib/services';
-import { videoApi, type PlaybackGrant } from '@/lib/services/videos';
+import { videoApi, type PlaybackGrant, type ProgressHeartbeat, type ProgressState } from '@/lib/services/videos';
 import { beforeSignOut } from '@/lib/beforeSignOut';
 
 import { resumeAt } from './lessonFlow';
@@ -21,6 +21,8 @@ interface SecureVideoPlayerProps {
   onEnded?: () => void;
   /** Start playing as soon as the stream is ready (auto-advance from the previous lesson). */
   autoPlay?: boolean;
+  /** The learner has finished this lesson (video watched, quiz passed). */
+  finished?: boolean;
 }
 
 type Mode = 'loading' | 'hls' | 'none' | 'locked';
@@ -31,9 +33,13 @@ const SEEK_SLACK_SEC = 0.5;
 /** Most real time one timeupdate may credit; they normally fire every ~0.25s while playing. */
 const MAX_TICK_SEC = 1.5;
 
-export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, onEnded, autoPlay }: SecureVideoPlayerProps) {
+export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, onEnded, autoPlay, finished }: SecureVideoPlayerProps) {
   const [mode, setMode] = useState<Mode>('loading');
   const [grant, setGrant] = useState<PlaybackGrant | null>(null);
+  const report = useCallback(
+    (beat: ProgressHeartbeat, opts?: { keepalive?: boolean }) => videoApi.heartbeat(courseSlug, sectionId, beat, opts),
+    [courseSlug, sectionId],
+  );
 
   // Ask the gated playback endpoint for this lesson's uploaded HLS asset.
   useEffect(() => {
@@ -48,7 +54,8 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
       })
       .catch((e) => {
         if (!active) return;
-        // 403 = lesson gated (previous not finished / not yet released); 404 = no upload.
+        // 403 = lesson gated (previous not finished / not yet released, or finished with
+        // rewatching turned off); 404 = no upload.
         setMode(e instanceof ApiError && e.status === 403 ? 'locked' : 'none');
       });
     return () => { active = false; };
@@ -69,13 +76,30 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
         title={title}
         initialFurthest={grant.furthestPositionSeconds || 0}
         startAt={resumeAt(grant)}
-        courseSlug={courseSlug}
-        sectionId={sectionId}
+        report={report}
         completed={grant.completed}
         onCompleted={onCompleted}
         onEnded={onEnded}
         autoPlay={autoPlay}
       />
+    );
+  }
+
+  // A finished lesson is never sequence-locked, so a refusal means rewatching is turned off.
+  // Decided here, not when the refusal arrives: the course progress may load after it.
+  if (mode === 'locked' && finished) {
+    return (
+      <Card padding="lg" className="flex flex-col items-center gap-4 p-10 text-center">
+        <div className="flex h-20 w-20 items-center justify-center rounded-cin border border-teal/30 bg-teal/10 text-teal">
+          <CheckCircle2 size={28} />
+        </div>
+        <div className="space-y-1">
+          <p className="font-display text-xl font-extrabold tracking-tight text-text">You&apos;ve finished this lesson</p>
+          <p className="max-w-md text-sm font-medium leading-relaxed text-text2">
+            Watching finished lessons again is turned off.
+          </p>
+        </div>
+      </Card>
     );
   }
 
@@ -120,11 +144,10 @@ export interface HlsPlayerProps {
   /** Admin review: skip the no-forward-seek guard. */
   allowSeek?: boolean;
   /**
-   * Employee lessons: send watch-progress heartbeats for this lesson. Leave these out
-   * (Admin/HR review) and nothing is recorded.
+   * Sends a watch-progress heartbeat: the lesson's (employee) or the review's (HR). Leave
+   * it out (admin review) and nothing is recorded.
    */
-  courseSlug?: string;
-  sectionId?: number;
+  report?: (beat: ProgressHeartbeat, opts?: { keepalive?: boolean }) => Promise<ProgressState>;
   completed?: boolean;
   onCompleted?: () => void;
   /** Employee lessons: fired at the end of playback, once the final heartbeat is saved. */
@@ -144,7 +167,7 @@ function clock(sec: number): string {
 }
 
 export function HlsPlayer({
-  src, title, initialFurthest = 0, allowSeek = false, courseSlug, sectionId, completed = false, onCompleted,
+  src, title, initialFurthest = 0, allowSeek = false, report, completed = false, onCompleted,
   onEnded, autoPlay = false, startAt = 0,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -156,7 +179,8 @@ export function HlsPlayer({
   // Latest callback without re-binding the heartbeat listeners on every parent render.
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
-  const tracksProgress = !!courseSlug && sectionId != null && !!onCompleted;
+  const onCompletedRef = useRef(onCompleted);
+  onCompletedRef.current = onCompleted;
 
   // Attach hls.js (or native HLS on Safari).
   useEffect(() => {
@@ -232,10 +256,10 @@ export function HlsPlayer({
     };
   }, [allowSeek]);
 
-  // Heartbeat → server stores monotonic furthest + derives completion (employee lessons only).
+  // Heartbeat → server stores monotonic furthest + derives completion (employee lessons, HR review).
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !tracksProgress) return;
+    if (!video || !report) return;
 
     // Nothing to save until the learner has played it: a beat before that would record the
     // opening position (0 while the stream loads) over where they had stopped.
@@ -245,14 +269,14 @@ export function HlsPlayer({
     const beat = async (keepalive = false) => {
       if (!played) return;
       try {
-        const state = await videoApi.heartbeat(courseSlug!, sectionId!, {
+        const state = await report({
           positionSec: Math.floor(video.currentTime),
           furthestPositionSec: Math.floor(furthestRef.current),
           watchedSec: Math.floor(furthestRef.current),
         }, { keepalive });
         if (state.completed && !completedRef.current) {
           completedRef.current = true;
-          onCompleted!();
+          onCompletedRef.current?.();
         }
       } catch {
         /* transient — next beat retries */
@@ -291,7 +315,7 @@ export function HlsPlayer({
       document.removeEventListener('visibilitychange', onHidden);
       unregister();
     };
-  }, [tracksProgress, courseSlug, sectionId, onCompleted]);
+  }, [report]);
 
   return (
     <div className="overflow-hidden rounded-cin-lg border border-border2 shadow-glow-vc" style={{ background: '#02050B' }}>

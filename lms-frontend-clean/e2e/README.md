@@ -65,7 +65,7 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 | ---- | ----- |
 | `manual/auth.spec.ts` | AUTH-001 … AUTH-035 |
 | `manual/account.spec.ts` | PWD-001 … PWD-012, ACCT-001 … ACCT-014 |
-| `manual/access.spec.ts` | RBAC-001 … RBAC-034, TENANT-001 … TENANT-023, SEC-001 … SEC-016 |
+| `manual/access.spec.ts` | RBAC-001 … RBAC-034, TENANT-001 … TENANT-023, SEC-001 … SEC-017 |
 
 ## Test cases
 
@@ -116,6 +116,13 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 | EMP-22 | A course's presenter page opens |
 | EMP-23 | Password change checks length and matching before sending; show/hide works |
 | EMP-24 | A wrong current password is refused and the session stays valid |
+
+### Rewatching finished lessons (`employee/rewatch.spec.ts`)
+
+| ID     | Case |
+| ------ | ---- |
+| EMP-25 | With "Allow rewatching finished lessons" off, a finished lesson says so and its video is refused |
+| EMP-26 | With it on (the default), a finished lesson plays again |
 
 ### Phone (`employee/mobile.spec.ts`, Pixel 7)
 
@@ -169,5 +176,6 @@ Needs `E2E_CHROMIUM` set to Google Chrome (H.264).
 | ------ | ---- |
 | VID-01 | The review API lets admins fast-forward but not HR, and refuses employees and visitors |
 | VID-02 | An admin previews a lesson and can fast-forward; no watch progress is sent |
-| VID-03 | HR watches a lesson without fast-forward, can rewind, and no watch progress is sent |
+| VID-03 | HR watches a lesson without fast-forward, can rewind, and no lesson watch progress is sent |
 | VID-04 | The employee lesson player still snaps a fast-forward back |
+| VID-05 | With "Allow HR to rewatch lessons" off, a lesson HR has watched to the end is refused to HR, never to admins |

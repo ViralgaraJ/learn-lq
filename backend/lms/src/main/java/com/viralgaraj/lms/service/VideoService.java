@@ -3,6 +3,7 @@ package com.viralgaraj.lms.service;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Quiz;
+import com.viralgaraj.lms.domain.ReviewProgress;
 import com.viralgaraj.lms.domain.QuizAttempt;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
@@ -20,10 +21,12 @@ import com.viralgaraj.lms.repository.CourseRepository;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
 import com.viralgaraj.lms.repository.QuizRepository;
+import com.viralgaraj.lms.repository.ReviewProgressRepository;
 import com.viralgaraj.lms.repository.SectionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
 import com.viralgaraj.lms.repository.VideoProgressRepository;
+import com.viralgaraj.lms.security.StreamTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,7 @@ import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
@@ -66,6 +70,8 @@ public class VideoService {
     private final QuizAttemptRepository quizAttemptRepository;
     private final VideoTranscodeService transcodeService;
     private final CompanyCatalogService companyCatalogService;
+    private final ReviewProgressRepository reviewProgressRepository;
+    private final StreamTokenService streamTokenService;
 
     private final PlatformSettingsService platformSettingsService;
 
@@ -88,16 +94,20 @@ public class VideoService {
                 ? vp.getLastPositionSeconds().max(BigDecimal.ZERO).min(furthest)
                 : BigDecimal.ZERO;
         boolean completed = vp != null && vp.isCompleted();
-        return new PlaybackGrant(manifestUrl(asset), asset.getDurationSeconds(), furthest, last, completed);
+        if (completed && !platformSettingsService.allowRewatchCompleted() && isLessonFinished(user, section)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rewatching finished lessons is turned off");
+        }
+        return new PlaybackGrant(manifestUrl(asset, user.getId()), asset.getDurationSeconds(), furthest, last, completed);
     }
 
     /**
-     * Admin/HR review of a lesson video. No drip or sequence gating and no progress is
-     * recorded, so reviewing never counts as anyone's training. Admins may skip ahead;
-     * HR watches without fast-forward, and only lessons in their company's curriculum.
+     * Admin/HR review of a lesson video. No drip or sequence gating, and it never counts as
+     * anyone's training. Admins may skip ahead and nothing is recorded; HR watches without
+     * fast-forward, only lessons in their company's curriculum, and how far they got is kept
+     * (review_progress) so a finished review can be closed when HR rewatching is off.
      */
     @Transactional(readOnly = true)
-    public ReviewGrant review(Role role, UUID companyId, String courseSlug, int sectionPosition) {
+    public ReviewGrant review(Role role, UUID companyId, UUID userId, String courseSlug, int sectionPosition) {
         Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
         Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
 
@@ -109,11 +119,25 @@ public class VideoService {
         VideoAsset asset = videoAssetRepository.findBySection(section)
                 .filter(VideoAsset::isReady)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No video uploaded for this lesson"));
-        return new ReviewGrant(manifestUrl(asset), asset.getDurationSeconds(), admin);
+        if (admin) {
+            return new ReviewGrant(manifestUrl(asset, userId), asset.getDurationSeconds(), true, false, BigDecimal.ZERO);
+        }
+
+        ReviewProgress rp = reviewProgressRepository.findByUserAndSection(userRepository.getReferenceById(userId), section)
+                .orElse(null);
+        if (rp != null && rp.isCompleted() && !platformSettingsService.hrAllowRewatchReviewed()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Reviewing a lesson again is turned off");
+        }
+        BigDecimal furthest = rp != null ? rp.getFurthestPositionSeconds() : BigDecimal.ZERO;
+        return new ReviewGrant(manifestUrl(asset, userId), asset.getDurationSeconds(), false, true, furthest);
     }
 
-    private static String manifestUrl(VideoAsset asset) {
-        return "/videos/stream/" + asset.getId() + "/master.m3u8";
+    /** Stream URL that only {@code userId} can load, for a few times the video's length. */
+    private String manifestUrl(VideoAsset asset, UUID userId) {
+        Duration length = asset.getDurationSeconds() != null
+                ? Duration.ofSeconds(asset.getDurationSeconds().longValue())
+                : null;
+        return "/videos/stream/" + streamTokenService.issue(asset.getId(), userId, length) + "/master.m3u8";
     }
 
     /** Drip-window unlocked AND the previous lesson (in this company's curriculum order) already completed. */
@@ -174,44 +198,18 @@ public class VideoService {
         boolean firstBeat = videoProgressRepository.insertIfAbsent(user.getId(), section.getId()) > 0;
         VideoProgress vp = videoProgressRepository.lockByUserAndSection(user, section).orElseThrow(() -> notFound("Progress"));
 
-        BigDecimal prevFurthest = vp.getFurthestPositionSeconds();
-        // Anti-cheat: furthest-watched may only advance as fast as real time passes
-        // since the previous heartbeat (x1.5 for jitter, capped so a long pause grants
-        // nothing extra). No fixed allowance per request, so sending many requests
-        // earns nothing. The very first heartbeat may credit one heartbeat interval, as is
-        // (there is no elapsed time to be jittery about).
-        Instant prevUpdate = vp.getUpdatedAt();
-        double allowanceSec = firstBeat || prevUpdate == null
-                ? FIRST_BEAT_ALLOWANCE_SEC
-                : Math.min(Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0), 30) * 1.5;
-        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(allowanceSec));
-
-        BigDecimal reported = beat.furthestPositionSec() != null ? beat.furthestPositionSec() : BigDecimal.ZERO;
-        if (reported.signum() < 0) {
-            reported = BigDecimal.ZERO;
-        }
-        reported = reported.min(maxFurthest);
-        if (duration.signum() > 0 && reported.compareTo(duration) > 0) {
-            reported = duration;
-        }
-        // Monotonic max — the server only ever raises furthest-watched.
-        BigDecimal furthest = prevFurthest.max(reported);
+        BigDecimal furthest = creditedFurthest(vp.getFurthestPositionSeconds(), vp.getUpdatedAt(), firstBeat,
+                beat.furthestPositionSec(), duration);
         vp.setFurthestPositionSeconds(furthest);
         if (beat.positionSec() != null) {
             vp.setLastPositionSeconds(beat.positionSec());
         }
 
-        BigDecimal pct = duration.signum() > 0
-                ? furthest.multiply(BigDecimal.valueOf(100)).divide(duration, 2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO;
-        if (pct.compareTo(BigDecimal.valueOf(100)) > 0) {
-            pct = BigDecimal.valueOf(100);
-        }
+        BigDecimal pct = percentOf(furthest, duration);
         vp.setWatchPercentage(pct);
 
         if (vp.getStatus() != ContentStatus.COMPLETED) {
-            boolean complete = duration.signum() > 0 && pct.compareTo(BigDecimal.valueOf(platformSettingsService.completionThresholdPct())) >= 0;
-            if (complete) {
+            if (reachedThreshold(pct, duration)) {
                 vp.setStatus(ContentStatus.COMPLETED);
                 vp.setCompletedAt(Instant.now());
             } else {
@@ -220,6 +218,72 @@ public class VideoService {
         }
         videoProgressRepository.save(vp);
         return new ProgressState(vp.getFurthestPositionSeconds(), vp.getWatchPercentage(), vp.isCompleted());
+    }
+
+    /**
+     * HR review heartbeat: same anti-cheat as {@link #heartbeat}, but kept in review_progress
+     * so it never counts as training. Once the completion threshold is reached the review is
+     * finished, which only matters when HR rewatching is turned off.
+     */
+    @Transactional
+    public ProgressState reviewHeartbeat(UUID userId, UUID companyId, String courseSlug, int sectionPosition,
+                                         ProgressHeartbeat beat) {
+        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
+        Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
+        if (companyId == null || companyCatalogService.effectiveIndex(course, section, companyId) < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your company's curriculum");
+        }
+        User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
+        VideoAsset asset = videoAssetRepository.findBySection(section).orElseThrow(() -> notFound("Video"));
+        BigDecimal duration = asset.getDurationSeconds() != null ? asset.getDurationSeconds() : BigDecimal.ZERO;
+
+        boolean firstBeat = reviewProgressRepository.insertIfAbsent(user.getId(), section.getId()) > 0;
+        ReviewProgress rp = reviewProgressRepository.lockByUserAndSection(user, section).orElseThrow(() -> notFound("Progress"));
+        BigDecimal furthest = creditedFurthest(rp.getFurthestPositionSeconds(), rp.getUpdatedAt(), firstBeat,
+                beat.furthestPositionSec(), duration);
+        rp.setFurthestPositionSeconds(furthest);
+        BigDecimal pct = percentOf(furthest, duration);
+        if (!rp.isCompleted() && reachedThreshold(pct, duration)) {
+            rp.setCompletedAt(Instant.now());
+        }
+        reviewProgressRepository.save(rp);
+        return new ProgressState(furthest, pct, rp.isCompleted());
+    }
+
+    /**
+     * The new furthest-watched point for a heartbeat. Anti-cheat: it may only advance as
+     * fast as real time passes since the previous heartbeat (x1.5 for jitter, capped so a
+     * long pause grants nothing extra). No fixed allowance per request, so sending many
+     * requests earns nothing. The very first heartbeat may credit one heartbeat interval, as
+     * is (there is no elapsed time to be jittery about). It never moves back.
+     */
+    private static BigDecimal creditedFurthest(BigDecimal prevFurthest, Instant prevUpdate, boolean firstBeat,
+                                               BigDecimal reportedFurthest, BigDecimal duration) {
+        double allowanceSec = firstBeat || prevUpdate == null
+                ? FIRST_BEAT_ALLOWANCE_SEC
+                : Math.min(Math.max(0, (Instant.now().toEpochMilli() - prevUpdate.toEpochMilli()) / 1000.0), 30) * 1.5;
+        BigDecimal maxFurthest = prevFurthest.add(BigDecimal.valueOf(allowanceSec));
+
+        BigDecimal reported = reportedFurthest != null ? reportedFurthest : BigDecimal.ZERO;
+        if (reported.signum() < 0) {
+            reported = BigDecimal.ZERO;
+        }
+        reported = reported.min(maxFurthest);
+        if (duration.signum() > 0 && reported.compareTo(duration) > 0) {
+            reported = duration;
+        }
+        return prevFurthest.max(reported);
+    }
+
+    private static BigDecimal percentOf(BigDecimal furthest, BigDecimal duration) {
+        BigDecimal pct = duration.signum() > 0
+                ? furthest.multiply(BigDecimal.valueOf(100)).divide(duration, 2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        return pct.min(BigDecimal.valueOf(100));
+    }
+
+    private boolean reachedThreshold(BigDecimal pct, BigDecimal duration) {
+        return duration.signum() > 0 && pct.compareTo(BigDecimal.valueOf(platformSettingsService.completionThresholdPct())) >= 0;
     }
 
     /** Admin: accept an MP4, (re)create the section's asset, and transcode to HLS async. */

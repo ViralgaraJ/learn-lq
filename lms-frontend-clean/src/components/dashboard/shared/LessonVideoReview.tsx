@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Film, Loader2, PlayCircle } from 'lucide-react';
 
 import { HlsPlayer } from '@/components/dashboard/employee/SecureVideoPlayer';
 import { Button, Modal } from '@/components/ui';
 import { ApiError } from '@/lib/services';
-import { videoApi, type ReviewGrant } from '@/lib/services/videos';
+import { videoApi, type ProgressHeartbeat, type ReviewGrant } from '@/lib/services/videos';
 
 export interface LessonRef {
   id: number;
@@ -14,8 +14,9 @@ export interface LessonRef {
 }
 
 /**
- * Admin/HR lesson video review. Nothing is recorded, so it never counts as anyone's
- * training. The server decides fast-forward: admins may skip ahead, HR may not.
+ * Admin/HR lesson video review. It never counts as anyone's training. The server decides
+ * fast-forward (admins may skip ahead, HR may not) and whether HR's viewing is tracked, so
+ * a lesson they've already watched can be closed when rewatching is turned off.
  */
 export function LessonVideoReviewModal({ courseSlug, lesson, onClose }: {
   courseSlug: string;
@@ -33,23 +34,36 @@ export function LessonVideoReviewModal({ courseSlug, lesson, onClose }: {
         if (!active) return;
         setError(e instanceof ApiError && e.status === 404
           ? 'There is no video for this lesson yet.'
-          : 'The video could not be loaded. Please try again.');
+          : e instanceof ApiError && e.status === 403
+            ? 'You’ve already watched this lesson. Watching it again is turned off.'
+            : 'The video could not be loaded. Please try again.');
       });
     return () => { active = false; };
   }, [courseSlug, lesson.id]);
+
+  const report = useCallback(
+    (beat: ProgressHeartbeat, opts?: { keepalive?: boolean }) => videoApi.reviewHeartbeat(courseSlug, lesson.id, beat, opts),
+    [courseSlug, lesson.id],
+  );
 
   return (
     <Modal
       title={`Lesson ${lesson.id}: ${lesson.title}`}
       subtitle={grant && !grant.canSeek
-        ? 'Review only. Your viewing isn’t recorded. Fast-forward is off.'
-        : 'Review only. Your viewing isn’t recorded.'}
+        ? 'Review only. It doesn’t count as training. Fast-forward is off.'
+        : 'Review only. It doesn’t count as training.'}
       onClose={onClose}
       className="max-w-[880px]"
     >
       <div className="p-4">
         {grant ? (
-          <HlsPlayer src={videoApi.manifestSrc(grant)} title={lesson.title} allowSeek={grant.canSeek} />
+          <HlsPlayer
+            src={videoApi.manifestSrc(grant)}
+            title={lesson.title}
+            allowSeek={grant.canSeek}
+            initialFurthest={grant.furthestPositionSeconds || 0}
+            report={grant.tracksProgress ? report : undefined}
+          />
         ) : error ? (
           <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-cin-lg border border-border2 bg-[#02050B] text-center">
             <Film size={26} className="text-text3" />

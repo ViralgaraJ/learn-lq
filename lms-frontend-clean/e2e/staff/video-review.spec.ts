@@ -2,10 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { anonymous, apiLogin, USERS, type Session } from '../support/api';
 import { login } from '../support/auth';
+import { sql } from '../support/stack';
 
 /**
- * Admin/HR lesson video review: admins may fast-forward, HR may not, and neither is
- * recorded as watch progress. Every seeded lesson has a 20s sample clip (VideoSampleSeeder).
+ * Admin/HR lesson video review: admins may fast-forward, HR may not, and neither counts as
+ * training (no lesson watch progress). HR's review viewing is kept apart, only so a lesson
+ * they've watched can be closed when HR rewatching is off. Every seeded lesson has a 20s
+ * sample clip (VideoSampleSeeder).
  *
  * The clip is H.264, which Playwright's bundled Chromium can't decode: run these with
  * E2E_CHROMIUM pointing at Google Chrome (see e2e/README.md).
@@ -27,7 +30,7 @@ async function trySkip(video: Locator, to: number): Promise<number> {
   return video.evaluate((v: HTMLVideoElement) => v.currentTime);
 }
 
-/** Collects progress heartbeats the page sends. */
+/** Collects lesson progress heartbeats the page sends (not HR's /review/progress). */
 function heartbeats(page: Page): string[] {
   const sent: string[] = [];
   page.on('request', (r) => { if (/\/videos\/\d+\/progress/.test(r.url())) sent.push(r.url()); });
@@ -40,6 +43,9 @@ test.describe('Lesson video review (Admin / HR)', () => {
   let course: CourseSummary; // a course HR (Acme) can see
 
   test.beforeAll(async () => {
+    // HR's review viewing is kept, and an earlier run would have HR start past 0 or find a
+    // lesson already watched: start them from nothing.
+    sql(`delete from review_progress where user_id = (select id from users where email = '${USERS.hrAcme}')`);
     admin = await apiLogin(USERS.admin);
     hr = await apiLogin(USERS.hrAcme);
     const courses: CourseSummary[] = await (await hr.api.get('/courses')).json();
@@ -100,6 +106,34 @@ test.describe('Lesson video review (Admin / HR)', () => {
 
     await page.waitForTimeout(9000);
     expect(sent, 'review sends no watch progress').toEqual([]);
+  });
+
+  test('VID-05 with HR rewatching off, a lesson HR has watched to the end closes for HR, not for admins', async () => {
+    const lesson = course.sections[course.sections.length - 1].id;
+    const params = { courseSlug: course.slug };
+    const before = await (await admin.api.get('/settings')).json();
+    try {
+      await admin.api.put('/settings', { data: { ...before, hrAllowRewatchReviewed: false } });
+      expect((await hr.api.get(`/videos/${lesson}/review`, { params })).status(), 'not watched yet').toBe(200);
+
+      // The 20s clip, watched in real time: the server credits at most ~1.5x the time between beats.
+      const beat = (sec: number) => hr.api.post(`/videos/${lesson}/review/progress`, {
+        params, data: { positionSec: sec, furthestPositionSec: sec, watchedSec: sec },
+      });
+      expect((await (await beat(10)).json()).completed).toBe(false);
+      await new Promise((r) => setTimeout(r, 8000));
+      expect((await (await beat(20)).json()).completed).toBe(true);
+
+      const again = await hr.api.get(`/videos/${lesson}/review`, { params });
+      expect(again.status()).toBe(403);
+      expect(await again.text()).not.toContain('m3u8');
+      expect((await admin.api.get(`/videos/${lesson}/review`, { params })).status(), 'admins always can').toBe(200);
+
+      await admin.api.put('/settings', { data: { ...before, hrAllowRewatchReviewed: true } });
+      expect((await hr.api.get(`/videos/${lesson}/review`, { params })).status(), 'turned back on').toBe(200);
+    } finally {
+      await admin.api.put('/settings', { data: before });
+    }
   });
 
   test('VID-04 the employee lesson player still blocks fast-forward', async ({ page }) => {

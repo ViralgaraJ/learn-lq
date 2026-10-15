@@ -7,16 +7,19 @@ import com.viralgaraj.lms.dto.VideoDtos.ProgressState;
 import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.VideoAssetRepository;
 import com.viralgaraj.lms.security.AuthPrincipal;
+import com.viralgaraj.lms.security.StreamTokenService;
 import com.viralgaraj.lms.service.VideoService;
 import com.viralgaraj.lms.storage.StorageService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -34,6 +37,7 @@ public class VideoController {
     private final VideoService videoService;
     private final StorageService storageService;
     private final VideoAssetRepository videoAssetRepository;
+    private final StreamTokenService streamTokenService;
 
     /** Authorize playback (drip + sequence gating) and return the manifest URL. */
     @GetMapping("/{sectionId}/playback")
@@ -43,13 +47,23 @@ public class VideoController {
         return videoService.playback(principal.userId(), courseSlug, sectionId);
     }
 
-    /** Admin/HR: watch a lesson video for review. No gating, nothing recorded; admins may fast-forward. */
+    /** Admin/HR: watch a lesson video for review. No gating, never counts as training; admins may fast-forward. */
     @GetMapping("/{sectionId}/review")
     @PreAuthorize("hasAnyRole('ADMIN','HR')")
     public ReviewGrant review(@PathVariable int sectionId,
                               @RequestParam String courseSlug,
                               @AuthenticationPrincipal AuthPrincipal principal) {
-        return videoService.review(principal.role(), principal.companyId(), courseSlug, sectionId);
+        return videoService.review(principal.role(), principal.companyId(), principal.userId(), courseSlug, sectionId);
+    }
+
+    /** HR review heartbeat: how far they've watched, so a finished review can be closed when rewatching is off. */
+    @PostMapping("/{sectionId}/review/progress")
+    @PreAuthorize("hasRole('HR')")
+    public ProgressState reviewProgress(@PathVariable int sectionId,
+                                        @RequestParam String courseSlug,
+                                        @RequestBody ProgressHeartbeat beat,
+                                        @AuthenticationPrincipal AuthPrincipal principal) {
+        return videoService.reviewHeartbeat(principal.userId(), principal.companyId(), courseSlug, sectionId, beat);
     }
 
     /** Heartbeat — server stores the monotonic furthest and derives completion. */
@@ -80,14 +94,19 @@ public class VideoController {
     /**
      * Authenticated streaming proxy for HLS manifests + segments. The delivery
      * bucket is private; bytes only leave through here, with Range support so the
-     * player can seek within already-watched content. assetId is an unguessable
-     * UUID handed out only by the gated /playback endpoint.
+     * player can seek within already-watched content. The token is handed out by the
+     * gated /playback and /review endpoints and only works for the user it was issued to,
+     * until it expires, so a copied stream URL is no use to anyone else.
      */
-    @GetMapping("/stream/{assetId}/**")
-    public void stream(@PathVariable UUID assetId,
+    @GetMapping("/stream/{token}/**")
+    public void stream(@PathVariable String token,
                        HttpServletRequest request,
-                       HttpServletResponse response) throws IOException {
-        String prefix = "/videos/stream/" + assetId + "/";
+                       HttpServletResponse response,
+                       @AuthenticationPrincipal AuthPrincipal principal) throws IOException {
+        // Thrown, not sendError: an error dispatch runs without the caller's identity and would answer 401.
+        UUID assetId = streamTokenService.verify(token, principal != null ? principal.userId() : null)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "This video link isn't valid for you"));
+        String prefix = "/videos/stream/" + token + "/";
         String uri = request.getRequestURI();
         int at = uri.indexOf(prefix);
         String rel = at >= 0 ? URLDecoder.decode(uri.substring(at + prefix.length()), StandardCharsets.UTF_8) : "";

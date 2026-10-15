@@ -22,10 +22,12 @@ function toInput(s: PlatformSettings): PlatformSettingsInput {
     defaultPassingScorePct: s.defaultPassingScorePct,
     completionThresholdPct: s.completionThresholdPct,
     selfRegistrationEnabled: s.selfRegistrationEnabled,
+    allowRewatchCompleted: s.allowRewatchCompleted,
+    hrAllowRewatchReviewed: s.hrAllowRewatchReviewed,
   };
 }
 
-const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled'>, [number, number, string]> = {
+const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled' | 'allowRewatchCompleted' | 'hrAllowRewatchReviewed'>, [number, number, string]> = {
   defaultVideosPerRelease: [1, 10, 'Videos per release must be 1 to 10'],
   defaultReleaseIntervalDays: [1, 60, 'Release interval must be 1 to 60 days'],
   defaultPassingScorePct: [1, 100, 'Pass mark must be 1 to 100'],
@@ -209,6 +211,30 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
         <p className="text-[12.5px] font-medium leading-relaxed text-text3">
           Lessons already completed stay completed. Lowering this only makes future completions easier; raising it doesn’t undo anyone’s progress.
         </p>
+        <div className="flex items-start gap-4 rounded-cin-lg border border-border px-4 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-bold text-text">Allow rewatching finished lessons</div>
+            <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
+              {form.allowRewatchCompleted
+                ? 'Employees can open a lesson again after finishing it (video watched and quiz passed).'
+                : 'A lesson closes once the employee has watched its video and passed its quiz. Until the quiz is passed, the video stays open to study from.'}
+            </p>
+          </div>
+          <Switch checked={form.allowRewatchCompleted} onChange={(on) => { setForm({ ...form, allowRewatchCompleted: on }); setMessage(null); }}
+            label="Allow rewatching finished lessons" />
+        </div>
+        <div className="flex items-start gap-4 rounded-cin-lg border border-border px-4 py-3.5">
+          <div className="min-w-0 flex-1">
+            <div className="text-[13.5px] font-bold text-text">Allow HR to rewatch lessons</div>
+            <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
+              {form.hrAllowRewatchReviewed
+                ? 'HR can watch a lesson again after watching it to the end. Admins can always watch every lesson.'
+                : 'Once HR has watched a lesson to the completion threshold, they can’t open it again. Admins can always watch every lesson.'}
+            </p>
+          </div>
+          <Switch checked={form.hrAllowRewatchReviewed} onChange={(on) => { setForm({ ...form, hrAllowRewatchReviewed: on }); setMessage(null); }}
+            label="Allow HR to rewatch lessons" />
+        </div>
       </SectionCard>
 
       <SectionCard icon={UserPlus} tone="bg-violet/10 text-violet" title="Registration"
