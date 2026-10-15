@@ -71,7 +71,7 @@ function buildInsights(d: AnalyticsBundle): Insight[] {
     const best = sorted[0];
     const worst = sorted[sorted.length - 1];
     out.push({ tone: 'good', text: `${best.title} leads with ${best.avg}% average completion.` });
-    if (worst.avg < 50) out.push({ tone: 'warn', text: `${worst.title} is the weakest course at ${worst.avg}% average completion.` });
+    if (worst.avg < 50) out.push({ tone: 'warn', text: `${worst.title} is the weakest series at ${worst.avg}% average completion.` });
   }
 
   const worstOverdue = [...d.overdue].sort((a, b) => b.overdue - a.overdue)[0];
@@ -122,7 +122,7 @@ function exportCsv(d: AnalyticsBundle, label: string) {
   };
   section('Summary', ['Scope', 'Employees', 'Avg progress %', 'On pace', 'At risk', 'Completed all', 'Overdue lessons'],
     [[label, d.org.totalEmployees, d.org.avgProgress, d.org.onPace, d.org.atRisk, d.org.completedAll, d.org.overdueSections]]);
-  section('Courses', ['Course', 'Avg completion %', 'Completed', 'In progress', 'Not started', 'Overdue lessons'],
+  section('Series', ['Series', 'Avg completion %', 'Completed', 'In progress', 'Not started', 'Overdue lessons'],
     d.byCourse.map((c) => {
       const f = d.funnel.find((x) => x.slug === c.slug);
       return [c.title, c.avg, f?.completed ?? 0, f?.inProgress ?? 0, f?.notStarted ?? 0, d.overdue.find((x) => x.slug === c.slug)?.overdue ?? 0];
@@ -293,7 +293,7 @@ export function AnalyticsClient({
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
           <StatCard icon={Users} value={total} label="Employees" tone="cyan"
             hint={kpis.notActive ? `${kpis.notActive} invited or inactive` : dept === 'all' ? scopeLabel : dept} />
-          <StatCard icon={TrendingUp} value={`${kpis.avgProgress}%`} label="Avg progress" tone="violet" hint={`Across ${plural(completion.length, 'course')}`} />
+          <StatCard icon={TrendingUp} value={`${kpis.avgProgress}%`} label="Avg progress" tone="violet" hint={`Across ${completion.length} series`} />
           <StatCard icon={GraduationCap} value={kpis.onPace} label="On pace" tone="teal" hint={`${pct(kpis.onPace, total)}% of employees`} />
           <StatCard icon={AlertOctagon} value={kpis.atRisk} label="At risk" tone="rose" hint={`${pct(kpis.atRisk, total)}% of employees`} />
           <StatCard icon={Award} value={kpis.completedAll} label="Completed all" tone="amber" hint={`${pct(kpis.completedAll, total)}% of employees`} />
@@ -398,7 +398,7 @@ export function AnalyticsClient({
                 </PieChart>
               </ChartCard>
 
-              <ChartCard title="Average completion by course" subtitle="Mean % complete across employees" empty={completion.length === 0}>
+              <ChartCard title="Average completion by series" subtitle="Mean % complete across employees" empty={completion.length === 0}>
                 <BarChart data={completion} layout="vertical" margin={{ left: 8, right: 16 }}>
                   <CartesianGrid horizontal={false} stroke={GRID_STROKE} />
                   <XAxis type="number" domain={[0, 100]} tick={tick} axisLine={false} tickLine={false} unit="%" />
@@ -408,7 +408,7 @@ export function AnalyticsClient({
                 </BarChart>
               </ChartCard>
 
-              <ChartCard title="Enrollment status by course" subtitle="Employees per course by stage, in phase order" empty={funnel.length === 0}>
+              <ChartCard title="Enrollment status by series" subtitle="Employees per series by stage, in phase order" empty={funnel.length === 0}>
                 <BarChart data={funnel} margin={{ left: -10, right: 8 }}>
                   <CartesianGrid vertical={false} stroke={GRID_STROKE} />
                   <XAxis dataKey="shortLabel" tick={tick} axisLine={false} tickLine={false}
@@ -445,18 +445,18 @@ export function AnalyticsClient({
             </div>
 
             {/* Course scorecard */}
-            <TableCard title="Course scorecard" subtitle="How every course is performing in this view">
+            <TableCard title="Series scorecard" subtitle="How every series is performing in this view">
               <table className="w-full min-w-[820px] border-collapse">
                 <thead>
                   <tr className="border-b border-border bg-cyan/[0.02]">
-                    {['Course', 'Avg completion', 'Completed', 'In progress', 'Not started', 'Overdue lessons', ''].map((h, i) => (
+                    {['Series', 'Avg completion', 'Completed', 'In progress', 'Not started', 'Overdue lessons', ''].map((h, i) => (
                       <th key={h} className={cn(TH, i >= 2 && i !== 6 && 'text-right')}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {completion.length === 0 ? (
-                    <tr><td colSpan={7} className="px-5 py-10 text-center text-sm font-semibold text-text3">No course data for this selection.</td></tr>
+                    <tr><td colSpan={7} className="px-5 py-10 text-center text-sm font-semibold text-text3">No series data for this selection.</td></tr>
                   ) : completion.map((c) => {
                     const f = funnel.find((x) => x.slug === c.slug);
                     const od = overdue.find((x) => x.slug === c.slug)?.overdue ?? 0;

@@ -169,7 +169,7 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
     <div className="space-y-5 py-1">
       <PageHeader
         title="Employees"
-        subtitle="Your company's roster — search, filter and drill into per-course progress."
+        subtitle="Your company's roster — search, filter and drill into per-series progress."
         actions={
           <div className="flex gap-2.5">
             <Button variant="secondary" onClick={() => setImportOpen(true)}><Upload size={15} /> Import CSV</Button>

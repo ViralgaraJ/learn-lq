@@ -50,12 +50,12 @@ test.beforeAll(async () => {
 });
 
 test.describe('Sign-in', () => {
-  test('AUTH-001 an employee signs in and lands on their current course', async ({ page }) => {
+  test('AUTH-001 an employee signs in and lands on their current series', async ({ page }) => {
     await submitLogin(page, USERS.sarah);
     await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
     const nav = page.getByRole('navigation').first();
-    for (const item of ['My Courses', 'My Progress', 'Notifications']) {
+    for (const item of ['My Series', 'My Progress', 'Notifications']) {
       await expect(nav.getByRole('link', { name: item })).toBeVisible();
     }
   });
@@ -71,7 +71,7 @@ test.describe('Sign-in', () => {
     await submitLogin(page, USERS.admin);
     await expect(page).toHaveURL(/\/dashboard\/admin$/);
     const nav = page.getByRole('navigation').first();
-    for (const item of ['Dashboard', 'Companies', 'User Management', 'Departments', 'Courses', 'Quizzes',
+    for (const item of ['Dashboard', 'Companies', 'User Management', 'Departments', 'Series', 'Quizzes',
       'Presenters', 'Analytics', 'Notifications', 'Email Alerts', 'Settings']) {
       // A count badge (e.g. pending access requests) may follow the label.
       await expect(nav.getByRole('link', { name: new RegExp(`^${item}\\s*\\d*$`) })).toBeVisible();
@@ -204,7 +204,7 @@ test.describe('Staying signed in', () => {
     await page.goto('/dashboard/employee/progress');
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard\/employee\/progress/);
-    await page.goto('/dashboard/employee/courses');
+    await page.goto('/dashboard/employee/series');
     await page.reload();
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses/);
     await expect(page.locator('main')).not.toContainText('Loading');

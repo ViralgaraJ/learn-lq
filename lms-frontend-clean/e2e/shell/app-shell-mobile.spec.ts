@@ -8,7 +8,7 @@ import { expectNoHorizontalScroll, login } from '../support/auth';
 const ROLES = [
   { role: 'admin', email: USERS.admin, pages: ['/dashboard/admin', '/dashboard/admin/users', '/dashboard/admin/quizzes'] },
   { role: 'HR', email: USERS.hrAcme, pages: ['/dashboard/hr', '/dashboard/hr/employees', '/dashboard/hr/quizzes'] },
-  { role: 'employee', email: USERS.ravindu, pages: ['/dashboard/employee/courses', '/dashboard/employee/progress', '/dashboard/employee/profile'] },
+  { role: 'employee', email: USERS.ravindu, pages: ['/dashboard/employee/series', '/dashboard/employee/progress', '/dashboard/employee/profile'] },
 ];
 
 async function box(page: Page, selector: string) {

@@ -39,7 +39,7 @@ export default async function PresenterRoute({ params }: PageProps) {
       <BreadcrumbLabel text={presenter.name} />
       <Link href="/dashboard/employee" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
         <ArrowLeft size={13} />
-        Back to my courses
+        Back to my series
       </Link>
 
       <Card glow padding="lg" className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
@@ -85,14 +85,14 @@ export default async function PresenterRoute({ params }: PageProps) {
         <Card padding="lg" className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-extrabold text-text">Teaches</h2>
-            <Badge tone="cyan">{coursesTaught.length} course{coursesTaught.length !== 1 ? 's' : ''}</Badge>
+            <Badge tone="cyan">{coursesTaught.length} series</Badge>
           </div>
           <ul className="space-y-2.5">
             {coursesTaught.map((course) => {
               const Icon = getCourseIcon(course.slug);
               return (
                 <li key={course.slug}>
-                  <Link href={`/dashboard/employee/courses/${course.slug}`}
+                  <Link href={`/dashboard/employee/series/${course.slug}`}
                     className="flex items-center gap-3 rounded-cin border border-border bg-cyan-dimmer px-4 py-3 transition-all hover:border-border2">
                     <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin border border-border bg-cyan/10 text-cyan">
                       <Icon size={15} strokeWidth={2.2} />

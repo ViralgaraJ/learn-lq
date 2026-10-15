@@ -33,12 +33,12 @@ interface NavGroup {
 function buildEmployeeNav(courses: Course[]): NavGroup[] {
   return [
     { section: 'Learning', items: [
-      { href: '/dashboard/employee/courses', icon: BookOpen, label: 'My Courses' },
+      { href: '/dashboard/employee/series', icon: BookOpen, label: 'My Series' },
       { href: '/dashboard/employee/progress', icon: TrendingUp, label: 'My Progress' },
       { href: '/dashboard/employee/notifications', icon: Bell, label: 'Notifications' },
     ] },
-    { section: 'Courses', items: courses.map<NavItem>((course) => ({
-      href: `/dashboard/employee/courses/${course.slug}`,
+    { section: 'Series', items: courses.map<NavItem>((course) => ({
+      href: `/dashboard/employee/series/${course.slug}`,
       icon: getCourseIcon(course.slug),
       label: course.title,
     })) },
@@ -51,7 +51,7 @@ const ADMIN_NAV: NavGroup[] = [
     { href: '/dashboard/admin/companies', icon: Building, label: 'Companies' },
     { href: '/dashboard/admin/users', icon: Users, label: 'User Management' },
     { href: '/dashboard/admin/departments', icon: Building2, label: 'Departments' },
-    { href: '/dashboard/admin/courses', icon: BookOpen, label: 'Courses' },
+    { href: '/dashboard/admin/series', icon: BookOpen, label: 'Series' },
     { href: '/dashboard/admin/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
     { href: '/dashboard/admin/presenters', icon: ShieldCheck, label: 'Presenters' },
   ] },
@@ -67,7 +67,7 @@ const HR_NAV: NavGroup[] = [
   { section: 'Overview', items: [{ href: '/dashboard/hr', icon: LayoutDashboard, label: 'Dashboard' }] },
   { section: 'Team', items: [
     { href: '/dashboard/hr/employees', icon: Users, label: 'Employees' },
-    { href: '/dashboard/hr/courses', icon: BookOpen, label: 'Courses' },
+    { href: '/dashboard/hr/series', icon: BookOpen, label: 'Series' },
     { href: '/dashboard/hr/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
   ] },
   { section: 'Insights', items: [
@@ -102,7 +102,7 @@ const PROFILE_HREF: Record<UserRole, string> = {
   EMPLOYEE: '/dashboard/employee/profile',
 };
 
-const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', '/dashboard/employee/courses'];
+const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', '/dashboard/employee/series'];
 
 export interface SidebarProps {
   role: UserRole;

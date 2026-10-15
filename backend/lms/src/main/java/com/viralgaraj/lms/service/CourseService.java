@@ -74,15 +74,15 @@ public class CourseService {
     @Transactional(readOnly = true)
     public CourseResponse get(String slug) {
         Course course = courseRepository.findBySlug(slug)
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
         if (!course.isPublished() && !canSeeDrafts()) {
-            throw ResourceNotFoundException.of("Course", slug);
+            throw ResourceNotFoundException.of("Series", slug);
         }
         UUID companyId = SecurityUtils.currentCompanyIdOrNull();
         CourseResponse response = toCompanyResponse(course, companyId);
         if (response == null) {
             // Hidden from this company entirely — behave as if it doesn't exist.
-            throw ResourceNotFoundException.of("Course", slug);
+            throw ResourceNotFoundException.of("Series", slug);
         }
         return response;
     }
@@ -163,7 +163,7 @@ public class CourseService {
         Set<Integer> validPositions = course.getSections().stream().map(Section::getPosition).collect(Collectors.toSet());
         for (CompanySectionConfigInput i : input) {
             if (!validPositions.contains(i.position())) {
-                throw new BadRequestException("Course " + slug + " has no lesson at position " + i.position());
+                throw new BadRequestException("Series " + slug + " has no lesson at position " + i.position());
             }
         }
         companyCourseSectionRepository.deleteByCompany_IdAndCourse_Id(companyId, course.getId());
@@ -181,7 +181,7 @@ public class CourseService {
 
     private Course requireBySlug(String slug) {
         return courseRepository.findBySlug(slug)
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
     }
 
     @Transactional
@@ -190,10 +190,10 @@ public class CourseService {
             throw new BadRequestException("Slug must be lowercase letters, numbers and dashes (max 80 characters).");
         }
         if (courseRepository.existsBySlug(input.slug())) {
-            throw new ConflictException("Course already exists: " + input.slug());
+            throw new ConflictException("Series already exists: " + input.slug());
         }
         if (courseRepository.existsByPhase(input.phase())) {
-            throw new ConflictException("Phase " + input.phase() + " is already used by another course.");
+            throw new ConflictException("Phase " + input.phase() + " is already used by another series.");
         }
         Course course = Course.builder()
                 .slug(input.slug())
@@ -217,9 +217,9 @@ public class CourseService {
     @Transactional
     public CourseResponse update(String slug, CourseInput input) {
         Course course = courseRepository.findBySlug(slug)
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
         if (courseRepository.existsByPhaseAndSlugNot(input.phase(), slug)) {
-            throw new ConflictException("Phase " + input.phase() + " is already used by another course.");
+            throw new ConflictException("Phase " + input.phase() + " is already used by another series.");
         }
         course.setPhase(input.phase());
         course.setTitle(input.title());
@@ -251,7 +251,7 @@ public class CourseService {
             return;
         }
         if (input.isEmpty()) {
-            throw new BadRequestException("A course needs at least one lesson.");
+            throw new BadRequestException("A series needs at least one lesson.");
         }
         // New positions must be exactly 1..n.
         Set<Integer> targets = new java.util.HashSet<>();
@@ -369,7 +369,7 @@ public class CourseService {
 
     private void applySections(Course course, List<SectionInput> sections) {
         if (sections == null || sections.isEmpty()) {
-            throw new BadRequestException("A course needs at least one lesson.");
+            throw new BadRequestException("A series needs at least one lesson.");
         }
         Set<Integer> positions = sections.stream().map(SectionInput::id).collect(Collectors.toSet());
         for (int i = 1; i <= sections.size(); i++) {

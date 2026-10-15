@@ -21,7 +21,7 @@ export default async function HRAnalyticsPage({ searchParams }: { searchParams: 
       initialDepartment={department}
       focus={searchParams.focus === 'at-risk' ? 'at-risk' : undefined}
       employeeBasePath="/dashboard/hr/employees"
-      courseBasePath="/dashboard/hr/courses"
+      courseBasePath="/dashboard/hr/series"
     />
   );
 }

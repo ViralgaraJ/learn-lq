@@ -4,7 +4,7 @@ import { apiLogin, USERS } from '../support/api';
 import { login } from '../support/auth';
 
 test.describe('Progress, notifications and profile', () => {
-  test('EMP-20 My Progress shows every course with the right lesson counts', async ({ page }) => {
+  test('EMP-20 My Progress shows every series with the right lesson counts', async ({ page }) => {
     const admin = await apiLogin(USERS.admin);
     const users = await (await admin.api.get('/users')).json();
     const sarahId = users.find((u: { email: string }) => u.email === USERS.sarah).id;
@@ -12,7 +12,7 @@ test.describe('Progress, notifications and profile', () => {
 
     await login(page, USERS.sarah);
     await page.goto('/dashboard/employee/progress');
-    await expect(page.getByRole('heading', { name: 'By course' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'By series' })).toBeVisible();
     for (const c of courses) {
       const p = await (await admin.api.get(`/progress/${sarahId}/${c.slug}`)).json();
       const watched = Object.values(p.videoCompleted).filter(Boolean).length;
@@ -39,9 +39,9 @@ test.describe('Progress, notifications and profile', () => {
     }
   });
 
-  test('EMP-22 a course\'s presenter page opens and links back', async ({ page }) => {
+  test('EMP-22 a series\'s presenter page opens and links back', async ({ page }) => {
     await login(page, USERS.sarah);
-    await page.goto('/dashboard/employee/courses/self-awareness-foundation');
+    await page.goto('/dashboard/employee/series/self-awareness-foundation');
     const presenter = page.locator('main a[href^="/dashboard/employee/presenters/"]').first();
     await expect(presenter).toBeVisible();
     await presenter.click();
@@ -80,7 +80,7 @@ test.describe('Progress, notifications and profile', () => {
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page.getByText(/current password/i).last()).toBeVisible();
     // Still signed in with the original password.
-    await page.goto('/dashboard/employee/courses');
+    await page.goto('/dashboard/employee/series');
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses$/);
   });
 });

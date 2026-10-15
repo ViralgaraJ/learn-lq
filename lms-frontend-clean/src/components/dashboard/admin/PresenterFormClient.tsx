@@ -104,7 +104,7 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
 
       <PageHeader
         title={mode === 'create' ? 'New presenter' : initial?.name ?? 'Edit presenter'}
-        subtitle={mode === 'create' ? 'Add a lecturer who can be assigned to courses.' : 'Update presenter profile and social links.'}
+        subtitle={mode === 'create' ? 'Add a lecturer who can be assigned to series.' : 'Update presenter profile and social links.'}
         actions={
           <>
             {status === 'saved' && (

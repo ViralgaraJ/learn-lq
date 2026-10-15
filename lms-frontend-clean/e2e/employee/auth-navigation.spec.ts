@@ -13,7 +13,7 @@ test.describe('Sign-in and navigation', () => {
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 
-  test('EMP-02 an employee lands on their current course after signing in', async ({ page }) => {
+  test('EMP-02 an employee lands on their current series after signing in', async ({ page }) => {
     await login(page, USERS.sarah);
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[a-z-]+$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -22,7 +22,7 @@ test.describe('Sign-in and navigation', () => {
   test('EMP-03 the menu reaches every employee page', async ({ page }) => {
     await login(page, USERS.sarah);
     for (const [name, url, heading] of [
-      ['My Courses', '/dashboard/employee/courses', 'My Courses'],
+      ['My Series', '/dashboard/employee/series', 'My Series'],
       ['My Progress', '/dashboard/employee/progress', 'My Progress'],
       ['Notifications', '/dashboard/employee/notifications', 'Notifications'],
     ] as const) {
@@ -40,9 +40,9 @@ test.describe('Sign-in and navigation', () => {
     }
   });
 
-  test('EMP-05 a course that does not exist shows a friendly 404', async ({ page }) => {
+  test('EMP-05 a series that does not exist shows a friendly 404', async ({ page }) => {
     await login(page, USERS.sarah);
-    await page.goto('/dashboard/employee/courses/no-such-course');
+    await page.goto('/dashboard/employee/series/no-such-course');
     await expect(page.getByText('Page not found')).toBeVisible();
     await page.getByRole('link', { name: 'Back to dashboard' }).click();
     await expect(page).toHaveURL(/\/dashboard\/employee/);
@@ -74,7 +74,7 @@ test.describe('Sign-in and navigation', () => {
     await login(page, USERS.sarah);
     await page.getByRole('button', { name: /sign out/i }).first().click();
     await expect(page).toHaveURL(/\/auth\/login/);
-    await page.goto('/dashboard/employee/courses');
+    await page.goto('/dashboard/employee/series');
     await expect(page).toHaveURL(/\/auth\/login/);
   });
 });

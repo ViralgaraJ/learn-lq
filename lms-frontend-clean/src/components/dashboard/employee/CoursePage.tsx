@@ -142,7 +142,7 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
 
         <Card padding="md">
           <div className="mb-3 flex items-center justify-between text-[13px] font-semibold">
-            <span className="text-text3">Course Progress</span>
+            <span className="text-text3">Series Progress</span>
             <span className="text-cyan glow-text-cyan">{progressPct}%</span>
           </div>
           <ProgressBar value={progressPct} />

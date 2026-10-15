@@ -216,7 +216,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
           hint={`${activeCompanies} active`} />
         <StatCard icon={Users} tone="violet" value={users.length} label="Total users"
           hint={`${hrCount} HR · ${employeeCount} employees`} />
-        <StatCard icon={BookOpen} tone="teal" value={courses.length} label="Courses"
+        <StatCard icon={BookOpen} tone="teal" value={courses.length} label="Series"
           hint={`${lessons} lessons · ${quizCount} quizzes`} />
         <StatCard icon={UserCheck} tone="amber" value={activeUsers} label="Active users"
           hint={requests > 0 ? `${requests} awaiting approval` : invited > 0 ? `${invited} invited` : 'All accounts active'} />
@@ -316,7 +316,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
 function ShortcutsCard({ courses, quizCount, presenterCount }: { courses: number; quizCount: number; presenterCount: number }) {
   const items: { href: string; label: string; meta: string; icon: LucideIcon; tone: string }[] = [
     { href: '/dashboard/admin/analytics', label: 'Analytics', meta: '', icon: BarChart3, tone: 'text-cyan bg-cyan/10' },
-    { href: '/dashboard/admin/courses', label: 'Courses', meta: `${courses}`, icon: BookOpen, tone: 'text-teal bg-teal/10' },
+    { href: '/dashboard/admin/series', label: 'Series', meta: `${courses}`, icon: BookOpen, tone: 'text-teal bg-teal/10' },
     { href: '/dashboard/admin/quizzes', label: 'Quizzes', meta: `${quizCount}`, icon: HelpCircle, tone: 'text-amber bg-amber/10' },
     { href: '/dashboard/admin/presenters', label: 'Presenters', meta: `${presenterCount}`, icon: Mic2, tone: 'text-violet bg-violet/10' },
     { href: '/dashboard/admin/email-settings', label: 'Email alerts', meta: '', icon: Mail, tone: 'text-cyan bg-cyan/10' },

@@ -84,8 +84,8 @@ test.describe('Role pages', () => {
   test('RBAC-004 HR opening /dashboard/admin/companies goes back to the HR area', async ({ page }) => {
     await expectRedirect(page, USERS.hrAcme, '/dashboard/admin/companies', /\/dashboard\/hr$/, /Add company|Initech/);
   });
-  test('RBAC-005 HR opening /dashboard/employee/courses goes back to the HR area', async ({ page }) => {
-    await expectRedirect(page, USERS.hrAcme, '/dashboard/employee/courses', /\/dashboard\/hr$/, /My Courses/);
+  test('RBAC-005 HR opening /dashboard/employee/series goes back to the HR area', async ({ page }) => {
+    await expectRedirect(page, USERS.hrAcme, '/dashboard/employee/series', /\/dashboard\/hr$/, /My Courses/);
   });
   test('RBAC-006 an admin opening /dashboard/hr/employees goes back to the admin area', async ({ page }) => {
     await expectRedirect(page, USERS.admin, '/dashboard/hr/employees', /\/dashboard\/admin$/, /Add employee/);
@@ -97,9 +97,9 @@ test.describe('Role pages', () => {
   test('RBAC-008 each role\'s menu has only that role\'s links', async ({ browser }) => {
     test.setTimeout(180_000); // three separate sign-ins
     const menus: [string, string[]][] = [
-      [USERS.sarah, ['My Courses', 'My Progress', 'Notifications']],
-      [USERS.hrAcme, ['Dashboard', 'Employees', 'Courses', 'Quizzes', 'Analytics', 'Notifications']],
-      [USERS.admin, ['Dashboard', 'Companies', 'User Management', 'Departments', 'Courses', 'Quizzes', 'Presenters',
+      [USERS.sarah, ['My Series', 'My Progress', 'Notifications']],
+      [USERS.hrAcme, ['Dashboard', 'Employees', 'Series', 'Quizzes', 'Analytics', 'Notifications']],
+      [USERS.admin, ['Dashboard', 'Companies', 'User Management', 'Departments', 'Series', 'Quizzes', 'Presenters',
         'Analytics', 'Notifications', 'Email Alerts', 'Settings']],
     ];
     for (const [email, expected] of menus) {
@@ -217,7 +217,7 @@ test.describe('HR API permissions', () => {
     expect(all.find((b) => b.id === created.id)?.title).toBe(`QA admin notice ${RUN}`);
   });
 
-  test('RBAC-034 HR cannot edit a course through the API', async ({ page }) => {
+  test('RBAC-034 HR cannot edit a series through the API', async ({ page }) => {
     const before = await (await admin.api.get(`/courses/${SAF}`)).text();
     await as(page, USERS.hrAcme);
     const course = (await browserFetch(page, `/courses/${SAF}`)).json();
@@ -447,21 +447,21 @@ test.describe('Company isolation', () => {
     expect(headcount).toBeGreaterThan(0);
   });
 
-  test('TENANT-017 a company only sees the courses granted to it', async ({ page, browser }) => {
+  test('TENANT-017 a company only sees the series granted to it', async ({ page, browser }) => {
     const initech = companyId('Initech');
     expect((await admin.api.delete(`/companies/${initech}/courses/ai-business-grooming`)).ok()).toBeTruthy();
     try {
       await login(page, INITECH_HR);
-      await page.goto('/dashboard/hr/courses');
+      await page.goto('/dashboard/hr/series');
       await expect(page.locator('main')).toContainText('Self Awareness');
       await expect(page.locator('main')).not.toContainText('AI for Business');
 
       const ctx = await otherBrowser(browser);
       const james = await ctx.newPage();
       await login(james, JAMES);
-      await james.goto('/dashboard/employee/courses');
+      await james.goto('/dashboard/employee/series');
       await expect(james.locator('body')).not.toContainText('AI for Business');
-      await james.goto('/dashboard/employee/courses/ai-business-grooming');
+      await james.goto('/dashboard/employee/series/ai-business-grooming');
       await expect(james.getByRole('heading', { name: 'Page not found' })).toBeVisible();
       await ctx.close();
 
@@ -483,12 +483,12 @@ test.describe('Company isolation', () => {
     try {
       const total = config.length;
       await login(page, 'lisa.fernando@globex.com');
-      await page.goto(`/dashboard/employee/courses/${slug}`);
+      await page.goto(`/dashboard/employee/series/${slug}`);
       await expect(page.getByText(`${total - 1} LESSONS`, { exact: false }).or(page.getByText(new RegExp(`^${total - 1} lessons$`, 'i'))).first()).toBeVisible();
       const ctx = await otherBrowser(browser);
       const sarah = await ctx.newPage();
       await login(sarah, USERS.sarah);
-      await sarah.goto(`/dashboard/employee/courses/${slug}`);
+      await sarah.goto(`/dashboard/employee/series/${slug}`);
       await expect(sarah.getByText(new RegExp(`^${total} lessons$`, 'i')).first()).toBeVisible();
       await ctx.close();
     } finally {

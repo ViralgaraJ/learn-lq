@@ -149,7 +149,7 @@ public class QuizService {
     @Transactional
     public QuizResponse create(QuizInput input) {
         Course course = courseRepository.findBySlug(input.courseSlug())
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", input.courseSlug()));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", input.courseSlug()));
         Section section = sectionRepository.findByCourseAndPosition(course, input.sectionId())
                 .orElseThrow(() -> ResourceNotFoundException.of(
                         "Section", input.courseSlug() + "#" + input.sectionId()));

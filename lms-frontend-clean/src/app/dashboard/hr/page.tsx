@@ -78,7 +78,7 @@ export default async function HRDashboardPage() {
     key: 'course', icon: BookOpen, tone: 'cyan',
     title: `${weakestCourse.title} needs attention`,
     detail: `Only ${weakestCourse.avg}% average completion so far.`,
-    href: `/dashboard/hr/courses/${weakestCourse.slug}`, cta: 'View course',
+    href: `/dashboard/hr/series/${weakestCourse.slug}`, cta: 'View series',
   });
   const weakestDept = [...byDepartment].filter((d) => d.headcount > 0 && d.atRisk > 0).sort((a, b) => b.atRisk - a.atRisk)[0];
   if (weakestDept) attention.push({
@@ -146,23 +146,23 @@ export default async function HRDashboardPage() {
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard icon={Users} tone="cyan" value={org.totalEmployees} label="Employees" hint={org.notActive ? `${org.onPace} on pace · ${org.notActive} not active` : `${org.onPace} on pace`} />
-        <StatCard icon={BarChart3} tone="violet" value={`${org.avgProgress}%`} label="Avg progress" hint="Across all courses" />
+        <StatCard icon={BarChart3} tone="violet" value={`${org.avgProgress}%`} label="Avg progress" hint="Across all series" />
         <StatCard icon={AlertOctagon} tone="rose" value={org.atRisk} label="At-risk" hint={`${org.overdueSections} overdue lessons`} />
-        <StatCard icon={CheckCircle2} tone="teal" value={org.completedAll} label="Completed all" hint="Finished every course" />
-        <StatCard icon={BookOpen} tone="amber" value={courses.length} label="Assigned courses" hint={`${lessons} lessons`} />
+        <StatCard icon={CheckCircle2} tone="teal" value={org.completedAll} label="Completed all" hint="Finished every series" />
+        <StatCard icon={BookOpen} tone="amber" value={courses.length} label="Assigned series" hint={`${lessons} lessons`} />
       </div>
 
       {/* Course progress + shortcuts */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card padding="none" className="lg:col-span-2">
           <div className="flex items-center justify-between border-b border-border px-5 py-4">
-            <h3 className="font-display text-[15px] font-extrabold text-text">Course progress</h3>
-            <Link href="/dashboard/hr/courses" className="inline-flex items-center gap-1 text-[12px] font-extrabold text-cyan hover:underline">
+            <h3 className="font-display text-[15px] font-extrabold text-text">Series progress</h3>
+            <Link href="/dashboard/hr/series" className="inline-flex items-center gap-1 text-[12px] font-extrabold text-cyan hover:underline">
               Schedule <ArrowRight size={11} />
             </Link>
           </div>
           {courses.length === 0 ? (
-            <p className="px-5 py-8 text-center text-[13px] font-semibold text-text2">No courses assigned to your company yet.</p>
+            <p className="px-5 py-8 text-center text-[13px] font-semibold text-text2">No series assigned to your company yet.</p>
           ) : (
             <ul>
               {[...courses].sort((a, b) => a.phase - b.phase).map((course, i, arr) => {
@@ -172,7 +172,7 @@ export default async function HRDashboardPage() {
                 return (
                   <li key={course.slug} className={i < arr.length - 1 ? 'border-b border-border' : ''}>
                     <Link
-                      href={`/dashboard/hr/courses/${course.slug}`}
+                      href={`/dashboard/hr/series/${course.slug}`}
                       className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer"
                     >
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan">
@@ -265,7 +265,7 @@ function ShortcutsCard({ requests }: { requests: number }) {
   const items: { href: string; label: string; meta: string; icon: LucideIcon; tone: string }[] = [
     { href: '/dashboard/hr/analytics', label: 'Analytics', meta: '', icon: BarChart3, tone: 'text-cyan bg-cyan/10' },
     { href: '/dashboard/hr/employees', label: 'Employees', meta: '', icon: Users, tone: 'text-teal bg-teal/10' },
-    { href: '/dashboard/hr/courses', label: 'Course schedule', meta: '', icon: BookOpen, tone: 'text-violet bg-violet/10' },
+    { href: '/dashboard/hr/series', label: 'Series schedule', meta: '', icon: BookOpen, tone: 'text-violet bg-violet/10' },
     { href: '/dashboard/hr/employees?filter=requests', label: 'Access requests', meta: requests > 0 ? `${requests}` : '', icon: UserPlus, tone: 'text-amber bg-amber/10' },
     { href: '/dashboard/hr/quizzes', label: 'Quizzes', meta: '', icon: HelpCircle, tone: 'text-cyan bg-cyan/10' },
     { href: '/dashboard/hr/notifications', label: 'Notifications', meta: '', icon: Mail, tone: 'text-text2 bg-cyan/[0.06]' },

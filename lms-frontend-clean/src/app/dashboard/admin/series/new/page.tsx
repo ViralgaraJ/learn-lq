@@ -4,7 +4,7 @@ import { CourseFormClient } from '@/components/dashboard/admin/CourseFormClient'
 import type { PlatformSettings } from '@/lib/services/settings';
 import { serverGetOrNull } from '@/lib/server/api';
 
-export const metadata: Metadata = { title: 'New Course' };
+export const metadata: Metadata = { title: 'New Series' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminNewCoursePage() {

@@ -103,7 +103,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
           title: role === 'EMPLOYEE' ? a.sectionTitle : `${a.employeeName ?? 'An employee'}: ${a.sectionTitle}`,
           body: a.courseTitle,
           meta: alertMeta(a.daysUntilDeadline),
-          href: role === 'EMPLOYEE' ? `${base}/courses/${a.courseSlug}` : `${base}/notifications`,
+          href: role === 'EMPLOYEE' ? `${base}/series/${a.courseSlug}` : `${base}/notifications`,
           // Most overdue first, then soonest deadline.
           weight: (overdue ? 0 : 1_000_000) + a.daysUntilDeadline + 10_000,
         });

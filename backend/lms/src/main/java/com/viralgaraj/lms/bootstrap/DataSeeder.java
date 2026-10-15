@@ -491,7 +491,7 @@ public class DataSeeder implements ApplicationRunner {
                         "The Leadership & Management track opens for all managers next week. Please complete the first two lessons before the live session.",
                         Audience.employees, "2026-06-18T09:00:00.000Z"),
                 new B("Reminder: finish onboarding by month-end",
-                        "Anyone still in the Self-Awareness Foundation course should aim to wrap up by June 30 to stay on schedule.",
+                        "Anyone still in the Self-Awareness Foundation series should aim to wrap up by June 30 to stay on schedule.",
                         Audience.employees, "2026-06-15T14:30:00.000Z"),
                 new B("HR: new at-risk escalation workflow",
                         "At-risk employees now surface in your Notifications feed. Please follow up within 48 hours of an alert.",
@@ -513,7 +513,7 @@ public class DataSeeder implements ApplicationRunner {
         broadcastRepository.save(Broadcast.builder()
                 .company(null)
                 .title("Welcome to LearnIQ")
-                .message("New courses are added to the shared catalog regularly. Check your dashboard for the latest.")
+                .message("New series are added to the shared catalog regularly. Check your dashboard for the latest.")
                 .audience(Audience.all)
                 .sentAt(Instant.parse("2026-06-01T08:00:00.000Z"))
                 .build());

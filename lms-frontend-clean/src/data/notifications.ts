@@ -117,7 +117,7 @@ export function buildHrNotifications(summaries: EmployeeSummary[]): AlertNotific
       out.push({
         id: `alert-done-${s.employee.id}`,
         type: 'completion',
-        title: `${name} completed all assigned courses 🎉`,
+        title: `${name} completed all assigned series 🎉`,
         body: `${dept} · finished the full curriculum.`,
         hoursAgo: 8 + i * 6,
       });
@@ -194,7 +194,7 @@ export const SEED_BROADCASTS: Broadcast[] = [
   {
     id: 'bc-seed-2',
     title: 'Reminder: finish onboarding by month-end',
-    message: 'Anyone still in the Self-Awareness Foundation course should aim to wrap up by June 30 to stay on schedule.',
+    message: 'Anyone still in the Self-Awareness Foundation series should aim to wrap up by June 30 to stay on schedule.',
     audience: 'employees',
     sentAt: '2026-06-15T14:30:00.000Z',
   },

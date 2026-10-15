@@ -44,7 +44,7 @@ test.describe('Employee API security', () => {
     expect(await res.text()).not.toContain(USERS.sarah);
   });
 
-  test('SEC-02 course, lesson and quiz content needs a signed-in user', async () => {
+  test('SEC-02 series, lesson and quiz content needs a signed-in user', async () => {
     const anon = await anonymous();
     for (const path of ['/courses', '/courses/self-awareness-foundation', '/quizzes', '/presenters']) {
       expect((await anon.get(path)).status(), `anonymous GET ${path}`).toBe(401);
@@ -128,7 +128,7 @@ test.describe('Employee API security', () => {
     }
   });
 
-  test('SEC-10 employees only see published courses assigned to their company', async () => {
+  test('SEC-10 employees only see published series assigned to their company', async () => {
     const slug = `e2e-draft-${Date.now()}`;
     const overview = await (await admin.api.get('/courses/admin/overview')).json();
     const phase = Math.max(...overview.map((c: { phase: number }) => c.phase)) + 1;
@@ -143,7 +143,7 @@ test.describe('Employee API security', () => {
     try {
       const mine = await (await ravindu.api.get('/courses')).json();
       expect(mine.map((c: { slug: string }) => c.slug)).not.toContain(slug);
-      expect((await ravindu.api.get(`/courses/${slug}`)).status(), 'draft course readable by an employee').toBe(404);
+      expect((await ravindu.api.get(`/courses/${slug}`)).status(), 'draft series readable by an employee').toBe(404);
       const allQuizzes: Quiz[] = await (await ravindu.api.get('/quizzes')).json();
       expect(allQuizzes.length).toBeGreaterThan(0);
     } finally {

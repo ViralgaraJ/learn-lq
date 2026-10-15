@@ -4,7 +4,7 @@ import { CoursesClient } from '@/components/dashboard/admin/CoursesClient';
 import type { CourseAdminRow } from '@/lib/services/courses';
 import { serverGet } from '@/lib/server/api';
 
-export const metadata: Metadata = { title: 'Courses' };
+export const metadata: Metadata = { title: 'Series' };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCoursesPage() {

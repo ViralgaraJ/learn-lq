@@ -110,7 +110,7 @@ export function EmployeeProgressClient() {
     <div className="space-y-6 py-1">
       <PageHeader
         title="My Progress"
-        subtitle="Your completion across every enrolled course — lessons finished, quizzes passed, and what's next."
+        subtitle="Your completion across every enrolled series — lessons finished, quizzes passed, and what's next."
       />
 
       {rows === null ? (
@@ -125,14 +125,14 @@ export function EmployeeProgressClient() {
                 {totals.percent}% complete
               </div>
               <p className="mt-2 text-[13px] font-semibold text-text2">
-                {totals.lessons} of {totals.totalLessons} lessons finished across {courseCount} courses.
+                {totals.lessons} of {totals.totalLessons} lessons finished across {courseCount} series.
               </p>
             </div>
           </Card>
 
           {/* KPI strip */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-            <StatCard icon={BookOpen} value={`${totals.started}/${courseCount}`} label="Courses started" tone="cyan" />
+            <StatCard icon={BookOpen} value={`${totals.started}/${courseCount}`} label="Series started" tone="cyan" />
             <StatCard icon={CheckCircle2} value={totals.lessons} label="Lessons completed" tone="teal" />
             <StatCard icon={GraduationCap} value={totals.quizzes} label="Quizzes passed" tone="violet" />
             <StatCard icon={TrendingUp} value={`${totals.percent}%`} label="Overall progress" tone="amber" />
@@ -155,7 +155,7 @@ export function EmployeeProgressClient() {
                 {nextDeadlines.map((d, idx) => (
                   <li key={d.id} className={idx < nextDeadlines.length - 1 ? 'border-b border-border' : ''}>
                     <Link
-                      href={`/dashboard/employee/courses/${d.courseSlug}`}
+                      href={`/dashboard/employee/series/${d.courseSlug}`}
                       className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer"
                     >
                       <span className={cn(
@@ -188,7 +188,7 @@ export function EmployeeProgressClient() {
                   <table className="w-full min-w-[640px] border-collapse">
                     <thead>
                       <tr className="border-b border-border bg-cyan/[0.02]">
-                        {['Quiz', 'Course', 'Best score', 'Attempts', 'Status'].map((h, i) => (
+                        {['Quiz', 'Series', 'Best score', 'Attempts', 'Status'].map((h, i) => (
                           <th key={h} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', i === 3 && 'text-right')}>{h}</th>
                         ))}
                       </tr>
@@ -227,7 +227,7 @@ export function EmployeeProgressClient() {
 
           {/* Per-course cards */}
           <div className="space-y-3">
-            <h2 className="font-display text-[15px] font-extrabold text-text">By course</h2>
+            <h2 className="font-display text-[15px] font-extrabold text-text">By series</h2>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {rows.map((row) => <CourseProgressCard key={row.slug} row={row} />)}
             </div>
@@ -250,7 +250,7 @@ function CourseProgressCard({ row }: { row: CourseProgress }) {
   const cta = row.status === 'completed' ? 'Review' : row.status === 'not-started' ? 'Start' : 'Continue';
 
   return (
-    <Link href={`/dashboard/employee/courses/${row.slug}`} className="block">
+    <Link href={`/dashboard/employee/series/${row.slug}`} className="block">
       <Card interactive padding="md" className="group flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan shadow-glow">

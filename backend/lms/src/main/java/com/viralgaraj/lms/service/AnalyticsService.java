@@ -340,7 +340,7 @@ public class AnalyticsService {
     public CourseTeamDetail course(UUID companyId, String slug, int teamLimit) {
         CourseScope cs = courseScope(companyId);
         Course course = cs.courses().stream().filter(c -> c.getSlug().equals(slug)).findFirst()
-                .orElseThrow(() -> com.viralgaraj.lms.common.exception.ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> com.viralgaraj.lms.common.exception.ResourceNotFoundException.of("Series", slug));
         List<TeamMemberRow> team = new ArrayList<>();
         for (EmployeeSummaryView s : cs.summaries()) {
             slot(s, slug).ifPresent(p -> team.add(new TeamMemberRow(

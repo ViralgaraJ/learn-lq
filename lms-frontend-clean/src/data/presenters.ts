@@ -40,7 +40,7 @@ export const PRESENTERS: Presenter[] = [
     name: 'Bathiya Arthnayake',
     title: 'Productivity & Habits Mentor',
     bio:
-      'Bathiya Arthnayake teaches busy executives how to redesign their week around what matters most. His sessions are practical, energising, and built on systems you can keep using long after the course ends.',
+      'Bathiya Arthnayake teaches busy executives how to redesign their week around what matters most. His sessions are practical, energising, and built on systems you can keep using long after the series ends.',
     socials: [
       { kind: 'linkedin', label: 'linkedin.com/in/bathiya-arthnayake', href: 'https://www.linkedin.com/' },
       { kind: 'twitter',  label: '@bathiya_a',                          href: 'https://x.com/' },

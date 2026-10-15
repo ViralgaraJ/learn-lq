@@ -18,7 +18,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const course = await serverGetOrNull<Course>(`/courses/${params.slug}`);
-  return { title: course ? `HR · ${course.title}` : 'Course' };
+  return { title: course ? `HR · ${course.title}` : 'Series' };
 }
 
 /** People listed in the team panel: the least progress first. */
@@ -51,9 +51,9 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
   return (
     <div className="space-y-5 py-1">
       <BreadcrumbLabel text={course.title} />
-      <Link href="/dashboard/hr/courses" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
+      <Link href="/dashboard/hr/series" className="inline-flex items-center gap-2 text-[12.5px] font-bold text-cyan hover:underline">
         <ArrowLeft size={13} />
-        Back to courses
+        Back to series
       </Link>
 
       <Card glow padding="lg" className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">

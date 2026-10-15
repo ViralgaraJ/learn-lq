@@ -50,7 +50,7 @@ test.describe('Lesson video review (Admin / HR)', () => {
     hr = await apiLogin(USERS.hrAcme);
     const courses: CourseSummary[] = await (await hr.api.get('/courses')).json();
     course = courses.find((c) => c.sections.length > 1)!;
-    expect(course, 'HR can see a course with lessons').toBeTruthy();
+    expect(course, 'HR can see a series with lessons').toBeTruthy();
   });
 
   test('VID-01 the review API: admins may fast-forward, HR may not, employees and visitors are refused', async () => {
@@ -74,7 +74,7 @@ test.describe('Lesson video review (Admin / HR)', () => {
   test('VID-02 admin previews a lesson and can fast-forward; nothing is recorded', async ({ page }) => {
     const sent = heartbeats(page);
     await login(page, USERS.admin);
-    await page.goto(`/dashboard/admin/courses/${course.slug}`);
+    await page.goto(`/dashboard/admin/series/${course.slug}`);
     await page.getByRole('button', { name: 'Preview' }).first().click();
 
     const dialog = page.getByRole('dialog');
@@ -89,7 +89,7 @@ test.describe('Lesson video review (Admin / HR)', () => {
   test('VID-03 HR watches a lesson without fast-forward; rewinding works; nothing is recorded', async ({ page }) => {
     const sent = heartbeats(page);
     await login(page, USERS.hrAcme);
-    await page.goto(`/dashboard/hr/courses/${course.slug}`);
+    await page.goto(`/dashboard/hr/series/${course.slug}`);
     await expect(page.getByRole('heading', { name: 'Lesson videos' })).toBeVisible();
     await page.getByRole('button', { name: 'Watch' }).first().click();
 

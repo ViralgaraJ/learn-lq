@@ -116,11 +116,11 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
       <Card padding="none" className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
           <div className="flex-1">
-            <Input icon={Search} placeholder="Search quizzes, courses or lessons…" value={search}
+            <Input icon={Search} placeholder="Search quizzes, series or lessons…" value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search quizzes" />
           </div>
-          <Select value={course} onChange={(e) => { setCourse(e.target.value); setPage(1); }} className="lg:w-64" aria-label="Filter by course">
-            <option value="ALL">All courses</option>
+          <Select value={course} onChange={(e) => { setCourse(e.target.value); setPage(1); }} className="lg:w-64" aria-label="Filter by series">
+            <option value="ALL">All series</option>
             {courses.map((c) => <option key={c.slug} value={c.slug}>{c.title}</option>)}
           </Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="lg:w-48" aria-label="Sort quizzes">
@@ -141,7 +141,7 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
             <table className="w-full min-w-[860px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Quiz', ''], ['Course · lesson', ''], ['Questions', 'hidden text-right 2xl:table-cell'], ['Pass mark', 'text-right'], ['Taken by', ''], ['Pass rate', ''], ['', '']].map(([h, a], i, all) => (
+                  {[['Quiz', ''], ['Series · lesson', ''], ['Questions', 'hidden text-right 2xl:table-cell'], ['Pass mark', 'text-right'], ['Taken by', ''], ['Pass rate', ''], ['', '']].map(([h, a], i, all) => (
                     <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
@@ -168,7 +168,7 @@ export function QuizzesClient({ quizzes, totalLessons, uncovered }: {
                       <td className="px-5 py-3.5">
                         <div className="max-w-[260px] truncate text-[13px] font-semibold text-text2">{q.courseTitle}</div>
                         <div className="max-w-[260px] truncate text-[11.5px] font-semibold text-text3">Lesson {q.sectionId}: {q.lessonTitle}</div>
-                        {!q.coursePublished && <Badge tone="neutral" className="mt-1">Draft course</Badge>}
+                        {!q.coursePublished && <Badge tone="neutral" className="mt-1">Draft series</Badge>}
                       </td>
                       <td className="hidden px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text 2xl:table-cell">{q.questions}</td>
                       <td className="px-5 py-3.5 text-right text-[13px] font-bold tabular-nums text-text">{q.passingScorePct}%</td>
@@ -288,7 +288,7 @@ function QuizDrawer({ quiz, onClose, onDone }: {
         <p className="text-[13px] font-medium leading-relaxed text-text2">
           Attached to <strong className="text-text">Lesson {quiz.sectionId}: {quiz.lessonTitle}</strong>. Employees must score
           at least <strong className="text-text">{quiz.passingScorePct}%</strong> to continue.
-          {!quiz.coursePublished && ' The course is currently a draft, so employees can’t see it yet.'}
+          {!quiz.coursePublished && ' The series is currently a draft, so employees can’t see it yet.'}
         </p>
 
         <div className="grid grid-cols-2 gap-3">

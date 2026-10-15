@@ -153,7 +153,7 @@ export function CompaniesClient({ companies, people, initialTab }: {
     <div className="space-y-6 py-1">
       <PageHeader
         title="Companies"
-        subtitle="Each company is an isolated tenant with its own HR, employees and progress. The course catalog is shared."
+        subtitle="Each company is an isolated tenant with its own HR, employees and progress. The series catalog is shared."
         actions={<Button size="lg" onClick={() => setCreateOpen(true)}><Plus size={15} /> Add company</Button>}
       />
 
@@ -445,7 +445,7 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
       open={open}
       onClose={close}
       title="Add a company"
-      subtitle="Create a new tenant with its course access and departments. You can add HR and employees next."
+      subtitle="Create a new tenant with its series access and departments. You can add HR and employees next."
       leading={<span className="flex h-11 w-11 items-center justify-center rounded-cin-lg bg-cyan/10 text-cyan"><Building2 size={20} /></span>}
       footer={
         <div className="flex gap-2.5">
@@ -460,7 +460,7 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
 
         <section>
           <div className="mb-1 flex items-center justify-between">
-            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Course access</h3>
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Series access</h3>
             {courses && courses.length > 0 && (
               <button type="button" className="text-[12px] font-extrabold text-cyan hover:underline"
                 onClick={() => setPickedCourses(pickedCourses.size ? new Set() : new Set(courses.map((c) => c.slug)))}>
@@ -469,13 +469,13 @@ function CreateCompanyDrawer({ open, onClose, onCreated }: {
             )}
           </div>
           <p className="mb-3 text-[11.5px] font-medium text-text3">
-            Published courses are on. You can change course access any time from the company’s page.
+            Published series are on. You can change series access any time from the company’s page.
           </p>
           {courses === null ? (
             <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">Loading…</p>
           ) : courses.length === 0 ? (
             <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
-              No courses in the catalog yet.
+              No series in the catalog yet.
             </p>
           ) : (
             <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">
@@ -593,7 +593,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
     let active = true;
     companyApi.listCourses(company.id)
       .then((rows) => { if (active) setCourses(rows); })
-      .catch(() => { if (active) setCoursesError('Could not load the course catalog.'); });
+      .catch(() => { if (active) setCoursesError('Could not load the series catalog.'); });
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [company?.id]);
@@ -621,7 +621,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
       setTimeout(() => setSavedSlug((s) => (s === row.slug ? null : s)), 1500);
     } catch (e) {
       setCourses((prev) => prev?.map((r) => (r.slug === row.slug ? { ...r, assigned: !next } : r)) ?? prev);
-      setCoursesError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not update course access.');
+      setCoursesError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not update series access.');
     } finally {
       setTogglingSlug(null);
     }
@@ -749,8 +749,8 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
         {/* Course access */}
         <section>
           <div className="mb-1 flex items-center justify-between">
-            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Course access</h3>
-            <Link href="/dashboard/admin/courses" className="text-[12px] font-extrabold text-cyan hover:underline">Manage courses</Link>
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Series access</h3>
+            <Link href="/dashboard/admin/series" className="text-[12px] font-extrabold text-cyan hover:underline">Manage series</Link>
           </div>
           <p className="mb-3 text-[11.5px] font-medium text-text3">
             Each toggle saves right away — it has nothing to do with “Save changes” below, which is only for the company details.
@@ -760,7 +760,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
             <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">Loading…</p>
           ) : courses.length === 0 ? (
             <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
-              No courses in the catalog yet.
+              No series in the catalog yet.
             </p>
           ) : (
             <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">

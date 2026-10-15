@@ -69,7 +69,7 @@ public class ProgressService {
         Quiz quiz = quizRepository.findById(parseUuid(req.quizId(), "quizId"))
                 .orElseThrow(() -> ResourceNotFoundException.of("Quiz", req.quizId()));
         if (!quiz.getCourse().getId().equals(course.getId())) {
-            throw new BadRequestException("Quiz does not belong to course " + courseSlug);
+            throw new BadRequestException("Quiz does not belong to series " + courseSlug);
         }
 
         // The quiz belongs to a lesson the employee can open, whose video they have watched.
@@ -182,7 +182,7 @@ public class ProgressService {
 
     private Course requireCourse(String slug) {
         return courseRepository.findBySlug(slug)
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
     }
 
     private UUID parseUuid(String value, String field) {

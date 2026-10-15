@@ -70,7 +70,7 @@ public class NotificationService {
         String name = user.getFullName() == null || user.getFullName().isBlank()
                 ? "" : ", " + user.getFullName().trim().split("\\s+")[0];
         return new BroadcastResponse("welcome-" + user.getId(), "Welcome to LearnIQ" + name + "!",
-                "Your account is ready. Your courses and their due dates are on your dashboard, "
+                "Your account is ready. Your series and their due dates are on your dashboard, "
                         + "and announcements from your team will show up here.",
                 Audience.all, joined, null, null, null, 0, false, 0, 0);
     }

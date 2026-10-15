@@ -79,7 +79,7 @@ export function CourseCurriculumClient({ courseSlug }: { courseSlug: string }) {
   const save = async () => {
     if (!rows || !companyId) return;
     if (!rows.some((r) => r.enabled)
-      && !window.confirm('No lessons are included, so this course will be hidden from this company. Save anyway?')) return;
+      && !window.confirm('No lessons are included, so this series will be hidden from this company. Save anyway?')) return;
     setSaving(true);
     setError(null);
     try {
@@ -104,9 +104,9 @@ export function CourseCurriculumClient({ courseSlug }: { courseSlug: string }) {
           <ListOrdered size={18} className="text-violet" /> Curriculum by company
         </h2>
         <p className="mt-0.5 max-w-2xl text-[13px] font-medium text-text2">
-          Pick a company to grant it access to this course, or to include/exclude lessons and reorder
+          Pick a company to grant it access to this series, or to include/exclude lessons and reorder
           them for that company only. The video content stays shared either way.
-          {companies.length > 0 && ` ${assignedCount} of ${plural(companies.length, 'company')} currently ${assignedCount === 1 ? 'has' : 'have'} this course.`}
+          {companies.length > 0 && ` ${assignedCount} of ${plural(companies.length, 'company')} currently ${assignedCount === 1 ? 'has' : 'have'} this series.`}
         </p>
       </div>
 
@@ -137,7 +137,7 @@ export function CourseCurriculumClient({ courseSlug }: { courseSlug: string }) {
         {companyId && company && !company.assigned && (
           <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
             <span className="flex h-11 w-11 items-center justify-center rounded-cin-lg border border-amber/30 bg-amber/10 text-amber"><Lock size={18} /></span>
-            <p className="text-[13.5px] font-bold text-text">{company.companyName} doesn’t have this course yet</p>
+            <p className="text-[13.5px] font-bold text-text">{company.companyName} doesn’t have this series yet</p>
             <p className="max-w-sm text-[12.5px] font-medium text-text3">
               Grant access so its employees can see it, then customize the lesson order below.
             </p>
@@ -171,7 +171,7 @@ export function CourseCurriculumClient({ courseSlug }: { courseSlug: string }) {
                     <Button type="button" size="sm" variant="ghost" onClick={includeAll} disabled={rows.every((r) => r.enabled)}>Include all</Button>
                     <Button type="button" size="sm" variant="ghost" onClick={resetOrder}
                       disabled={rows.every((r) => r.enabled && r.displayPosition === null)}>
-                      <RotateCcw size={13} /> Reset to course order
+                      <RotateCcw size={13} /> Reset to series order
                     </Button>
                   </div>
                 </div>
@@ -185,7 +185,7 @@ export function CourseCurriculumClient({ courseSlug }: { courseSlug: string }) {
                       <div className="min-w-0 flex-1">
                         <div className={`truncate text-[13px] font-bold ${r.enabled ? 'text-text' : 'text-text3 line-through'}`}>{r.title}</div>
                         {(r.displayPosition ?? r.position) !== r.position && (
-                          <div className="text-[11px] font-semibold text-text3">Lesson {r.position} in the course</div>
+                          <div className="text-[11px] font-semibold text-text3">Lesson {r.position} in the series</div>
                         )}
                       </div>
                       <IconButton type="button" aria-label={`Move ${r.title} up`} className="h-8 w-8" disabled={i === 0}

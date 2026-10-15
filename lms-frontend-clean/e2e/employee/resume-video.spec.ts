@@ -6,7 +6,7 @@ import { login } from '../support/auth';
 // Plays the seeded 20-second sample videos, so like lesson-flow it needs Google Chrome
 // (E2E_CHROMIUM). Each case stops partway, leaves in a different way, and comes back.
 const AI = 'ai-business-grooming';
-const COURSE_URL = `/dashboard/employee/courses/${AI}`;
+const COURSE_URL = `/dashboard/employee/series/${AI}`;
 const TAKEN: string[] = [...Object.values(USERS), 'dilani.senanayake@globex.com', 'nimal.bandara@globex.com'];
 
 const video = (page: Page) => page.locator('main video');
@@ -58,7 +58,7 @@ test.describe('Resume a lesson video', () => {
       const courses: { slug: string }[] = await (await own.api.get('/courses')).json();
       if (courses.some((c) => c.slug === AI)) { email = u.email; break; }
     }
-    expect(email, 'a spare employee with the AI course').toBeTruthy();
+    expect(email, 'a spare employee with the AI series').toBeTruthy();
   });
 
   test('EMP-17 closing the tab mid-video: next sign-in picks up where it stopped', async ({ browser }) => {

@@ -7,7 +7,7 @@ import { sql } from '../support/stack';
 
 // Sarah has finished every lesson of the Self-Awareness course (seeded), quizzes included.
 const SAF = 'self-awareness-foundation';
-const COURSE_URL = `/dashboard/employee/courses/${SAF}`;
+const COURSE_URL = `/dashboard/employee/series/${SAF}`;
 const sarahLesson1 = `(select vp.id from video_progress vp join users u on u.id = vp.user_id
   join sections s on s.id = vp.section_id join courses c on c.id = s.course_id
   where u.email = '${USERS.sarah}' and c.slug = '${SAF}' and s.position = 1)`;

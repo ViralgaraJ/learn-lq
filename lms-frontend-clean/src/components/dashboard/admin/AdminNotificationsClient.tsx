@@ -308,7 +308,7 @@ function ComposeDrawer({ open, companies, onClose, onSent }: {
           </div>
         )}
         <Field label="Title" hint={`${title.length}/${TITLE_MAX}`}>
-          <Input placeholder="e.g. New course available" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
+          <Input placeholder="e.g. New series available" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} />
         </Field>
         <Field label="Message" hint={`${message.length}/${MESSAGE_MAX}`}>
           <Textarea placeholder="What do you want to tell them?" rows={6} value={message} maxLength={MESSAGE_MAX} onChange={(e) => setMessage(e.target.value)} />
@@ -511,7 +511,7 @@ function AlertsTab({ alerts: initial, companies }: { alerts: DeadlineAlert[]; co
     <Card padding="none" className="overflow-hidden">
       <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
         <div className="flex-1">
-          <Input icon={Search} placeholder="Search employee, course or lesson…" value={search}
+          <Input icon={Search} placeholder="Search employee, series or lesson…" value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search alerts" />
         </div>
         <Select value={company} onChange={(e) => changeCompany(e.target.value)} className="lg:w-52" aria-label="Filter by company">
@@ -531,7 +531,7 @@ function AlertsTab({ alerts: initial, companies }: { alerts: DeadlineAlert[]; co
         <table className="w-full min-w-[780px] border-collapse">
           <thead>
             <tr className="border-b border-border bg-cyan/[0.02]">
-              {['Employee', 'Course', 'Lesson', 'Deadline'].map((h) => (
+              {['Employee', 'Series', 'Lesson', 'Deadline'].map((h) => (
                 <th key={h} className="px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3">{h}</th>
               ))}
             </tr>

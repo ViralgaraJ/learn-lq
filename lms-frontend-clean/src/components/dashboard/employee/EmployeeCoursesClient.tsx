@@ -117,14 +117,14 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
 
   return (
     <div className="space-y-6 py-1">
-      <PageHeader title="My Courses" subtitle="Every course assigned to you — jump back in where you left off." />
+      <PageHeader title="My Series" subtitle="Every series assigned to you — jump back in where you left off." />
 
       {rows === null ? (
-        <Card padding="lg" className="text-center text-sm font-semibold text-text2">Loading your courses…</Card>
+        <Card padding="lg" className="text-center text-sm font-semibold text-text2">Loading your series…</Card>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <StatCard icon={BookOpen} value={courseCount} label="Assigned courses" tone="cyan" />
+            <StatCard icon={BookOpen} value={courseCount} label="Assigned series" tone="cyan" />
             <StatCard icon={PlayCircle} value={totals.inProgress} label="In progress" tone="violet" />
             <StatCard icon={CheckCircle2} value={totals.completed} label="Completed" tone="teal" />
             <StatCard icon={AlertOctagon} value={totals.overdue} label="Overdue lessons" tone="rose" />
@@ -132,7 +132,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="flex-1">
-              <Input icon={Search} placeholder="Search courses…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search courses" />
+              <Input icon={Search} placeholder="Search series…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search series" />
             </div>
             <Select value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)} className="sm:w-48" aria-label="Filter by status">
               <option value="all">All statuses</option>
@@ -140,7 +140,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
               <option value="not-started">Not started</option>
               <option value="completed">Completed</option>
             </Select>
-            <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="sm:w-52" aria-label="Sort courses">
+            <Select value={sort} onChange={(e) => setSort(e.target.value as SortKey)} className="sm:w-52" aria-label="Sort series">
               <option value="phase">Curriculum order</option>
               <option value="priority">Needs attention first</option>
               <option value="progress">Highest progress</option>
@@ -153,12 +153,12 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
               <div className="flex h-14 w-14 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan"><BookOpen size={24} /></div>
               {courseCount === 0 ? (
                 <>
-                  <p className="font-display text-lg font-extrabold text-text">No courses assigned yet</p>
-                  <p className="text-[13px] font-medium text-text2">Your courses will appear here once your company&apos;s training starts.</p>
+                  <p className="font-display text-lg font-extrabold text-text">No series assigned yet</p>
+                  <p className="text-[13px] font-medium text-text2">Your series will appear here once your company&apos;s training starts.</p>
                 </>
               ) : (
                 <>
-                  <p className="font-display text-lg font-extrabold text-text">No courses match</p>
+                  <p className="font-display text-lg font-extrabold text-text">No series match</p>
                   <p className="text-[13px] font-medium text-text2">Try a different search or status filter.</p>
                 </>
               )}
@@ -177,10 +177,10 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
 function CourseCard({ row }: { row: Row }) {
   const Icon = getCourseIcon(row.slug);
   const meta = STATUS_META[row.status];
-  const cta = row.status === 'completed' ? 'Review' : row.status === 'not-started' ? 'Start course' : 'Continue';
+  const cta = row.status === 'completed' ? 'Review' : row.status === 'not-started' ? 'Start series' : 'Continue';
 
   return (
-    <Link href={`/dashboard/employee/courses/${row.slug}`} className="block">
+    <Link href={`/dashboard/employee/series/${row.slug}`} className="block">
       <Card interactive padding="md" className="group flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-cin border border-border2 bg-cyan/10 text-cyan shadow-glow">

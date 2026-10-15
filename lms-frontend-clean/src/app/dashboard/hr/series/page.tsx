@@ -8,7 +8,7 @@ import type { CourseTeamRow } from '@/data/analytics';
 import { getCourseIcon } from '@/data/courseIcons';
 import { serverGet } from '@/lib/server/api';
 
-export const metadata: Metadata = { title: 'Course Schedule' };
+export const metadata: Metadata = { title: 'Series Schedule' };
 
 export default async function HRCoursesPage() {
   // Totals and per-lesson status come from the backend, computed once for the whole team.
@@ -21,15 +21,15 @@ export default async function HRCoursesPage() {
   return (
     <div className="space-y-5 py-1">
       <PageHeader
-        title="Course Schedule"
-        subtitle="Team progress on every course assigned to your company. Each employee is measured on their own release schedule."
+        title="Series Schedule"
+        subtitle="Team progress on every series assigned to your company. Each employee is measured on their own release schedule."
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard icon={BookOpen} tone="cyan" value={courses.length} label="Assigned courses" hint={`${coursesOnTrack} on track`} />
-        <StatCard icon={TrendingUp} tone="violet" value={`${avgCompletion}%`} label="Avg completion" hint="Across all courses" />
-        <StatCard icon={AlertOctagon} tone="rose" value={totalAtRisk} label="At-risk employees" hint={totalAtRisk ? 'Behind on a course' : 'Nobody is behind'} />
-        <StatCard icon={CheckCircle2} tone="teal" value={coursesOnTrack} label="Courses on track" hint={`of ${courses.length} total`} />
+        <StatCard icon={BookOpen} tone="cyan" value={courses.length} label="Assigned series" hint={`${coursesOnTrack} on track`} />
+        <StatCard icon={TrendingUp} tone="violet" value={`${avgCompletion}%`} label="Avg completion" hint="Across all series" />
+        <StatCard icon={AlertOctagon} tone="rose" value={totalAtRisk} label="At-risk employees" hint={totalAtRisk ? 'Behind on a series' : 'Nobody is behind'} />
+        <StatCard icon={CheckCircle2} tone="teal" value={coursesOnTrack} label="Series on track" hint={`of ${courses.length} total`} />
       </div>
 
       <ul className="space-y-4">
@@ -44,7 +44,7 @@ export default async function HRCoursesPage() {
             <li key={course.slug}>
               <Card padding="none">
                 <Link
-                  href={`/dashboard/hr/courses/${course.slug}`}
+                  href={`/dashboard/hr/series/${course.slug}`}
                   className="flex items-center gap-4 rounded-t-cin-lg p-5 transition-colors hover:bg-cyan-dimmer"
                 >
                   <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-cin bg-cyan/10 text-cyan">

@@ -12,6 +12,13 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ['@prisma/client'],
   },
+  // Courses are called "series" now; old bookmarks and emailed links still land.
+  async redirects() {
+    return [
+      { source: '/dashboard/:role(admin|hr|employee)/courses', destination: '/dashboard/:role/series', permanent: true },
+      { source: '/dashboard/:role(admin|hr|employee)/courses/:path*', destination: '/dashboard/:role/series/:path*', permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

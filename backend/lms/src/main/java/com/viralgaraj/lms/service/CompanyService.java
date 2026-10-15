@@ -104,7 +104,7 @@ public class CompanyService {
         }
         for (String slug : new java.util.LinkedHashSet<>(slugs)) {
             com.viralgaraj.lms.domain.Course course = courseRepository.findBySlug(slug)
-                    .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                    .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
             companyCourseRepository.save(com.viralgaraj.lms.domain.CompanyCourse.builder()
                     .company(company).course(course).build());
         }

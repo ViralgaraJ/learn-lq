@@ -95,11 +95,11 @@ export function HRQuizzesClient({ quizzes }: { quizzes: QuizAdminRow[] }) {
       <Card padding="none" className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-border px-5 py-4 lg:flex-row lg:flex-wrap lg:items-center">
           <div className="flex-1">
-            <Input icon={Search} placeholder="Search quizzes, courses or lessons…" value={search}
+            <Input icon={Search} placeholder="Search quizzes, series or lessons…" value={search}
               onChange={(e) => setSearch(e.target.value)} aria-label="Search quizzes" />
           </div>
-          <Select value={course} onChange={(e) => setCourse(e.target.value)} className="lg:w-64" aria-label="Filter by course">
-            <option value="ALL">All courses</option>
+          <Select value={course} onChange={(e) => setCourse(e.target.value)} className="lg:w-64" aria-label="Filter by series">
+            <option value="ALL">All series</option>
             {courses.map((c) => <option key={c.slug} value={c.slug}>{c.title}</option>)}
           </Select>
           <Select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="lg:w-48" aria-label="Sort quizzes">
@@ -113,14 +113,14 @@ export function HRQuizzesClient({ quizzes }: { quizzes: QuizAdminRow[] }) {
           <div className="px-5 py-14 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><ClipboardCheck size={22} /></span>
             <p className="font-display text-[15px] font-extrabold text-text">No quizzes yet</p>
-            <p className="mt-1 text-[12.5px] font-medium text-text3">Admin hasn&apos;t published any quizzes for your courses.</p>
+            <p className="mt-1 text-[12.5px] font-medium text-text3">Admin hasn&apos;t published any quizzes for your series.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Quiz', ''], ['Course · lesson', ''], ['Employees', 'text-right'], ['Attempts', 'text-right'], ['Pass rate', ''], ['Avg score', 'text-right'], ['', '']].map(([h, a], i) => (
+                  {[['Quiz', ''], ['Series · lesson', ''], ['Employees', 'text-right'], ['Attempts', 'text-right'], ['Pass rate', ''], ['Avg score', 'text-right'], ['', '']].map(([h, a], i) => (
                     <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a)}>{h}</th>
                   ))}
                 </tr>

@@ -8,8 +8,8 @@ test.describe('Employee site on a phone', () => {
   test('EMP-30 every page fits the screen and the menu works', async ({ page }) => {
     await login(page, USERS.sarah);
     for (const path of [
-      '/dashboard/employee/courses',
-      '/dashboard/employee/courses/self-awareness-foundation',
+      '/dashboard/employee/series',
+      '/dashboard/employee/series/self-awareness-foundation',
       '/dashboard/employee/progress',
       '/dashboard/employee/notifications',
       '/dashboard/employee/profile',

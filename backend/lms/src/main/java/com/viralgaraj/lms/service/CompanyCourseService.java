@@ -79,6 +79,6 @@ public class CompanyCourseService {
 
     private Course requireCourse(String slug) {
         return courseRepository.findBySlug(slug)
-                .orElseThrow(() -> ResourceNotFoundException.of("Course", slug));
+                .orElseThrow(() -> ResourceNotFoundException.of("Series", slug));
     }
 }

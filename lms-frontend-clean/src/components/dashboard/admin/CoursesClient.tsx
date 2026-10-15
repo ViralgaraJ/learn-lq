@@ -91,14 +91,14 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
   return (
     <div className="space-y-6 py-1">
       <PageHeader
-        title="Courses"
+        title="Series"
         subtitle="Build the learning catalog: content, presenters, release schedule and what employees can see."
         actions={
           <Link
-            href="/dashboard/admin/courses/new"
+            href="/dashboard/admin/series/new"
             className="inline-flex h-11 items-center gap-2 rounded-cin-lg bg-gradient-to-r from-cyan to-violet px-6 font-display font-bold text-white shadow-glow transition-all hover:from-cyan/90 hover:to-violet/90 hover:shadow-glow-lg"
           >
-            <Plus size={18} /> New course
+            <Plus size={18} /> New series
           </Link>
         }
       />
@@ -112,21 +112,21 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
       )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard icon={BookOpen} tone="cyan" value={courses.length} label="Courses"
+        <StatCard icon={BookOpen} tone="cyan" value={courses.length} label="Series"
           hint={`${totals.published} published · ${courses.length - totals.published} draft`} />
         <StatCard icon={Layers} tone="violet" value={totals.lessons} label="Lessons"
           hint={`${totals.videos} with video (${videoCoverage}%)`} />
         <StatCard icon={FileQuestion} tone="amber" value={totals.quizzes} label="Quizzes" hint="Attached to lessons" />
-        <StatCard icon={GraduationCap} tone="teal" value={totals.completions} label="Course completions"
-          hint={`${totals.employees} course starts by employees`} />
+        <StatCard icon={GraduationCap} tone="teal" value={totals.completions} label="Series completions"
+          hint={`${totals.employees} series starts by employees`} />
       </div>
 
       <Card padding="none" className="overflow-hidden">
         <div className="space-y-3 border-b border-border px-5 py-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
             <div className="flex-1">
-              <Input icon={Search} placeholder="Search courses…" value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search courses" />
+              <Input icon={Search} placeholder="Search series…" value={search}
+                onChange={(e) => { setSearch(e.target.value); setPage(1); }} aria-label="Search series" />
             </div>
             <Select value={level} onChange={(e) => { setLevel(e.target.value as Level | 'ALL'); setPage(1); }} className="lg:w-48" aria-label="Filter by level">
               <option value="ALL">All levels</option>
@@ -157,22 +157,22 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
         {courses.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><BookOpen size={22} /></span>
-            <p className="font-display text-[15px] font-extrabold text-text">No courses yet</p>
-            <p className="mt-1 text-[12.5px] font-medium text-text3">Create your first course to start building the catalog.</p>
+            <p className="font-display text-[15px] font-extrabold text-text">No series yet</p>
+            <p className="mt-1 text-[12.5px] font-medium text-text3">Create your first series to start building the catalog.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Course', ''], ['Status', ''], ['Lessons', ''], ['Quizzes', 'text-right'], ['Learners', ''], ['Updated', 'hidden 2xl:table-cell'], ['', '']].map(([h, a], i, all) => (
+                  {[['Series', ''], ['Status', ''], ['Lessons', ''], ['Quizzes', 'text-right'], ['Learners', ''], ['Updated', 'hidden 2xl:table-cell'], ['', '']].map(([h, a], i, all) => (
                     <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {rows.length === 0 ? (
-                  <tr><td colSpan={7} className="px-5 py-12 text-center text-sm font-semibold text-text3">No courses match these filters.</td></tr>
+                  <tr><td colSpan={7} className="px-5 py-12 text-center text-sm font-semibold text-text3">No series match these filters.</td></tr>
                 ) : rows.map((c) => (
                   <tr
                     key={c.slug}
@@ -212,7 +212,7 @@ export function CoursesClient({ courses }: { courses: CourseAdminRow[] }) {
                       <div className="whitespace-nowrap text-[11.5px] font-semibold tabular-nums text-text3">{c.completed} completed</div>
                     </td>
                     <td className="hidden whitespace-nowrap px-5 py-3.5 text-[12.5px] font-semibold text-text3 2xl:table-cell">{formatDate(c.updatedAt)}</td>
-                    <RowActionsCell href={`/dashboard/admin/courses/${c.slug}`} label={c.title} />
+                    <RowActionsCell href={`/dashboard/admin/series/${c.slug}`} label={c.title} />
                   </tr>
                 ))}
               </tbody>
@@ -304,10 +304,10 @@ function CourseDrawer({ course, onClose, onDone }: {
             {course.published ? <><EyeOff size={15} /> Unpublish</> : <><Eye size={15} /> Publish</>}
           </Button>
           <Link
-            href={`/dashboard/admin/courses/${course.slug}`}
+            href={`/dashboard/admin/series/${course.slug}`}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-cin-lg bg-gradient-to-r from-cyan to-violet px-5 font-display text-[14px] font-bold text-white shadow-glow transition-all hover:shadow-glow-lg"
           >
-            <Pencil size={15} /> Edit course
+            <Pencil size={15} /> Edit series
           </Link>
         </div>
       }
@@ -353,7 +353,7 @@ function CourseDrawer({ course, onClose, onDone }: {
               <p className="mt-1.5 text-[11.5px] font-semibold text-text3">{rate}% completion rate</p>
             </div>
           ) : (
-            <p className="rounded-cin-lg border border-border px-4 py-3 text-[12.5px] font-medium text-text3">No employee has started this course yet.</p>
+            <p className="rounded-cin-lg border border-border px-4 py-3 text-[12.5px] font-medium text-text3">No employee has started this series yet.</p>
           )}
         </section>
 
@@ -383,11 +383,11 @@ function CourseDrawer({ course, onClose, onDone }: {
         </section>
 
         <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.05] p-4">
-          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete course</h3>
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete series</h3>
           <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
             {started
-              ? `${plural(course.employees, 'employee')} already started this course, so it can’t be deleted. Unpublish it to hide it without losing their progress.`
-              : 'Permanently removes the course with its lessons, uploaded videos and quizzes. This can’t be undone.'}
+              ? `${plural(course.employees, 'employee')} already started this series, so it can’t be deleted. Unpublish it to hide it without losing their progress.`
+              : 'Permanently removes the series with its lessons, uploaded videos and quizzes. This can’t be undone.'}
           </p>
           {!started && (confirmDelete ? (
             <div className="mt-3 flex items-center gap-2">
@@ -398,7 +398,7 @@ function CourseDrawer({ course, onClose, onDone }: {
             </div>
           ) : (
             <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
-              <Trash2 size={14} /> Delete course
+              <Trash2 size={14} /> Delete series
             </Button>
           ))}
         </section>

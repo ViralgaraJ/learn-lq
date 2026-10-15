@@ -192,13 +192,13 @@ export default function HREmployeeDetailPage() {
 
       <Card padding="none">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-4">
-          <h2 className="font-display text-[15px] font-extrabold text-text">Course progress</h2>
+          <h2 className="font-display text-[15px] font-extrabold text-text">Series progress</h2>
           <span className="text-[12px] font-bold text-text3">Deadlines follow the program start date below</span>
         </div>
         {courses === null ? (
-          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">Loading courses…</p>
+          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">Loading series…</p>
         ) : summary.perCourse.length === 0 ? (
-          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">No courses are assigned to your company yet.</p>
+          <p className="px-5 py-10 text-center text-[13px] font-semibold text-text3">No series are assigned to your company yet.</p>
         ) : (
           <ul>
             {[...summary.perCourse]
@@ -208,7 +208,7 @@ export default function HREmployeeDetailPage() {
                 const pace = PACE[slot.pace];
                 return (
                   <li key={slot.courseSlug} className={i < all.length - 1 ? 'border-b border-border' : ''}>
-                    <Link href={`/dashboard/hr/courses/${slot.courseSlug}`}
+                    <Link href={`/dashboard/hr/series/${slot.courseSlug}`}
                       className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-3.5 transition-colors hover:bg-cyan-dimmer sm:grid-cols-[minmax(0,1fr)_180px_104px_16px]">
                       <div className="min-w-0">
                         <div className="text-[10px] font-extrabold uppercase tracking-wider text-text3">Phase {course.phase}</div>

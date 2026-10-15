@@ -35,5 +35,5 @@ export default async function EmployeeRootPage() {
   const userId = session?.user?.id;
   const course = (userId ? await continueCourse(userId, courses, now) : undefined) ?? getDefaultCourse(now, courses);
   // No course assigned yet: My Courses explains that instead of a broken course page.
-  redirect(course ? `/dashboard/employee/courses/${course.slug}` : '/dashboard/employee/courses');
+  redirect(course ? `/dashboard/employee/series/${course.slug}` : '/dashboard/employee/series');
 }

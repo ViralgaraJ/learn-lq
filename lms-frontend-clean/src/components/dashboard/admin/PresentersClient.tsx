@@ -70,7 +70,7 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
     <div className="space-y-6 py-1">
       <PageHeader
         title="Presenters"
-        subtitle="Manage the lecturers behind your courses and see where each one is presenting."
+        subtitle="Manage the lecturers behind your series and see where each one is presenting."
         actions={
           <Link
             href="/dashboard/admin/presenters/new"
@@ -94,9 +94,9 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
         <StatCard icon={BookOpen} tone="teal" value={assigned} label="Presenting"
           hint={presenters.length ? `${Math.round((assigned / presenters.length) * 100)}% of presenters` : undefined} />
         <StatCard icon={UserX} tone="amber" value={presenters.length - assigned} label="Unassigned"
-          hint={presenters.length - assigned ? 'Not attached to any course' : 'Everyone is presenting'} />
-        <StatCard icon={AlertCircle} tone="violet" value={coursesWithout} label="Courses without a presenter"
-          hint={coursesWithout ? 'Assign one on the course page' : 'All courses covered'} />
+          hint={presenters.length - assigned ? 'Not attached to any series' : 'Everyone is presenting'} />
+        <StatCard icon={AlertCircle} tone="violet" value={coursesWithout} label="Series without a presenter"
+          hint={coursesWithout ? 'Assign one on the series page' : 'All series covered'} />
       </div>
 
       <Card padding="none" className="overflow-hidden">
@@ -126,14 +126,14 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
           <div className="px-5 py-14 text-center">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><Mic2 size={22} /></span>
             <p className="font-display text-[15px] font-extrabold text-text">No presenters yet</p>
-            <p className="mt-1 text-[12.5px] font-medium text-text3">Add a presenter, then attach them to a course.</p>
+            <p className="mt-1 text-[12.5px] font-medium text-text3">Add a presenter, then attach them to a series.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse">
               <thead>
                 <tr className="border-b border-border bg-cyan/[0.02]">
-                  {[['Presenter', ''], ['Courses', ''], ['Lessons', 'text-right'], ['Links', ''], ['', '']].map(([h, a], i, all) => (
+                  {[['Presenter', ''], ['Series', ''], ['Lessons', 'text-right'], ['Links', ''], ['', '']].map(([h, a], i, all) => (
                     <th key={i} className={cn('px-5 py-3 text-left text-[11px] font-extrabold uppercase tracking-wider text-text3', a, i === all.length - 1 && 'sticky right-0 z-[1] bg-[#0C1221]')}>{h}</th>
                   ))}
                 </tr>
@@ -163,7 +163,7 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                       <td className="px-5 py-3.5">
                         {theirs.length === 0 ? <Badge tone="amber">Unassigned</Badge> : (
                           <div className="max-w-[300px]">
-                            <div className="text-[13px] font-bold text-text">{plural(theirs.length, 'course')}</div>
+                            <div className="text-[13px] font-bold text-text">{theirs.length} series</div>
                             <div className="truncate text-[11.5px] font-semibold text-text3">{theirs.map((c) => c.title).join(' · ')}</div>
                           </div>
                         )}
@@ -301,13 +301,13 @@ function PresenterDrawer({ presenter, courses, onClose, onDone }: {
           <h3 className="mb-2.5 text-[12px] font-extrabold uppercase tracking-wider text-text2">Presenting in</h3>
           {courses.length === 0 ? (
             <p className="rounded-cin-lg border border-border px-4 py-3 text-[12.5px] font-medium text-text3">
-              Not attached to any course yet. Open a course and pick this presenter to assign them.
+              Not attached to any series yet. Open a series and pick this presenter to assign them.
             </p>
           ) : (
             <ul className="space-y-2">
               {courses.map((c) => (
                 <li key={c.slug}>
-                  <Link href={`/dashboard/admin/courses/${c.slug}`}
+                  <Link href={`/dashboard/admin/series/${c.slug}`}
                     className="flex items-center gap-3 rounded-cin border border-border px-3.5 py-2.5 transition-colors hover:border-border2 hover:bg-cyan-dimmer">
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-bold text-text">{c.title}</div>
@@ -325,13 +325,13 @@ function PresenterDrawer({ presenter, courses, onClose, onDone }: {
           <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete presenter</h3>
           <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
             {courses.length > 0
-              ? `${presenter.name} presents ${plural(courses.length, 'course')}. Deleting removes them from ${courses.length === 1 ? 'it' : 'those courses'}, which will then show no presenter.`
+              ? `${presenter.name} presents ${courses.length} series. Deleting removes them from ${courses.length === 1 ? 'it' : 'those series'}, which will then show no presenter.`
               : 'Permanently removes this presenter profile. This can’t be undone.'}
           </p>
           {confirmDelete ? (
             <div className="mt-3 flex items-center gap-2">
               <Button size="sm" variant="danger" loading={busy} disabled={busy} onClick={remove}>
-                <Trash2 size={14} /> {courses.length > 0 ? 'Remove from courses and delete' : 'Yes, delete'}
+                <Trash2 size={14} /> {courses.length > 0 ? 'Remove from series and delete' : 'Yes, delete'}
               </Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</Button>
             </div>

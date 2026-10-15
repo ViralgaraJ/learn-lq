@@ -205,7 +205,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
     const onClick = (e: MouseEvent) => {
       const a = (e.target as HTMLElement | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || a.target === '_blank' || a.getAttribute('href')?.startsWith('#')) return;
-      if (!window.confirm('You have unsaved changes to this course. Leave without saving?')) {
+      if (!window.confirm('You have unsaved changes to this series. Leave without saving?')) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -247,7 +247,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
   const cancel = () => {
     if (isDirty && !window.confirm('Discard your unsaved changes?')) return;
     if (editing) reset(toValues(course!));
-    else router.push('/dashboard/admin/courses');
+    else router.push('/dashboard/admin/series');
   };
 
   // ── Save ──
@@ -257,7 +257,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
       return;
     }
     if (slugTaken) {
-      setFieldError('slug', { message: 'Another course already uses this address' });
+      setFieldError('slug', { message: 'Another series already uses this address' });
       return;
     }
     const totalDuration = data.totalDuration.trim() || (lessonTotal !== null ? formatMinutes(lessonTotal) : '');
@@ -285,7 +285,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
       if (!editing) {
         const createdCourse = await courseApi.create(input);
         reset(data); // not dirty any more, so leaving doesn't prompt
-        router.push(`/dashboard/admin/courses/${createdCourse.slug}?created=1`);
+        router.push(`/dashboard/admin/series/${createdCourse.slug}?created=1`);
         return;
       }
       const saved = await courseApi.update(course!.slug, input);
@@ -295,9 +295,9 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
       loadContext();
       router.refresh(); // videos section picks up added / reordered lessons
     } catch (e) {
-      const message = e instanceof ApiError || e instanceof Error ? e.message : 'Could not save the course. Please try again.';
+      const message = e instanceof ApiError || e instanceof Error ? e.message : 'Could not save the series. Please try again.';
       if (/phase/i.test(message)) setFieldError('phase', { message });
-      else if (/already exists/i.test(message)) setFieldError('slug', { message: 'Another course already uses this address' });
+      else if (/already exists/i.test(message)) setFieldError('slug', { message: 'Another series already uses this address' });
       else setError(message);
     } finally {
       setStatus('idle');
@@ -320,14 +320,14 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
         withAccess === 0 && 'no company has access yet, so nobody will see it',
       ].filter(Boolean);
       if (gaps.length && !window.confirm(`Publish anyway? ${gaps.join('; ')}.`)) return;
-    } else if (!window.confirm('Unpublish this course? Employees stop seeing it, but their progress is kept.')) {
+    } else if (!window.confirm('Unpublish this series? Employees stop seeing it, but their progress is kept.')) {
       return;
     }
     setPublishing(true);
     setError(null);
     try {
       await courseApi.setPublished(course.slug, !published);
-      setNotice(published ? 'Course unpublished. It’s now a draft.' : 'Course published.');
+      setNotice(published ? 'Series unpublished. It’s now a draft.' : 'Series published.');
       loadContext();
       router.refresh();
     } catch (e) {
@@ -338,18 +338,18 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
   };
 
   const saving = status === 'saving';
-  const title = editing ? (course!.title || 'Edit course') : 'New course';
+  const title = editing ? (course!.title || 'Edit series') : 'New series';
 
   return (
     <div className="space-y-5 py-1">
-      <Link href="/dashboard/admin/courses" className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-text3 transition-colors hover:text-cyan">
-        <ArrowLeft size={14} /> Back to courses
+      <Link href="/dashboard/admin/series" className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-text3 transition-colors hover:text-cyan">
+        <ArrowLeft size={14} /> Back to series
       </Link>
 
       <PageHeader
         title={title}
         subtitle={!editing
-          ? 'Define the course, its lessons, schedule and lecturers. It’s created as a draft; you upload videos and publish next.'
+          ? 'Define the series, its lessons, schedule and lecturers. It’s created as a draft; you upload videos and publish next.'
           : `${published ? 'Published' : 'Draft'} · Phase ${course!.phase} · ${plural(savedLessons, 'lesson')}${self ? ` · ${plural(self.employees, 'learner')}` : ''}`}
         actions={
           <>
@@ -362,7 +362,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
             <Button variant="ghost" type="button" onClick={cancel} disabled={saving}>{editing ? 'Discard' : 'Cancel'}</Button>
             <Button type="submit" form="course-details" loading={saving} disabled={saving || (editing && !isDirty)}>
               {!saving && <Save size={14} />}
-              {editing ? 'Save changes' : 'Create course'}
+              {editing ? 'Save changes' : 'Create series'}
             </Button>
           </>
         }
@@ -372,7 +372,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
         <div role="status" className="flex items-start gap-3 rounded-cin-lg border border-teal/30 bg-teal/10 px-4 py-3 text-[13px] font-semibold text-teal">
           <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
           <p className="flex-1">
-            Course created as a draft. Next: upload the lesson videos, give companies access, then publish it.
+            Series created as a draft. Next: upload the lesson videos, give companies access, then publish it.
           </p>
           <button type="button" onClick={() => setShowCreated(false)} aria-label="Dismiss" className="text-teal/70 hover:text-teal"><X size={15} /></button>
         </div>
@@ -413,8 +413,8 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
             </Field>
             <Field
               label="Web address"
-              hint={editing ? 'Can’t be changed after a course is created (links and progress depend on it).' : `/courses/${values.slug || 'your-course'}`}
-              error={errors.slug?.message ?? (slugTaken ? 'Another course already uses this address' : undefined)}
+              hint={editing ? 'Can’t be changed after a series is created (links and progress depend on it).' : `/courses/${values.slug || 'your-course'}`}
+              error={errors.slug?.message ?? (slugTaken ? 'Another series already uses this address' : undefined)}
             >
               <Input
                 placeholder="leadership-skills"
@@ -427,7 +427,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
           </div>
           <Field
             label="Subtitle"
-            hint={`One or two lines shown on the course page. ${values.subtitle?.length ?? 0}/500`}
+            hint={`One or two lines shown on the series page. ${values.subtitle?.length ?? 0}/500`}
             error={errors.subtitle?.message}
           >
             <Textarea rows={2} maxLength={500} placeholder="Build the mindset, discipline, and integrity every great leader stands on."
@@ -436,7 +436,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field
               label="Phase"
-              hint={phaseOwner ? undefined : 'Order in the catalogue; each course has its own.'}
+              hint={phaseOwner ? undefined : 'Order in the catalogue; each series has its own.'}
               error={errors.phase?.message ?? (phaseOwner ? `Used by “${phaseOwner.title}”. Next free: ${nextPhase}` : undefined)}
             >
               <Input type="number" min={1} max={99} invalid={!!errors.phase || !!phaseOwner}
@@ -496,7 +496,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
               <CalendarClock size={15} className="mt-0.5 shrink-0 text-cyan" />
               <span>
                 {plural(values.sections.length, 'lesson')} in {plural(schedule.releases, 'release')}: the last batch unlocks
-                on {formatDate(schedule.last)} and the course should be finished by {formatDate(schedule.end)}.
+                on {formatDate(schedule.last)} and the series should be finished by {formatDate(schedule.end)}.
               </span>
             </p>
           )}
@@ -507,7 +507,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
           <div className="flex items-start justify-between gap-3">
             <div>
               <SectionHeading>Lecturers</SectionHeading>
-              <p className="mt-1 text-[12.5px] font-medium text-text2">Who presents this course. You can pick more than one.</p>
+              <p className="mt-1 text-[12.5px] font-medium text-text2">Who presents this series. You can pick more than one.</p>
             </div>
             {selected.length > 0 && <Badge tone="cyan">{selected.length} selected</Badge>}
           </div>
@@ -659,7 +659,7 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
             <div className="flex gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={cancel} disabled={saving}>Discard</Button>
               <Button type="submit" form="course-details" size="sm" loading={saving} disabled={saving}>
-                {!saving && <Save size={13} />} {editing ? 'Save changes' : 'Create course'}
+                {!saving && <Save size={13} />} {editing ? 'Save changes' : 'Create series'}
               </Button>
             </div>
           </div>
@@ -729,10 +729,10 @@ function DangerZone({ course, learners, published }: { course: Course; learners:
     setError(null);
     try {
       await courseApi.remove(course.slug);
-      router.push('/dashboard/admin/courses');
+      router.push('/dashboard/admin/series');
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete the course.');
+      setError(e instanceof Error ? e.message : 'Could not delete the series.');
       setBusy(false);
     }
   };
@@ -744,22 +744,22 @@ function DangerZone({ course, learners, published }: { course: Course; learners:
       </h2>
       {learners > 0 ? (
         <p className="text-[12.5px] font-medium text-text2">
-          {plural(learners, 'employee')} {learners === 1 ? 'has' : 'have'} started this course, so it can’t be deleted
+          {plural(learners, 'employee')} {learners === 1 ? 'has' : 'have'} started this series, so it can’t be deleted
           without losing their progress. {published ? 'Unpublish it instead to hide it.' : 'It’s already a hidden draft.'}
         </p>
       ) : !open ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[12.5px] font-medium text-text2">
-            Permanently delete this course with its lessons, uploaded videos and quizzes. This can’t be undone.
+            Permanently delete this series with its lessons, uploaded videos and quizzes. This can’t be undone.
           </p>
-          <Button type="button" variant="danger" size="sm" onClick={() => setOpen(true)}><Trash2 size={13} /> Delete course</Button>
+          <Button type="button" variant="danger" size="sm" onClick={() => setOpen(true)}><Trash2 size={13} /> Delete series</Button>
         </div>
       ) : (
         <div className="space-y-3">
           <p className="text-[12.5px] font-medium text-text2">
             Type <code className="rounded bg-rose/10 px-1.5 py-0.5 text-[12px] font-bold text-rose">{course.slug}</code> to confirm.
           </p>
-          <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Type the course address to confirm" autoFocus />
+          <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Type the series address to confirm" autoFocus />
           {error && <p role="alert" className="text-[12.5px] font-bold text-rose">{error}</p>}
           <div className="flex gap-2">
             <Button type="button" variant="danger" size="sm" loading={busy} disabled={busy || confirm !== course.slug} onClick={remove}>

@@ -41,7 +41,7 @@ test.describe('Lesson flow', () => {
       const courses: { slug: string }[] = await (await own.api.get('/courses')).json();
       if (courses.some((c) => c.slug === AI)) { emp = u; break; }
     }
-    expect(emp, 'a spare employee with the AI course in the seed data').toBeTruthy();
+    expect(emp, 'a spare employee with the AI series in the seed data').toBeTruthy();
     email = emp!.email;
     const start = new Date(Date.now() - 120 * 86_400_000).toISOString().slice(0, 10);
     const sched = await admin.api.put(`/schedules/${emp!.id}`, { data: { programStartDate: start } });
@@ -74,7 +74,7 @@ test.describe('Lesson flow', () => {
     const quiz1 = quizzes.find((q) => q.sectionId === 1)!;
 
     await login(page, email);
-    await page.goto(`/dashboard/employee/courses/${AI}`);
+    await page.goto(`/dashboard/employee/series/${AI}`);
     await expect(page.getByText('Section 1 of', { exact: false })).toBeVisible();
 
     // The quiz stays locked until the video is watched.
@@ -109,7 +109,7 @@ test.describe('Lesson flow', () => {
   test('EMP-16 a lesson without a quiz moves on at video end, and the countdown can be cancelled', async ({ page }) => {
     // Picks up at lesson 3 (no quiz), which EMP-15 left the employee on.
     await login(page, email);
-    await page.goto(`/dashboard/employee/courses/${AI}`);
+    await page.goto(`/dashboard/employee/series/${AI}`);
     await expect(page.getByText('Section 3 of', { exact: false })).toBeVisible();
     await watchToEnd(page);
 

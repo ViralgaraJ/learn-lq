@@ -221,8 +221,8 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
         }
       />
 
-      <SectionCard icon={Clapperboard} tone="bg-cyan/10 text-cyan" title="New course defaults"
-        subtitle="Pre-filled when you create a course. Each course can still override them.">
+      <SectionCard icon={Clapperboard} tone="bg-cyan/10 text-cyan" title="New series defaults"
+        subtitle="Pre-filled when you create a series. Each series can still override them.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Videos per release" hint="How many lessons unlock at once" error={errors.defaultVideosPerRelease}>
             <Input type="number" min={1} max={10} invalid={!!errors.defaultVideosPerRelease}
@@ -235,7 +235,7 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
         </div>
         {!errors.defaultVideosPerRelease && !errors.defaultReleaseIntervalDays && (
           <div className="rounded-cin border border-border bg-cyan-dimmer p-4 text-[12.5px] font-semibold leading-relaxed text-text2">
-            New courses release <strong className="text-cyan">{plural(v, 'lesson')}</strong> every <strong className="text-cyan">{plural(d, 'day')}</strong>.
+            New series release <strong className="text-cyan">{plural(v, 'lesson')}</strong> every <strong className="text-cyan">{plural(d, 'day')}</strong>.
             The deadline of each batch is the unlock date of the next one. Each employee’s start date is set by HR.
           </div>
         )}
@@ -314,7 +314,7 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
           {[
             ['Companies', system.companies, Database],
             ['Users', system.users, ShieldCheck],
-            ['Courses', system.courses, HardDrive],
+            ['Series', system.courses, HardDrive],
             ['Uptime', uptime(system.uptimeSeconds), Timer],
           ].map(([label, value, Icon]) => {
             const I = Icon as typeof Database;

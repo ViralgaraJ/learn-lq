@@ -6,24 +6,24 @@ import { login } from '../support/auth';
 const AI = 'ai-business-grooming';
 
 async function openCourse(page: Page, slug: string) {
-  await page.goto(`/dashboard/employee/courses/${slug}`);
+  await page.goto(`/dashboard/employee/series/${slug}`);
   // The lesson list renders once the employee's progress has loaded.
   await expect(page.getByRole('heading', { name: 'Sub-topics' })).toBeVisible();
 }
 
-test.describe('Courses and lessons', () => {
-  test('EMP-10 My Courses lists the company\'s courses and search narrows them', async ({ page }) => {
+test.describe('Series and lessons', () => {
+  test('EMP-10 My Series lists the company\'s series and search narrows them', async ({ page }) => {
     await login(page, USERS.sarah);
-    await page.goto('/dashboard/employee/courses');
-    const cards = page.locator('main a[href^="/dashboard/employee/courses/"]');
+    await page.goto('/dashboard/employee/series');
+    const cards = page.locator('main a[href^="/dashboard/employee/series/"]');
     await expect(cards).toHaveCount(7);
-    await page.getByLabel('Search courses').fill('leadership');
+    await page.getByLabel('Search series').fill('leadership');
     await expect(cards).toHaveCount(1);
     await cards.first().click();
     await expect(page).toHaveURL(/leadership-management$/);
   });
 
-  test('EMP-11 the course page matches the employee’s real progress', async ({ page }) => {
+  test('EMP-11 the series page matches the employee’s real progress', async ({ page }) => {
     const admin = await apiLogin(USERS.admin);
     const users = await (await admin.api.get('/users')).json();
     const sarahId = users.find((u: { email: string }) => u.email === USERS.sarah).id;

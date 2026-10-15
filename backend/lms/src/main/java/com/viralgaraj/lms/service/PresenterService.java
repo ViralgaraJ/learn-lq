@@ -83,8 +83,8 @@ public class PresenterService {
         if (!used.isEmpty() && !force) {
             String titles = used.stream().map(Course::getTitle).collect(java.util.stream.Collectors.joining(", "));
             throw new ConflictException(presenter.getName() + " presents " + used.size()
-                    + (used.size() == 1 ? " course" : " courses") + " (" + titles
-                    + "). Deleting removes them from those courses — confirm to continue.");
+                    + " series (" + titles
+                    + "). Deleting removes them from those series — confirm to continue.");
         }
         used.forEach(c -> c.getPresenters().remove(presenter));
         presenterRepository.delete(presenter);

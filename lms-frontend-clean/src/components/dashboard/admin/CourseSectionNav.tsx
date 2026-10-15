@@ -62,7 +62,7 @@ export function CourseSectionNav() {
     <>
       <div ref={sentinel} aria-hidden className="h-px" />
       <nav
-        aria-label="Course sections"
+        aria-label="Series sections"
         className={cn(
           // -top-5 cancels the scroll area's py-5, so the pinned bar sits flush under the top bar.
           'sticky -top-5 z-20 border-b transition-colors duration-200',

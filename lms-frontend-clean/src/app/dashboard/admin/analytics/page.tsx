@@ -27,7 +27,7 @@ export default async function AdminAnalyticsPage({ searchParams }: { searchParam
       focus={searchParams.focus === 'at-risk' ? 'at-risk' : undefined}
       companyRows={companyRows}
       showCompanyFilter
-      courseBasePath="/dashboard/admin/courses"
+      courseBasePath="/dashboard/admin/series"
     />
   );
 }

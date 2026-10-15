@@ -124,9 +124,9 @@ export function EmployeeNotificationsClient() {
               return (
                 <li key={a.id} className={idx < visible.length - 1 ? 'border-b border-border' : ''}>
                   <Link
-                    href={`/dashboard/employee/courses/${a.courseSlug}`}
+                    href={`/dashboard/employee/series/${a.courseSlug}`}
                     onClick={() => markRead(a.id)}
-                    aria-label={unread ? `${a.title} — unread, opens the course` : a.title}
+                    aria-label={unread ? `${a.title} — unread, opens the series` : a.title}
                     className={cn(
                       'flex items-start gap-4 border-l-2 px-[18px] py-4 transition-colors hover:bg-cyan-dimmer',
                       unread ? 'border-l-cyan bg-cyan/[0.07]' : 'border-l-transparent',
@@ -168,7 +168,7 @@ export function EmployeeNotificationsClient() {
 
       <p className="text-[12.5px] font-medium text-text3">
         <Bell size={12} className="mr-1 inline text-cyan" />
-        Jump back into <Link href="/dashboard/employee/courses" className="font-bold text-cyan hover:underline">My Courses</Link> to catch up.
+        Jump back into <Link href="/dashboard/employee/series" className="font-bold text-cyan hover:underline">My Series</Link> to catch up.
       </p>
     </div>
   );

@@ -8,10 +8,10 @@ import { login } from '../support/auth';
  * It once read the date as a UTC moment, so east of UTC (Sri Lanka) every course
  * started — and every lesson unlocked and fell due — a day early on the employee side.
  */
-test.describe('Course dates on the employee side', () => {
+test.describe('Series dates on the employee side', () => {
   test.use({ timezoneId: 'Asia/Colombo' });
 
-  test('EMP-40 a course starts on the same day for the employee as in HR\'s schedule (UTC+5:30)', async ({ page }) => {
+  test('EMP-40 a series starts on the same day for the employee as in HR\'s schedule (UTC+5:30)', async ({ page }) => {
     const hr = await apiLogin(USERS.hrAcme, 'e2e-emp40');
     const employees: { id: string; email: string; joinedAt: string; programStartDate: string | null }[] =
       await (await hr.api.get('/employees')).json();
@@ -29,7 +29,7 @@ test.describe('Course dates on the employee side', () => {
     await login(page, USERS.priya);
     for (const phase of [1, 2]) {
       const course = courses.find((c) => c.phase === phase)!;
-      await page.goto(`/dashboard/employee/courses/${course.slug}`);
+      await page.goto(`/dashboard/employee/series/${course.slug}`);
       await expect(page.getByText(`Starts on ${longDate(programStart, (phase - 1) * 7)}`), `phase ${phase}`).toBeVisible();
     }
   });

@@ -42,7 +42,7 @@ const questionSchema = z
   });
 
 const schema = z.object({
-  courseSlug: z.string().min(1, 'Pick a course'),
+  courseSlug: z.string().min(1, 'Pick a series'),
   sectionId: z.coerce.number().int().min(1, 'Pick a lesson'),
   title: z.string().min(2, 'Title is too short').max(200),
   passingScorePct: z.coerce.number().int().min(1).max(100),
@@ -155,8 +155,8 @@ export function QuizFormClient({ mode, initial, defaultPassingScorePct }: QuizFo
         <h2 className="font-display text-base font-extrabold text-text">Placement</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
-            label="Course"
-            hint={mode === 'edit' ? 'Can’t be moved to another course. Delete and recreate the quiz instead.' : undefined}
+            label="Series"
+            hint={mode === 'edit' ? 'Can’t be moved to another series. Delete and recreate the quiz instead.' : undefined}
           >
             <Select invalid={!!errors.courseSlug} disabled={mode === 'edit'} {...register('courseSlug')}>
               {courses.map((c) => <option key={c.slug} value={c.slug}>{c.title}</option>)}

@@ -14,7 +14,7 @@ interface PageProps {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const course = await serverGetOrNull<Course>(`/courses/${params.slug}`);
-  return { title: course ? course.title : 'Course' };
+  return { title: course ? course.title : 'Series' };
 }
 
 export default async function CourseRoute({ params }: PageProps) {
