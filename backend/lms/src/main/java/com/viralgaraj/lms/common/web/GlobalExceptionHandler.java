@@ -63,8 +63,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<com.viralgaraj.lms.dto.SessionDtos.SessionLimitErrorResponse> handleSessionLimit(
             com.viralgaraj.lms.common.exception.SessionLimitException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(new com.viralgaraj.lms.dto.SessionDtos.SessionLimitErrorResponse(
-                ex.getMessage(), "SESSION_LIMIT_REACHED", HttpStatus.CONFLICT.value(), ex.getMaxDevices(),
-                ex.getDevices(), java.time.Instant.now()));
+                ex.getMessage(), "SESSION_LIMIT_REACHED", HttpStatus.CONFLICT.value(), ex.getMode().name(),
+                ex.getMaxDevices(), ex.getDevices(), ex.getSignOutCount(), ex.getSuggestedSessionIds(),
+                java.time.Instant.now()));
     }
 
     /** Session ended: 401 plus a header naming the reason, so the frontend can explain the sign-out. */

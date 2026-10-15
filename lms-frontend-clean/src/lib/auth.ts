@@ -104,7 +104,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: 'Email', type: 'text' },
         password: { label: 'Password', type: 'password' },
-        /** Comma-separated session ids the user chose to sign out after hitting the device limit. */
+        /** Comma-separated session ids the user confirmed to sign out after reaching the device limit. */
         evictSessionIds: { label: 'Sign out devices', type: 'text' },
         /**
          * 'false' when "Keep me signed in" is unticked: the sign-in then ends when the browser
@@ -126,7 +126,9 @@ export const authOptions: NextAuthOptions = {
           res = await fetch(`${BACKEND_URL}/auth/login`, {
             method: 'POST',
             headers: h,
-            body: JSON.stringify({ email, password, deviceId, evictSessionIds, rememberMe }),
+            // confirmDeviceSignOut: at a "sign out the oldest" limit, the sign-in page shows which
+            // devices will be signed out and asks first, instead of the oldest going unseen.
+            body: JSON.stringify({ email, password, deviceId, evictSessionIds, rememberMe, confirmDeviceSignOut: true }),
           });
         } catch {
           throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
@@ -143,11 +145,16 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
         if (res.status === 409) {
-          // Device limit (BLOCK_NEW): hand the device list to the sign-in page.
+          // Device limit: hand the devices (and, for SIGN_OUT_OLDEST, which would go) to the sign-in page.
           const body = await res.json().catch(() => null);
           if (body?.code === 'SESSION_LIMIT_REACHED') {
             throw new Error(encodeSessionLimit({
-              message: body.message, maxDevices: body.maxDevices, devices: body.devices ?? [],
+              message: body.message,
+              mode: body.mode === 'BLOCK_NEW' ? 'BLOCK_NEW' : 'SIGN_OUT_OLDEST',
+              maxDevices: body.maxDevices,
+              devices: body.devices ?? [],
+              signOutCount: body.signOutCount ?? 0,
+              suggestedSessionIds: body.suggestedSessionIds ?? [],
             }));
           }
         }

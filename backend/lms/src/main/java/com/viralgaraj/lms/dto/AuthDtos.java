@@ -16,8 +16,11 @@ public final class AuthDtos {
     /**
      * {@code deviceId}: the browser's stable random id, so signing in again on the same
      * browser replaces its session instead of using up a device slot.
-     * {@code evictSessionIds}: devices the user chose to sign out on the sign-in page
-     * after hitting a BLOCK_NEW device limit.
+     * {@code evictSessionIds}: devices the user confirmed to sign out on the sign-in page
+     * after reaching a SIGN_OUT_OLDEST device limit (ignored under BLOCK_NEW).
+     * {@code confirmDeviceSignOut}: the client can show that confirmation. Then reaching a
+     * SIGN_OUT_OLDEST limit answers 409 with the devices instead of signing the oldest out
+     * unseen; other clients keep the old behaviour.
      */
     public record LoginRequest(
             @Email @NotBlank String email,
@@ -25,14 +28,20 @@ public final class AuthDtos {
             @Size(max = 64) String deviceId,
             @Size(max = 20) java.util.List<java.util.UUID> evictSessionIds,
             /** "Keep me signed in". False = a short sign-in (see AuthService); null = keep signed in. */
-            Boolean rememberMe) {
+            Boolean rememberMe,
+            Boolean confirmDeviceSignOut) {
 
         public LoginRequest(String email, String password) {
-            this(email, password, null, null, null);
+            this(email, password, null, null, null, null);
         }
 
         public LoginRequest(String email, String password, String deviceId, java.util.List<java.util.UUID> evictSessionIds) {
-            this(email, password, deviceId, evictSessionIds, null);
+            this(email, password, deviceId, evictSessionIds, null, null);
+        }
+
+        public LoginRequest(String email, String password, String deviceId, java.util.List<java.util.UUID> evictSessionIds,
+                            Boolean rememberMe) {
+            this(email, password, deviceId, evictSessionIds, rememberMe, null);
         }
     }
 

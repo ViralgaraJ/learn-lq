@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AlertCircle, Info, Laptop, Lock, Mail } from 'lucide-react';
+import { AlertCircle, Info, Laptop, Lock, LogOut, Mail, ShieldAlert } from 'lucide-react';
 
 import { Button, Field, Input, PasswordInput } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
   SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, markBrowserSession,
-  type LimitDevice,
+  type SessionLimitPayload,
 } from '@/lib/deviceSession';
 
 interface LoginFormProps {
@@ -37,11 +37,12 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
     errorCode === 'SessionLimitOAuth'
-      ? "You're already signed in on the maximum number of devices. Sign out on one of them, then try again."
+      ? "You're already signed in on the maximum number of devices. Sign out on one of them, or ask your administrator to sign one out, then try again."
       : null,
   );
-  // Set when a BLOCK_NEW device limit refused the sign-in.
-  const [limit, setLimit] = useState<{ message: string; devices: LimitDevice[] } | null>(null);
+  // Set when the sign-in reached the device limit: BLOCK_NEW refuses it, SIGN_OUT_OLDEST
+  // asks which device(s) to sign out first.
+  const [limit, setLimit] = useState<SessionLimitPayload | null>(null);
   const [evict, setEvict] = useState<Set<string>>(new Set());
   const router = useRouter();
 
@@ -67,7 +68,8 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
         const blocked = decodeSessionLimit(result.error);
         if (blocked) {
           setLimit(blocked);
-          setEvict(new Set());
+          // The least recently used are preselected; the user can choose others instead.
+          setEvict(new Set(blocked.mode === 'SIGN_OUT_OLDEST' ? blocked.suggestedSessionIds : []));
         } else {
           setLimit(null);
           setError(decodeThrottled(result.error) ?? decodeSignInNotice(result.error)
@@ -104,58 +106,115 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
     return next;
   });
 
-  if (limit) {
+  const cancelLimit = () => { setLimit(null); setEvict(new Set()); setError(null); };
+
+  if (limit?.mode === 'BLOCK_NEW') {
     return (
       <div className="space-y-4 animate-fade-slide">
-        <div className="flex gap-3 rounded-cin-lg border border-amber/30 bg-amber/10 p-4 text-sm text-amber">
+        <div role="alert" className="flex gap-3 rounded-cin-lg border border-rose/30 bg-rose/10 p-4 text-sm text-rose">
+          <ShieldAlert size={16} className="mt-0.5 flex-shrink-0" />
+          <p className="font-semibold">{limit.message}</p>
+        </div>
+
+        <div className="space-y-2">
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-text3">You&apos;re signed in on</p>
+          <ul className="space-y-2" aria-label="Devices you're signed in on">
+            {limit.devices.map((d) => (
+              <li key={d.id} className="flex items-center gap-3 rounded-cin-lg border border-border bg-cyan-dimmer px-3.5 py-3">
+                <Laptop size={16} className="shrink-0 text-text3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-bold text-text">{d.deviceLabel}</span>
+                  <span className="block text-[11.5px] font-medium text-text3">
+                    {lastSeen(d.lastSeenAt)}{d.ip ? ` · ${d.ip}` : ''}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="flex items-start gap-2 pt-1 text-[12px] font-medium leading-relaxed text-text3">
+            <Lock size={13} className="mt-0.5 shrink-0" />
+            Your organisation doesn&apos;t allow signing a device out from here. Sign out on that device, or ask your
+            administrator to sign it out for you.
+          </p>
+        </div>
+
+        {error && <p className="text-[12.5px] font-semibold text-rose">{error}</p>}
+
+        <Button type="button" size="lg" loading={loading} onClick={() => attempt()} className="w-full">
+          {loading ? 'Signing in…' : 'Try again'}
+        </Button>
+        <button type="button" onClick={cancelLimit} className="w-full text-center text-xs font-bold text-text3 hover:text-text">
+          Back to sign in
+        </button>
+      </div>
+    );
+  }
+
+  if (limit) {
+    const enough = evict.size >= limit.signOutCount;
+    return (
+      <div className="space-y-4 animate-fade-slide">
+        <div role="alert" className="flex gap-3 rounded-cin-lg border border-amber/30 bg-amber/10 p-4 text-sm text-amber">
           <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
           <p className="font-semibold">{limit.message}</p>
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-text3">Sign out a device</legend>
-          {limit.devices.map((d) => (
-            <label
-              key={d.id}
-              className={cn(
-                'flex cursor-pointer items-center gap-3 rounded-cin-lg border px-3.5 py-3 transition-colors',
-                evict.has(d.id) ? 'border-border2 bg-cyan-dim' : 'border-border bg-cyan-dimmer hover:border-border2',
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={evict.has(d.id)}
-                onChange={() => toggle(d.id)}
-                className="h-4 w-4 accent-cyan"
-              />
-              <Laptop size={16} className="shrink-0 text-text3" />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-bold text-text">{d.deviceLabel}</span>
-                <span className="block text-[11.5px] font-medium text-text3">
-                  {lastSeen(d.lastSeenAt)}{d.ip ? ` · ${d.ip}` : ''}
+          <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-text3">
+            {limit.signOutCount === 1 ? 'Device to sign out' : `Devices to sign out (${limit.signOutCount})`}
+          </legend>
+          {limit.devices.map((d) => {
+            const picked = evict.has(d.id);
+            return (
+              <label
+                key={d.id}
+                className={cn(
+                  'flex cursor-pointer items-center gap-3 rounded-cin-lg border px-3.5 py-3 transition-colors',
+                  picked ? 'border-amber/40 bg-amber/10' : 'border-border bg-cyan-dimmer hover:border-border2',
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={picked}
+                  onChange={() => toggle(d.id)}
+                  className="h-4 w-4 accent-cyan"
+                  aria-label={`Sign out ${d.deviceLabel}`}
+                />
+                <Laptop size={16} className="shrink-0 text-text3" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[13px] font-bold text-text">{d.deviceLabel}</span>
+                  <span className="block text-[11.5px] font-medium text-text3">
+                    {lastSeen(d.lastSeenAt)}{d.ip ? ` · ${d.ip}` : ''}
+                  </span>
                 </span>
-              </span>
-            </label>
-          ))}
+                {picked && (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber/15 px-2 py-0.5 text-[10.5px] font-extrabold text-amber">
+                    <LogOut size={11} /> Will be signed out
+                  </span>
+                )}
+              </label>
+            );
+          })}
         </fieldset>
 
+        {!enough && (
+          <p className="text-[12px] font-semibold text-text3">
+            Choose {limit.signOutCount === 1 ? 'a device' : `${limit.signOutCount} devices`} to sign out.
+          </p>
+        )}
         {error && <p className="text-[12.5px] font-semibold text-rose">{error}</p>}
 
         <Button
           type="button"
           size="lg"
           loading={loading}
-          disabled={evict.size === 0}
+          disabled={!enough}
           onClick={() => attempt(Array.from(evict))}
           className="w-full"
         >
-          {loading ? 'Signing in…' : 'Sign out selected & sign in'}
+          {loading ? 'Signing in…' : evict.size > 1 ? `Sign out ${evict.size} devices & sign in` : 'Sign out & sign in'}
         </Button>
-        <button
-          type="button"
-          onClick={() => { setLimit(null); setEvict(new Set()); }}
-          className="w-full text-center text-xs font-bold text-text3 hover:text-text"
-        >
+        <button type="button" onClick={cancelLimit} className="w-full text-center text-xs font-bold text-text3 hover:text-text">
           Cancel
         </button>
       </div>

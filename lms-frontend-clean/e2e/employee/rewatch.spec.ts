@@ -23,15 +23,17 @@ async function used(page: Page): Promise<number> {
  * scrolls, which a pointer pick lower down the Settings page can cause.
  */
 async function chooseMode(page: Page, combo: ReturnType<Page['getByRole']>, index: 0 | 1, label: string) {
-  // An instant scroll: a smooth one still moving would close the list as soon as it opens.
-  await combo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
-  await combo.focus();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await page.keyboard.press('Home');
-  if (index === 1) await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(combo).toContainText(label);
+  await expect(async () => {
+    // An instant scroll: a smooth one still moving would close the list as soon as it opens.
+    await combo.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await combo.focus();
+    if ((await combo.getAttribute('aria-expanded')) !== 'true') await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toBeVisible({ timeout: 2_000 });
+    await page.keyboard.press('Home');
+    if (index === 1) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(combo).toContainText(label, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /** As if the latest rewatch was long ago, so the next visit starts a new one. */

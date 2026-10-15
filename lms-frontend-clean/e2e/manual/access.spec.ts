@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { anonymous, apiLogin, correctAnswers, PASSWORD, USERS, wrongAnswers, type Quiz, type Session } from '../support/api';
-import { login, submitLogin } from '../support/auth';
+import { acceptDeviceLimit, login, submitLogin } from '../support/auth';
 import { browserFetch } from '../support/browser';
 import { createEmployee, otherBrowser, RUN } from '../support/staff';
 import { latestLink, sql, tokenOf } from '../support/stack';
@@ -35,7 +35,7 @@ test.beforeAll(async () => {
 /** Signs in and returns the page, ready for in-page fetches. */
 async function as(page: Page, email: string, password = PASSWORD) {
   await submitLogin(page, email, password);
-  await expect(page).toHaveURL(/\/dashboard\//);
+  await acceptDeviceLimit(page);
   return page;
 }
 

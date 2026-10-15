@@ -213,7 +213,7 @@ export function UserDevicesPanel({ userId, canEditLimit }: { userId: string; can
   const limitText = policy.maxDevices === 0 ? 'Unlimited devices' : `${policy.maxDevices} device${policy.maxDevices === 1 ? '' : 's'}`;
   const sourceText = policy.maxDevicesSource === 'user' ? 'set for this user'
     : policy.maxDevicesSource === 'company' ? 'company setting' : 'platform default';
-  const modeText = policy.limitMode === 'BLOCK_NEW' ? 'new sign-ins are blocked at the limit' : 'the oldest device is signed out at the limit';
+  const modeText = policy.limitMode === 'BLOCK_NEW' ? 'new sign-ins are blocked at the limit' : 'at the limit the user confirms which device to sign out';
 
   return (
     <div className="space-y-3">

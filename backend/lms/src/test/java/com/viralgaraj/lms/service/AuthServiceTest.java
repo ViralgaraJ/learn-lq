@@ -47,6 +47,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -86,6 +87,8 @@ class AuthServiceTest {
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
         lenient().when(jwtService.generateAccessToken(any(), any())).thenReturn("access-token");
         lenient().when(sessionService.start(any(), any(), any()))
+                .thenAnswer(inv -> liveSession(inv.getArgument(0)));
+        lenient().when(sessionService.start(any(), any(), any(), anyBoolean()))
                 .thenAnswer(inv -> liveSession(inv.getArgument(0)));
         lenient().when(jwtService.getAccessTtlSeconds()).thenReturn(3600L);
     }
@@ -141,13 +144,13 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "pw"), "ua", "ip"))
                 .isInstanceOf(com.viralgaraj.lms.common.exception.AccountUnavailableException.class)
                 .hasMessageContaining("deactivated");
-        verify(sessionService, never()).start(any(), any(), any());
+        verify(sessionService, never()).start(any(), any(), any(), anyBoolean());
     }
 
     private UserSession thirtyDaySession(User u) {
         UserSession s = liveSession(u);
         s.setExpiresAt(Instant.now().plus(java.time.Duration.ofDays(30)));
-        when(sessionService.start(any(), any(), any())).thenReturn(s);
+        when(sessionService.start(any(), any(), any(), anyBoolean())).thenReturn(s);
         return s;
     }
 
@@ -463,7 +466,7 @@ class AuthServiceTest {
         authService.login(new LoginRequest("a@x.com", "pw", "device-1", evict), "Chrome UA", "1.2.3.4");
 
         ArgumentCaptor<SessionService.ClientInfo> client = ArgumentCaptor.forClass(SessionService.ClientInfo.class);
-        verify(sessionService).start(eq(u), client.capture(), eq(evict));
+        verify(sessionService).start(eq(u), client.capture(), eq(evict), eq(false));
         assertThat(client.getValue()).isEqualTo(new SessionService.ClientInfo("device-1", "Chrome UA", "1.2.3.4"));
         ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
         verify(refreshTokenRepository).save(saved.capture());
@@ -472,11 +475,22 @@ class AuthServiceTest {
     }
 
     @Test
+    void theSignInPageAsksBeforeTheDeviceLimitSignsADeviceOut() {
+        User u = activeUser("h");
+        when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("pw", "h")).thenReturn(true);
+
+        authService.login(new LoginRequest("a@x.com", "pw", "device-1", null, true, true), "ua", "ip");
+
+        verify(sessionService).start(eq(u), any(), any(), eq(true));
+    }
+
+    @Test
     void loginRefusedByTheDeviceLimitDoesNotRecordALastLogin() {
         User u = activeUser("h");
         when(userRepository.findByEmailIgnoreCase(any())).thenReturn(Optional.of(u));
         when(passwordEncoder.matches("pw", "h")).thenReturn(true);
-        when(sessionService.start(any(), any(), any())).thenThrow(new SessionLimitException(1, List.of()));
+        when(sessionService.start(any(), any(), any(), anyBoolean())).thenThrow(SessionLimitException.blocked(1, List.of()));
 
         assertThatThrownBy(() -> authService.login(new LoginRequest("a@x.com", "pw"), "ua", "ip"))
                 .isInstanceOf(SessionLimitException.class);

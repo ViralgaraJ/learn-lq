@@ -18,11 +18,11 @@ function devicesLabel(n: number): string {
 const MODE_TEXT: Record<SessionLimitMode, { label: string; help: string }> = {
   SIGN_OUT_OLDEST: {
     label: 'Sign out the oldest device',
-    help: 'The new sign-in works; the least recently used device is signed out. Fewer support calls.',
+    help: 'The sign-in page shows the devices already signed in, with the least recently used selected; the user confirms (or picks another) and that device is signed out. Fewer support calls.',
   },
   BLOCK_NEW: {
     label: 'Block the new sign-in',
-    help: 'The new sign-in is refused until the user signs out a device (they can pick one on the sign-in page). Strictest.',
+    help: 'The new sign-in is refused. The user can only see where they are signed in; a device must be signed out on that device itself, or by an admin or HR. Strictest.',
   },
 };
 

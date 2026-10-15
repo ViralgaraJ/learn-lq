@@ -79,12 +79,20 @@ public final class SessionDtos {
     }
 
     /** Body of the 409 returned when a BLOCK_NEW limit refuses a sign-in. */
+    /**
+     * 409 from sign-in at the device limit. {@code mode} BLOCK_NEW: refused, {@code devices}
+     * is only shown. SIGN_OUT_OLDEST: sign in again choosing at least {@code signOutCount}
+     * of {@code devices} (evictSessionIds); {@code suggestedSessionIds} are the oldest.
+     */
     public record SessionLimitErrorResponse(
             String message,
             String code,
             int status,
+            String mode,
             int maxDevices,
             List<SessionResponse> devices,
+            int signOutCount,
+            List<String> suggestedSessionIds,
             Instant timestamp) {
     }
 }

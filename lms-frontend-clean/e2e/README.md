@@ -63,7 +63,7 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 
 | File | Cases |
 | ---- | ----- |
-| `manual/auth.spec.ts` | AUTH-001 … AUTH-035 |
+| `manual/auth.spec.ts` | AUTH-001 … AUTH-036 |
 | `manual/account.spec.ts` | PWD-001 … PWD-012, ACCT-001 … ACCT-014 |
 | `manual/access.spec.ts` | RBAC-001 … RBAC-034, TENANT-001 … TENANT-023, SEC-001 … SEC-017 |
 

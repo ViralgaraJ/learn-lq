@@ -102,7 +102,8 @@ public class AuthService {
         }
         assertCompanyActive(user);
         UserSession session = sessionService.start(user,
-                new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds());
+                new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds(),
+                Boolean.TRUE.equals(req.confirmDeviceSignOut()));
         if (Boolean.FALSE.equals(req.rememberMe())) {
             // Not "keep me signed in": the sign-in ends after a working day, whatever the
             // device policy allows. The refresh token never outlives its session.

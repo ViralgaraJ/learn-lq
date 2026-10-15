@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { apiLogin, PASSWORD, USERS, type Session } from '../support/api';
-import { login, loginError, submitLogin } from '../support/auth';
+import { anonymous, apiLogin, PASSWORD, USERS, type Session } from '../support/api';
+import { acceptDeviceLimit, confirmDeviceSignOut, login, loginError, submitLogin } from '../support/auth';
 import { createEmployee, otherBrowser, reopenBrowser, withDevicePolicy } from '../support/staff';
 import { sql } from '../support/stack';
 
@@ -26,6 +26,14 @@ async function activeSessions(admin: Session, userId: string): Promise<{ id: str
   return (await (await admin.api.get(`/sessions/users/${userId}`)).json()).sessions;
 }
 
+/** POST /auth/login straight to the backend, choosing devices to sign out, as a script could. */
+async function apiLoginRaw(email: string, evictSessionIds: string[]) {
+  const anon = await anonymous();
+  return anon.post('/auth/login', {
+    data: { email, password: PASSWORD, deviceId: 'e2e-raw', evictSessionIds, confirmDeviceSignOut: true },
+  });
+}
+
 /** Ends every session of a user, so a device-limit test starts from zero devices. */
 async function signOutEverywhere(admin: Session, email: string) {
   const users: { id: string; email: string }[] = await (await admin.api.get('/users')).json();
@@ -44,6 +52,7 @@ test.beforeAll(async () => {
 test.describe('Sign-in', () => {
   test('AUTH-001 an employee signs in and lands on their current course', async ({ page }) => {
     await submitLogin(page, USERS.sarah);
+    await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
     const nav = page.getByRole('navigation').first();
     for (const item of ['My Courses', 'My Progress', 'Notifications']) {
@@ -71,6 +80,7 @@ test.describe('Sign-in', () => {
 
   test('AUTH-004 the email is not case-sensitive', async ({ page }) => {
     await submitLogin(page, USERS.sarah.toUpperCase());
+    await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\/courses\//);
   });
 
@@ -183,6 +193,7 @@ test.describe('Sign-in', () => {
     await expect(loginError(page)).toBeVisible();
     await expect(page.getByText(/Too many failed/)).toHaveCount(0);
     await submitLogin(page, USERS.priya);
+    await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\//);
   });
 });
@@ -320,22 +331,41 @@ test.describe('Signing out and protected pages', () => {
 });
 
 test.describe('Device limits', () => {
-  test('AUTH-027 a second device signs the first out when the limit is 1', async ({ page, browser }) => {
+  test('AUTH-027 at a limit of 1, a second device is told which device will be signed out and confirms it', async ({ page, browser }) => {
     const restore = await withDevicePolicy(admin, { employeeMaxDevices: 1, limitMode: 'SIGN_OUT_OLDEST' });
     try {
+      await signOutEverywhere(admin, USERS.sarah);
       await login(page, USERS.sarah);
       const b = await otherBrowser(browser);
-      await login(await b.newPage(), USERS.sarah);
+      const pageB = await b.newPage();
+      await submitLogin(pageB, USERS.sarah);
+
+      // Nothing is signed out yet: the page lists the device that would go, already selected.
+      await expect(pageB.getByText("You're already signed in on another device. Signing in here will sign it out.")).toBeVisible();
+      const devices = pageB.getByRole('checkbox');
+      await expect(devices).toHaveCount(1);
+      await expect(devices.first()).toBeChecked();
+      await expect(pageB.getByText('Will be signed out')).toBeVisible();
+      await page.goto('/dashboard/employee/progress');
+      await expect(page).toHaveURL(/\/dashboard\/employee\/progress/);
+
+      // Unticking it leaves nothing to sign out, so the button waits.
+      await devices.first().uncheck();
+      await expect(confirmDeviceSignOut(pageB)).toBeDisabled();
+      await devices.first().check();
+      await confirmDeviceSignOut(pageB).click();
+      await expect(pageB).toHaveURL(/\/dashboard\/employee\//);
+
       await page.goto('/dashboard/employee/progress').catch(() => undefined);
       await expect(page).toHaveURL(/\/auth\/login/, { timeout: 30_000 });
-      await expect(page.getByText('You were signed out because your account was signed in on another device.')).toBeVisible();
+      await expect(page.getByText('This device was signed out from another device.')).toBeVisible();
       await b.close();
     } finally {
       await restore();
     }
   });
 
-  test('AUTH-028 a blocked sign-in lets the user choose a device to sign out', async ({ page, browser }) => {
+  test('AUTH-028 a blocked sign-in only lists the devices; it can\'t sign one out, an admin can', async ({ page, browser }) => {
     const restore = await withDevicePolicy(admin, { employeeMaxDevices: 1, limitMode: 'BLOCK_NEW' });
     try {
       await signOutEverywhere(admin, USERS.sarah);
@@ -343,21 +373,64 @@ test.describe('Device limits', () => {
       const b = await otherBrowser(browser);
       const pageB = await b.newPage();
       await submitLogin(pageB, USERS.sarah);
-      const confirm = pageB.getByRole('button', { name: 'Sign out selected & sign in' });
-      await expect(confirm).toBeVisible();
-      await expect(confirm).toBeDisabled();
-      // Cancel goes back to the normal form; signing in again shows the list again.
-      await pageB.getByRole('button', { name: 'Cancel' }).click();
-      await expect(confirm).toHaveCount(0);
-      await expect(pageB.locator('input[type=email]')).toBeVisible();
-      await submitLogin(pageB, USERS.sarah);
-      await expect(confirm).toBeDisabled();
-      await pageB.getByRole('checkbox').first().check();
-      await expect(confirm).toBeEnabled();
-      await confirm.click();
+
+      await expect(pageB.getByText(/only one is allowed.*ask your administrator/)).toBeVisible();
+      await expect(pageB.getByRole('list', { name: "Devices you're signed in on" }).getByRole('listitem')).toHaveCount(1);
+      await expect(pageB.getByRole('checkbox')).toHaveCount(0);
+      await expect(confirmDeviceSignOut(pageB)).toHaveCount(0);
+
+      // Trying again changes nothing while the other device is signed in.
+      await pageB.getByRole('button', { name: 'Try again' }).click();
+      await expect(pageB.getByText(/only one is allowed/)).toBeVisible();
+      await expect(pageB).toHaveURL(/\/auth\/login/);
+
+      // Even sent straight to the API, a chosen device isn't signed out.
+      const id = await employeeId(admin, USERS.sarah);
+      const [held] = await activeSessions(admin, id);
+      const direct = await (await apiLoginRaw(USERS.sarah, [held.id])).json();
+      expect(direct.code).toBe('SESSION_LIMIT_REACHED');
+      expect(direct.mode).toBe('BLOCK_NEW');
+      expect(await activeSessions(admin, id)).toHaveLength(1);
+
+      // An admin signs that device out; now the sign-in goes through.
+      expect((await admin.api.delete(`/sessions/users/${id}/${held.id}`)).ok()).toBeTruthy();
+      await pageB.getByRole('button', { name: 'Try again' }).click();
       await expect(pageB).toHaveURL(/\/dashboard\/employee\//);
       await page.goto('/dashboard/employee/progress').catch(() => undefined);
       await expect(page).toHaveURL(/\/auth\/login/, { timeout: 30_000 });
+      await b.close();
+    } finally {
+      await restore();
+    }
+  });
+
+  test('AUTH-036 at a limit of 2, the least recently used device is suggested but the user may pick another', async ({ browser }) => {
+    const restore = await withDevicePolicy(admin, { employeeMaxDevices: 2, limitMode: 'SIGN_OUT_OLDEST' });
+    try {
+      await signOutEverywhere(admin, USERS.sarah);
+      const older = await apiLogin(USERS.sarah, 'e2e-auth036-older');
+      await new Promise((r) => setTimeout(r, 1100));
+      const newer = await apiLogin(USERS.sarah, 'e2e-auth036-newer');
+      expect(await activeSessions(admin, await employeeId(admin, USERS.sarah))).toHaveLength(2);
+
+      const b = await otherBrowser(browser);
+      const pageB = await b.newPage();
+      await submitLogin(pageB, USERS.sarah);
+      await expect(pageB.getByText(/signed in on 2 devices, the most allowed/)).toBeVisible();
+      const boxes = pageB.getByRole('checkbox');
+      await expect(boxes).toHaveCount(2);
+      // Oldest first, and it's the one selected.
+      await expect(boxes.nth(0)).toBeChecked();
+      await expect(boxes.nth(1)).not.toBeChecked();
+
+      // Keep the older device, sign out the newer one instead.
+      await boxes.nth(0).uncheck();
+      await boxes.nth(1).check();
+      await confirmDeviceSignOut(pageB).click();
+      await expect(pageB).toHaveURL(/\/dashboard\/employee\//);
+
+      expect((await older.api.get('/sessions/me')).status(), 'the older device stays signed in').toBe(200);
+      expect((await newer.api.get('/sessions/me')).status(), 'the chosen device is signed out').toBe(401);
       await b.close();
     } finally {
       await restore();
@@ -404,6 +477,7 @@ test.describe('Keep me signed in', () => {
     let ctx = await otherBrowser(browser);
     const page = await ctx.newPage();
     await submitLogin(page, USERS.sarah, PASSWORD, { remember: true });
+    await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\//);
     ctx = await reopenBrowser(browser, ctx);
     const again = await ctx.newPage();
@@ -416,6 +490,7 @@ test.describe('Keep me signed in', () => {
     let ctx = await otherBrowser(browser);
     const page = await ctx.newPage();
     await submitLogin(page, USERS.sarah);
+    await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
     await expect(page).toHaveURL(/\/dashboard\/employee\//);
     ctx = await reopenBrowser(browser, ctx);
     const again = await ctx.newPage();

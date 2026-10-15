@@ -67,7 +67,7 @@ export function markBrowserSession(): void {
   document.cookie = `${BROWSER_SESSION_COOKIE}=1; Path=/; SameSite=Lax${secure}`;
 }
 
-/** A device offered on the sign-in page when a BLOCK_NEW limit refuses the sign-in. */
+/** A device listed on the sign-in page when a sign-in reaches the device limit. */
 export interface LimitDevice {
   id: string;
   deviceLabel: string;
@@ -76,12 +76,26 @@ export interface LimitDevice {
 }
 
 /**
+ * The device limit was reached. BLOCK_NEW: refused, the devices are only listed.
+ * SIGN_OUT_OLDEST: the user confirms which `signOutCount` devices to sign out; the
+ * least recently used (`suggestedSessionIds`) are preselected.
+ */
+export interface SessionLimitPayload {
+  message: string;
+  mode: 'SIGN_OUT_OLDEST' | 'BLOCK_NEW';
+  maxDevices: number;
+  devices: LimitDevice[];
+  signOutCount: number;
+  suggestedSessionIds: string[];
+}
+
+/**
  * NextAuth only passes an error *string* back from authorize(), so the device
  * list for the sign-in page travels inside it with this prefix.
  */
 export const SESSION_LIMIT_ERROR_PREFIX = 'SESSION_LIMIT:';
 
-export function encodeSessionLimit(payload: { message: string; maxDevices: number; devices: LimitDevice[] }): string {
+export function encodeSessionLimit(payload: SessionLimitPayload): string {
   return SESSION_LIMIT_ERROR_PREFIX + JSON.stringify(payload);
 }
 
@@ -113,8 +127,7 @@ export function decodeSignInNotice(error: string | null | undefined): string | n
 
 export const SERVER_UNAVAILABLE_MESSAGE = "We can't reach the server right now. Please try again in a few minutes.";
 
-export function decodeSessionLimit(error: string | null | undefined):
-  { message: string; maxDevices: number; devices: LimitDevice[] } | null {
+export function decodeSessionLimit(error: string | null | undefined): SessionLimitPayload | null {
   if (!error?.startsWith(SESSION_LIMIT_ERROR_PREFIX)) return null;
   try {
     return JSON.parse(error.slice(SESSION_LIMIT_ERROR_PREFIX.length));

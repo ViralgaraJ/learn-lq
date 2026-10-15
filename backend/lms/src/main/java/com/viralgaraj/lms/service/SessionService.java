@@ -72,15 +72,27 @@ public class SessionService {
 
     // ── Start ────────────────────────────────────────────────────────────────
 
-    /**
-     * Opens a session for a sign-in that already passed its credential checks.
-     * A session from the same browser is replaced rather than counted; the
-     * sessions in {@code evictIds} (chosen by the user on the sign-in page) are
-     * signed out first. Then the device limit applies: SIGN_OUT_OLDEST ends the
-     * least recently used devices, BLOCK_NEW throws {@link SessionLimitException}.
-     */
+    /** {@link #start(User, ClientInfo, Collection, boolean)} without asking first: the oldest go unseen. */
     @Transactional(noRollbackFor = SessionLimitException.class)
     public UserSession start(User user, ClientInfo client, Collection<UUID> evictIds) {
+        return start(user, client, evictIds, false);
+    }
+
+    /**
+     * Opens a session for a sign-in that already passed its credential checks. A session
+     * from the same browser is replaced rather than counted. Then the device limit applies:
+     * <ul>
+     *   <li>BLOCK_NEW: refused with {@link SessionLimitException#blocked}. Nothing the user
+     *       sends here frees a slot ({@code evictIds} is ignored): only signing out on one of
+     *       those devices, or an admin / HR, can.</li>
+     *   <li>SIGN_OUT_OLDEST: the sessions in {@code evictIds} (confirmed on the sign-in page)
+     *       are signed out. If that isn't enough and {@code askFirst}, it answers with
+     *       {@link SessionLimitException#confirmSignOut} so the page can show which devices
+     *       will go; otherwise the least recently used are signed out.</li>
+     * </ul>
+     */
+    @Transactional(noRollbackFor = SessionLimitException.class)
+    public UserSession start(User user, ClientInfo client, Collection<UUID> evictIds, boolean askFirst) {
         // Serialise sign-ins per user so two at once can't both fit under the limit.
         userRepository.findByIdForUpdate(user.getId());
         Instant now = Instant.now();
@@ -91,25 +103,31 @@ public class SessionService {
         List<UserSession> active = sessionRepository.findActiveByUserId(user.getId(), now);
         List<UserSession> sameDevice = client.deviceId() == null ? List.of()
                 : active.stream().filter(s -> client.deviceId().equals(s.getDeviceId())).toList();
-        List<UserSession> chosen = active.stream()
-                .filter(s -> evict.contains(s.getId()) && !sameDevice.contains(s)).toList();
-        List<UserSession> others = active.stream()
-                .filter(s -> !sameDevice.contains(s) && !chosen.contains(s)).toList(); // oldest first
+        List<UserSession> otherDevices = active.stream().filter(s -> !sameDevice.contains(s)).toList(); // oldest first
+        boolean blockNew = policy.limited() && policy.mode() == SessionLimitMode.BLOCK_NEW;
 
-        if (policy.limited() && others.size() >= policy.maxDevices() && policy.mode() == SessionLimitMode.BLOCK_NEW) {
+        if (blockNew && otherDevices.size() >= policy.maxDevices()) {
             record(user.getId(), null, SessionEventType.LOGIN_BLOCKED, null, client.ip(), label,
                     "Device limit of " + policy.maxDevices() + " reached");
-            throw new SessionLimitException(policy.maxDevices(),
-                    others.stream().map(s -> toResponse(s, null)).toList());
+            throw SessionLimitException.blocked(policy.maxDevices(),
+                    otherDevices.stream().map(s -> toResponse(s, null)).toList());
+        }
+
+        List<UserSession> chosen = blockNew ? List.of()
+                : otherDevices.stream().filter(s -> evict.contains(s.getId())).toList();
+        List<UserSession> others = otherDevices.stream().filter(s -> !chosen.contains(s)).toList();
+        int excess = policy.limited() ? others.size() - policy.maxDevices() + 1 : 0;
+        if (excess > 0 && askFirst) {
+            // Show which devices would go before any does; nothing is signed out yet.
+            throw SessionLimitException.confirmSignOut(policy.maxDevices(),
+                    otherDevices.stream().map(s -> toResponse(s, null)).toList(),
+                    otherDevices.size() - policy.maxDevices() + 1);
         }
 
         sameDevice.forEach(s -> revoke(s, SessionRevokeReason.REPLACED, null));
         chosen.forEach(s -> revoke(s, SessionRevokeReason.SIGNED_OUT_ELSEWHERE, user.getId()));
-        if (policy.limited()) {
-            int excess = others.size() - policy.maxDevices() + 1;
-            for (int i = 0; i < excess; i++) {
-                revoke(others.get(i), SessionRevokeReason.LIMIT_EVICTED, null);
-            }
+        for (int i = 0; i < excess; i++) {
+            revoke(others.get(i), SessionRevokeReason.LIMIT_EVICTED, null);
         }
 
         UserSession session = sessionRepository.save(UserSession.builder()
@@ -139,7 +157,7 @@ public class SessionService {
         if (others.size() >= policy.maxDevices()) {
             record(user.getId(), null, SessionEventType.LOGIN_BLOCKED, null, client.ip(),
                     DeviceLabels.from(client.userAgent()), "Device limit of " + policy.maxDevices() + " reached");
-            throw new SessionLimitException(policy.maxDevices(), others.stream().map(s -> toResponse(s, null)).toList());
+            throw SessionLimitException.blocked(policy.maxDevices(), others.stream().map(s -> toResponse(s, null)).toList());
         }
     }
 

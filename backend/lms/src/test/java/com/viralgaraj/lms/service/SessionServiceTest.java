@@ -146,22 +146,73 @@ class SessionServiceTest {
     }
 
     @Test
-    void blockNewLetsTheUserSignOutAChosenDeviceFromTheSignInPage() {
+    void blockNewCannotBeGotAroundBySigningADeviceOutFromTheSignInPage() {
         policy(1, SessionLimitMode.BLOCK_NEW);
         List<UserSession> existing = active("phone");
 
-        service.start(user, laptop, List.of(existing.get(0).getId()));
+        assertThatThrownBy(() -> service.start(user, laptop, List.of(existing.get(0).getId()), true))
+                .isInstanceOf(SessionLimitException.class)
+                .satisfies(e -> {
+                    SessionLimitException ex = (SessionLimitException) e;
+                    assertThat(ex.getMode()).isEqualTo(SessionLimitMode.BLOCK_NEW);
+                    assertThat(ex.getSignOutCount()).isZero();
+                    assertThat(ex.getMessage()).contains("ask your administrator");
+                });
+        assertThat(existing.get(0).getRevokedAt()).isNull();
+        verify(sessionRepository, never()).save(any());
+    }
 
-        assertThat(existing.get(0).getRevokedReason()).isEqualTo(SessionRevokeReason.SIGNED_OUT_ELSEWHERE);
+    @Test
+    void signOutOldestAsksFirstShowingTheDevicesWithTheOldestSuggested() {
+        policy(2, SessionLimitMode.SIGN_OUT_OLDEST);
+        List<UserSession> existing = active("a", "b", "c");
+
+        assertThatThrownBy(() -> service.start(user, laptop, null, true))
+                .isInstanceOf(SessionLimitException.class)
+                .satisfies(e -> {
+                    SessionLimitException ex = (SessionLimitException) e;
+                    assertThat(ex.getMode()).isEqualTo(SessionLimitMode.SIGN_OUT_OLDEST);
+                    assertThat(ex.getDevices()).hasSize(3);
+                    assertThat(ex.getSignOutCount()).isEqualTo(2);
+                    assertThat(ex.getSuggestedSessionIds()).containsExactly(
+                            existing.get(0).getId().toString(), existing.get(1).getId().toString());
+                });
+        // Nothing is signed out until the user confirms, and no LOGIN_BLOCKED is recorded.
+        existing.forEach(e -> assertThat(e.getRevokedAt()).isNull());
+        verify(sessionRepository, never()).save(any());
+        verify(eventRepository, never()).save(any());
+    }
+
+    @Test
+    void signOutOldestSignsOutTheDeviceTheUserConfirmed() {
+        policy(2, SessionLimitMode.SIGN_OUT_OLDEST);
+        List<UserSession> existing = active("a", "b");
+
+        // They kept the oldest and chose the newer one instead.
+        service.start(user, laptop, List.of(existing.get(1).getId()), true);
+
+        assertThat(existing.get(0).getRevokedAt()).isNull();
+        assertThat(existing.get(1).getRevokedReason()).isEqualTo(SessionRevokeReason.SIGNED_OUT_ELSEWHERE);
         verify(sessionRepository).save(any(UserSession.class));
     }
 
     @Test
+    void signOutOldestAsksAgainWhenTooFewDevicesWereChosen() {
+        policy(1, SessionLimitMode.SIGN_OUT_OLDEST);
+        List<UserSession> existing = active("a", "b");
+
+        assertThatThrownBy(() -> service.start(user, laptop, List.of(existing.get(0).getId()), true))
+                .isInstanceOf(SessionLimitException.class)
+                .satisfies(e -> assertThat(((SessionLimitException) e).getSignOutCount()).isEqualTo(2));
+        existing.forEach(e -> assertThat(e.getRevokedAt()).isNull());
+    }
+
+    @Test
     void evictIdsThatAreNotTheUsersOwnDevicesAreIgnored() {
-        policy(1, SessionLimitMode.BLOCK_NEW);
+        policy(1, SessionLimitMode.SIGN_OUT_OLDEST);
         active("phone");
 
-        assertThatThrownBy(() -> service.start(user, laptop, List.of(UUID.randomUUID())))
+        assertThatThrownBy(() -> service.start(user, laptop, List.of(UUID.randomUUID()), true))
                 .isInstanceOf(SessionLimitException.class);
     }
 

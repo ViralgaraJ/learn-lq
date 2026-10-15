@@ -8,8 +8,11 @@ import {
 describe('device-limit error round-trip', () => {
   const payload = {
     message: "You're already signed in on another device.",
+    mode: 'SIGN_OUT_OLDEST' as const,
     maxDevices: 1,
     devices: [{ id: 'a1', deviceLabel: 'Chrome on Windows', ip: '10.0.0.1', lastSeenAt: '2026-09-24T04:00:00Z' }],
+    signOutCount: 1,
+    suggestedSessionIds: ['a1'],
   };
 
   it('decodes what the server encoded', () => {
