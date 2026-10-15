@@ -56,6 +56,16 @@ public class PlatformSettingsService {
         return current().isSelfRegistrationEnabled();
     }
 
+    /** Whether learners may replay a lesson they have already finished. */
+    public boolean allowRewatchCompleted() {
+        return current().isAllowRewatchCompleted();
+    }
+
+    /** Whether HR may review a lesson again after watching it to the end. */
+    public boolean hrAllowRewatchReviewed() {
+        return current().isHrAllowRewatchReviewed();
+    }
+
     @Transactional
     public PlatformSettingsResponse update(UpdatePlatformSettingsRequest req, UUID actorId) {
         PlatformSettings s = repository.findById(PlatformSettings.ID).orElseGet(() -> PlatformSettings.builder().build());
@@ -64,6 +74,12 @@ public class PlatformSettingsService {
         s.setDefaultPassingScorePct(req.defaultPassingScorePct());
         s.setCompletionThresholdPct(req.completionThresholdPct());
         s.setSelfRegistrationEnabled(req.selfRegistrationEnabled());
+        if (req.allowRewatchCompleted() != null) {
+            s.setAllowRewatchCompleted(req.allowRewatchCompleted());
+        }
+        if (req.hrAllowRewatchReviewed() != null) {
+            s.setHrAllowRewatchReviewed(req.hrAllowRewatchReviewed());
+        }
         s.setUpdatedAt(Instant.now());
         if (actorId != null) {
             userRepository.findById(actorId).ifPresent(s::setUpdatedBy);
@@ -92,6 +108,6 @@ public class PlatformSettingsService {
     private static PlatformSettingsResponse toResponse(PlatformSettings s) {
         return new PlatformSettingsResponse(s.getDefaultVideosPerRelease(), s.getDefaultReleaseIntervalDays(),
                 s.getDefaultPassingScorePct(), s.getCompletionThresholdPct(), s.isSelfRegistrationEnabled(),
-                s.getUpdatedAt(), s.getUpdatedBy() != null ? s.getUpdatedBy().getFullName() : null);
+                s.isAllowRewatchCompleted(), s.isHrAllowRewatchReviewed(), s.getUpdatedAt(), s.getUpdatedBy() != null ? s.getUpdatedBy().getFullName() : null);
     }
 }

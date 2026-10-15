@@ -19,13 +19,17 @@ public final class VideoDtos {
     }
 
     /**
-     * Returned by /videos/{sectionId}/review (Admin/HR). Nothing is recorded; canSeek
-     * tells the player whether fast-forward is allowed (admins yes, HR no).
+     * Returned by /videos/{sectionId}/review (Admin/HR). It never counts as training;
+     * canSeek tells the player whether fast-forward is allowed (admins yes, HR no).
+     * HR's viewing is tracked (tracksProgress) only to decide whether the lesson may be
+     * reviewed again when that is turned off; furthest is where the no-seek guard starts.
      */
     public record ReviewGrant(
             String manifestUrl,
             BigDecimal durationSeconds,
-            boolean canSeek) {
+            boolean canSeek,
+            boolean tracksProgress,
+            BigDecimal furthestPositionSeconds) {
     }
 
     /** Heartbeat from the player (~every 8s). */

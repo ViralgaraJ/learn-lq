@@ -8,6 +8,10 @@ export interface PlatformSettings {
   /** Percent of a video an employee must watch for the lesson to count as complete. */
   completionThresholdPct: number;
   selfRegistrationEnabled: boolean;
+  /** Learners may replay lessons they have finished (video watched, quiz passed). */
+  allowRewatchCompleted: boolean;
+  /** HR may review a lesson again after watching it to the end. */
+  hrAllowRewatchReviewed: boolean;
   updatedAt: string;
   updatedByName?: string | null;
 }

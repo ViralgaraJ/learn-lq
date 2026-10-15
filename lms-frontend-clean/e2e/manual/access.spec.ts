@@ -701,6 +701,18 @@ test.describe('Security', () => {
     }
   });
 
+  test('SEC-017 a stream URL only works for the user it was handed to', async ({ page }) => {
+    const grant = await (await admin.api.get('/videos/1/review', { params: { courseSlug: SAF } })).json();
+    const token = (grant.manifestUrl as string).split('/')[3];
+    await login(page, USERS.hrAcme);
+    for (const file of ['master.m3u8', 'seg0.ts']) {
+      expect((await browserFetch(page, `/videos/stream/${token}/${file}`)).status, file).toBe(403);
+    }
+    // The bare asset id the old URLs used doesn't work either.
+    const assetId = Buffer.from(token.split('.')[0], 'base64url').toString().split(':')[0];
+    expect((await browserFetch(page, `/videos/stream/${assetId}/master.m3u8`)).status).toBe(403);
+  });
+
   test('SEC-009 the backend tokens never reach the browser', async ({ page }) => {
     const leaks: string[] = [];
     page.on('response', async (r) => {

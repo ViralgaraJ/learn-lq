@@ -236,6 +236,7 @@ function PlayerArea({ section, courseSlug, autoPlay, onCompleted, onEnded }: {
       sectionId={section.id}
       title={section.title}
       autoPlay={autoPlay}
+      finished={section.done}
       onCompleted={onCompleted}
       onEnded={onEnded}
     />

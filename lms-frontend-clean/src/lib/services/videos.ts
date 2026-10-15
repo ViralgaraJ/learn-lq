@@ -3,7 +3,7 @@ import { ApiError, http } from './http';
 
 /** Returned by the gated playback endpoint. */
 export interface PlaybackGrant {
-  /** Backend-relative manifest path, e.g. /videos/stream/{id}/master.m3u8 */
+  /** Backend-relative manifest path, e.g. /videos/stream/{token}/master.m3u8. The token only works for this user, for a while. */
   manifestUrl: string;
   durationSeconds: number | null;
   furthestPositionSeconds: number;
@@ -12,11 +12,15 @@ export interface PlaybackGrant {
   completed: boolean;
 }
 
-/** Admin/HR review of a lesson video: no gating, nothing recorded. Admins may fast-forward. */
+/** Admin/HR review of a lesson video: no gating, never counts as training. Admins may fast-forward. */
 export interface ReviewGrant {
   manifestUrl: string;
   durationSeconds: number | null;
   canSeek: boolean;
+  /** HR: send review heartbeats, so a finished review can be closed when rewatching is off. */
+  tracksProgress: boolean;
+  /** HR: furthest point already watched in review; the no-forward-seek guard starts here. */
+  furthestPositionSeconds: number;
 }
 
 export interface ProgressHeartbeat {
@@ -43,8 +47,13 @@ export interface VideoApi {
   playback(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
   /** `keepalive`: still delivered if the page is closing (pagehide). */
   heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
-  /** Admin/HR: watch a lesson for review. HR gets 404 for lessons outside their company's curriculum. */
+  /**
+   * Admin/HR: watch a lesson for review. HR gets 404 for lessons outside their company's
+   * curriculum, and 403 for a lesson they've already reviewed when rewatching is off.
+   */
   review(courseSlug: string, sectionId: number): Promise<ReviewGrant>;
+  /** HR: how far they've watched a lesson in review. */
+  reviewHeartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
   /** Absolute (same-origin proxy) URL the <video>/hls.js loads. */
   manifestSrc(grant: { manifestUrl: string }): string;
   /** Admin: read/upload a lesson's video asset. */
@@ -64,6 +73,12 @@ export const videoApi: VideoApi = {
     }),
   review: (courseSlug, sectionId) =>
     http<ReviewGrant>(`/videos/${sectionId}/review?courseSlug=${encodeURIComponent(courseSlug)}`),
+  reviewHeartbeat: (courseSlug, sectionId, beat, opts) =>
+    http<ProgressState>(`/videos/${sectionId}/review/progress?courseSlug=${encodeURIComponent(courseSlug)}`, {
+      method: 'POST',
+      body: JSON.stringify(beat),
+      keepalive: opts?.keepalive,
+    }),
   // The backend returns a backend-relative path; the browser reaches it through the BFF proxy.
   manifestSrc: (grant) => `${API_BASE}${grant.manifestUrl}`,
   assetStatus: (courseSlug, sectionId) =>
