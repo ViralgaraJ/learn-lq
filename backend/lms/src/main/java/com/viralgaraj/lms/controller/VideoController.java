@@ -47,6 +47,14 @@ public class VideoController {
         return videoService.playback(principal.userId(), courseSlug, sectionId);
     }
 
+    /** Start watching a finished lesson again; uses up one rewatch when the admin has set a limit. */
+    @PostMapping("/{sectionId}/rewatch")
+    public PlaybackGrant rewatch(@PathVariable int sectionId,
+                                 @RequestParam String courseSlug,
+                                 @AuthenticationPrincipal AuthPrincipal principal) {
+        return videoService.startRewatch(principal.userId(), courseSlug, sectionId);
+    }
+
     /** Admin/HR: watch a lesson video for review. No gating, never counts as training; admins may fast-forward. */
     @GetMapping("/{sectionId}/review")
     @PreAuthorize("hasAnyRole('ADMIN','HR')")
@@ -54,6 +62,15 @@ public class VideoController {
                               @RequestParam String courseSlug,
                               @AuthenticationPrincipal AuthPrincipal principal) {
         return videoService.review(principal.role(), principal.companyId(), principal.userId(), courseSlug, sectionId);
+    }
+
+    /** HR: start watching a reviewed lesson again; uses up one HR rewatch when the admin has set a limit. */
+    @PostMapping("/{sectionId}/review/rewatch")
+    @PreAuthorize("hasRole('HR')")
+    public ReviewGrant reviewRewatch(@PathVariable int sectionId,
+                                     @RequestParam String courseSlug,
+                                     @AuthenticationPrincipal AuthPrincipal principal) {
+        return videoService.startReviewRewatch(principal.userId(), principal.companyId(), courseSlug, sectionId);
     }
 
     /** HR review heartbeat: how far they've watched, so a finished review can be closed when rewatching is off. */

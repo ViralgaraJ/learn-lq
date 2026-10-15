@@ -121,8 +121,10 @@ docker compose -f docker-compose.e2e.yml up -d --wait backend   # back to normal
 
 | ID     | Case |
 | ------ | ---- |
-| EMP-25 | With "Allow rewatching finished lessons" off, a finished lesson says so and its video is refused |
-| EMP-26 | With it on (the default), a finished lesson plays again |
+| EMP-25 | With the employee rewatch limit at 0, a finished lesson says so and its video is refused |
+| EMP-26 | With no limit (the default), a finished lesson plays again straight away |
+| EMP-27 | With a limit of 2, the page asks first; each "Watch again" uses one, a reload part-way doesn't, and after two it closes |
+| EMP-28 | The admin sets a limit in Settings, it's saved and shown after a reload, and "No limit" clears it |
 
 ### Phone (`employee/mobile.spec.ts`, Pixel 7)
 
@@ -178,4 +180,4 @@ Needs `E2E_CHROMIUM` set to Google Chrome (H.264).
 | VID-02 | An admin previews a lesson and can fast-forward; no watch progress is sent |
 | VID-03 | HR watches a lesson without fast-forward, can rewind, and no lesson watch progress is sent |
 | VID-04 | The employee lesson player still snaps a fast-forward back |
-| VID-05 | With "Allow HR to rewatch lessons" off, a lesson HR has watched to the end is refused to HR, never to admins |
+| VID-05 | HR rewatch limit: at 0 a lesson HR has watched to the end is refused, at 1 HR may start it once more; admins are never limited |

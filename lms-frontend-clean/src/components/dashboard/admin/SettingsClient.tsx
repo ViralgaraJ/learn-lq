@@ -8,7 +8,7 @@ import {
   UserPlus, XCircle,
 } from 'lucide-react';
 
-import { Button, Card, Field, Input, PageHeader } from '@/components/ui';
+import { Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
 import { SessionPolicySettings } from '@/components/dashboard/admin/SessionPolicySettings';
 import { ApiError, settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
@@ -22,17 +22,62 @@ function toInput(s: PlatformSettings): PlatformSettingsInput {
     defaultPassingScorePct: s.defaultPassingScorePct,
     completionThresholdPct: s.completionThresholdPct,
     selfRegistrationEnabled: s.selfRegistrationEnabled,
-    allowRewatchCompleted: s.allowRewatchCompleted,
-    hrAllowRewatchReviewed: s.hrAllowRewatchReviewed,
+    // The API leaves out nulls, so "no limit" arrives as a missing field.
+    employeeRewatchLimit: s.employeeRewatchLimit ?? null,
+    hrRewatchLimit: s.hrRewatchLimit ?? null,
   };
 }
 
-const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled' | 'allowRewatchCompleted' | 'hrAllowRewatchReviewed'>, [number, number, string]> = {
+const RANGES: Record<keyof Omit<PlatformSettingsInput, 'selfRegistrationEnabled' | RewatchKey>, [number, number, string]> = {
   defaultVideosPerRelease: [1, 10, 'Videos per release must be 1 to 10'],
   defaultReleaseIntervalDays: [1, 60, 'Release interval must be 1 to 60 days'],
   defaultPassingScorePct: [1, 100, 'Pass mark must be 1 to 100'],
   completionThresholdPct: [50, 100, 'Completion threshold must be 50 to 100'],
 };
+
+type RewatchKey = 'employeeRewatchLimit' | 'hrRewatchLimit';
+const REWATCH_MAX = 50;
+
+/** A rewatch limit: null (no limit), or 0 to REWATCH_MAX times. NaN while the box is empty. */
+function rewatchError(v: number | null): string | undefined {
+  if (v === null) return undefined;
+  return Number.isInteger(v) && v >= 0 && v <= REWATCH_MAX ? undefined : `Enter 0 to ${REWATCH_MAX}`;
+}
+
+function RewatchLimitRow({ title, value, onChange, describe }: {
+  title: string;
+  value: number | null;
+  onChange: (v: number | null) => void;
+  describe: (v: number | null) => string;
+}) {
+  const error = rewatchError(value);
+  return (
+    <div className="space-y-3 rounded-cin-lg border border-border px-4 py-3.5">
+      <div>
+        <div className="text-[13.5px] font-bold text-text">{title}</div>
+        <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">{describe(value)}</p>
+      </div>
+      <div className="flex flex-wrap items-start gap-3">
+        <Field label="Rewatching" className="w-[200px]">
+          <Select aria-label={`${title}: limit`} value={value === null ? 'none' : 'limit'}
+            onChange={(e) => onChange(e.target.value === 'none' ? null : 1)}>
+            <option value="none">No limit</option>
+            <option value="limit">Limited</option>
+          </Select>
+        </Field>
+        {value !== null && (
+          <Field label="Times allowed" hint="0 = can't watch again" error={error} className="w-[200px]">
+            <Input type="number" min={0} max={REWATCH_MAX} invalid={!!error} aria-label={`${title}: times allowed`}
+              value={Number.isNaN(value) ? '' : value}
+              onChange={(e) => onChange(e.target.value === '' ? NaN : parseInt(e.target.value, 10))} />
+          </Field>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
 
 function Switch({ checked, onChange, label, disabled }: {
   checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean;
@@ -100,7 +145,9 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
     if (!Number.isInteger(v) || v < min || v > max) acc[k] = msg;
     return acc;
   }, {});
-  const invalid = Object.keys(errors).length > 0;
+  const invalid = Object.keys(errors).length > 0
+    || !!rewatchError(form.employeeRewatchLimit) || !!rewatchError(form.hrRewatchLimit);
+  const setRewatch = (k: RewatchKey) => (v: number | null) => { setForm({ ...form, [k]: v }); setMessage(null); };
   const dirty = JSON.stringify(form) !== JSON.stringify(toInput(saved));
 
   // Leaving with unsaved numbers would silently drop them.
@@ -211,30 +258,26 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
         <p className="text-[12.5px] font-medium leading-relaxed text-text3">
           Lessons already completed stay completed. Lowering this only makes future completions easier; raising it doesn’t undo anyone’s progress.
         </p>
-        <div className="flex items-start gap-4 rounded-cin-lg border border-border px-4 py-3.5">
-          <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-bold text-text">Allow rewatching finished lessons</div>
-            <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
-              {form.allowRewatchCompleted
-                ? 'Employees can open a lesson again after finishing it (video watched and quiz passed).'
-                : 'A lesson closes once the employee has watched its video and passed its quiz. Until the quiz is passed, the video stays open to study from.'}
-            </p>
-          </div>
-          <Switch checked={form.allowRewatchCompleted} onChange={(on) => { setForm({ ...form, allowRewatchCompleted: on }); setMessage(null); }}
-            label="Allow rewatching finished lessons" />
-        </div>
-        <div className="flex items-start gap-4 rounded-cin-lg border border-border px-4 py-3.5">
-          <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-bold text-text">Allow HR to rewatch lessons</div>
-            <p className="mt-0.5 text-[12.5px] font-medium leading-relaxed text-text3">
-              {form.hrAllowRewatchReviewed
-                ? 'HR can watch a lesson again after watching it to the end. Admins can always watch every lesson.'
-                : 'Once HR has watched a lesson to the completion threshold, they can’t open it again. Admins can always watch every lesson.'}
-            </p>
-          </div>
-          <Switch checked={form.hrAllowRewatchReviewed} onChange={(on) => { setForm({ ...form, hrAllowRewatchReviewed: on }); setMessage(null); }}
-            label="Allow HR to rewatch lessons" />
-        </div>
+        <RewatchLimitRow
+          title="Employees rewatching finished lessons"
+          value={form.employeeRewatchLimit}
+          onChange={setRewatch('employeeRewatchLimit')}
+          describe={(v) => v === null || Number.isNaN(v)
+            ? 'Employees can watch a lesson again as often as they like once they’ve finished it (video watched, quiz passed).'
+            : v === 0
+              ? 'A lesson closes once the employee has watched its video and passed its quiz. Until the quiz is passed, the video stays open to study from.'
+              : `Once finished, each lesson can be watched again ${times(v)}. Employees choose “Watch again”, which uses one; coming back to it soon after doesn’t use another.`}
+        />
+        <RewatchLimitRow
+          title="HR rewatching lessons"
+          value={form.hrRewatchLimit}
+          onChange={setRewatch('hrRewatchLimit')}
+          describe={(v) => v === null || Number.isNaN(v)
+            ? 'HR can watch a lesson again as often as they like. Admins can always watch every lesson.'
+            : v === 0
+              ? 'Once HR has watched a lesson to the completion threshold, they can’t open it again. Admins can always watch every lesson.'
+              : `After watching a lesson to the completion threshold, HR can watch it again ${times(v)}. Admins can always watch every lesson.`}
+        />
       </SectionCard>
 
       <SectionCard icon={UserPlus} tone="bg-violet/10 text-violet" title="Registration"

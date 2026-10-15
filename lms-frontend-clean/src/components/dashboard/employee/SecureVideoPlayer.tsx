@@ -8,6 +8,7 @@ import { Card } from '@/components/ui';
 import { ApiError } from '@/lib/services';
 import { videoApi, type PlaybackGrant, type ProgressHeartbeat, type ProgressState } from '@/lib/services/videos';
 import { beforeSignOut } from '@/lib/beforeSignOut';
+import { rewatchNote, RewatchPrompt } from '@/components/dashboard/shared/RewatchPrompt';
 
 import { resumeAt } from './lessonFlow';
 
@@ -25,7 +26,7 @@ interface SecureVideoPlayerProps {
   finished?: boolean;
 }
 
-type Mode = 'loading' | 'hls' | 'none' | 'locked';
+type Mode = 'loading' | 'hls' | 'none' | 'locked' | 'rewatch';
 
 const HEARTBEAT_MS = 8000;
 /** How far past furthest-watched a seek may land before it's snapped back (seconds). */
@@ -36,6 +37,12 @@ const MAX_TICK_SEC = 1.5;
 export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, onEnded, autoPlay, finished }: SecureVideoPlayerProps) {
   const [mode, setMode] = useState<Mode>('loading');
   const [grant, setGrant] = useState<PlaybackGrant | null>(null);
+  /** Why playback was refused (the server's words), e.g. every rewatch is used up. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  /** The learner pressed "Watch again": play straight away. */
+  const [rewatchStarted, setRewatchStarted] = useState(false);
   const report = useCallback(
     (beat: ProgressHeartbeat, opts?: { keepalive?: boolean }) => videoApi.heartbeat(courseSlug, sectionId, beat, opts),
     [courseSlug, sectionId],
@@ -45,21 +52,51 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
   useEffect(() => {
     let active = true;
     setMode('loading');
+    setRefusal(null);
+    setStartError(null);
+    setRewatchStarted(false);
     videoApi
       .playback(courseSlug, sectionId)
       .then((g) => {
         if (!active) return;
         setGrant(g);
-        setMode('hls');
+        // Finished, with a rewatch limit: ask first, since watching again uses one up.
+        setMode(g.rewatchConfirmRequired ? 'rewatch' : 'hls');
       })
       .catch((e) => {
         if (!active) return;
         // 403 = lesson gated (previous not finished / not yet released, or finished with
-        // rewatching turned off); 404 = no upload.
-        setMode(e instanceof ApiError && e.status === 403 ? 'locked' : 'none');
+        // no rewatches left); 404 = no upload.
+        if (e instanceof ApiError && e.status === 403) {
+          setRefusal(e.message);
+          setMode('locked');
+        } else {
+          setMode('none');
+        }
       });
     return () => { active = false; };
   }, [courseSlug, sectionId]);
+
+  const startRewatch = async () => {
+    setStarting(true);
+    setStartError(null);
+    try {
+      const g = await videoApi.startRewatch(courseSlug, sectionId);
+      setGrant(g);
+      setRewatchStarted(true);
+      setMode('hls');
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        // Used up meanwhile (another tab, or the admin lowered the limit).
+        setRefusal(e.message);
+        setMode('locked');
+      } else {
+        setStartError(e instanceof Error ? e.message : 'Could not start the video. Please try again.');
+      }
+    } finally {
+      setStarting(false);
+    }
+  };
 
   if (mode === 'loading') {
     return (
@@ -80,12 +117,20 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
         completed={grant.completed}
         onCompleted={onCompleted}
         onEnded={onEnded}
-        autoPlay={autoPlay}
+        autoPlay={autoPlay || rewatchStarted}
+        note={rewatchNote(grant.rewatchLimit, grant.rewatchesUsed)}
       />
     );
   }
 
-  // A finished lesson is never sequence-locked, so a refusal means rewatching is turned off.
+  if (mode === 'rewatch' && grant && grant.rewatchLimit != null) {
+    return (
+      <RewatchPrompt limit={grant.rewatchLimit} used={grant.rewatchesUsed} starting={starting}
+        error={startError} onStart={startRewatch} />
+    );
+  }
+
+  // A finished lesson is never sequence-locked, so a refusal means it has no rewatches left.
   // Decided here, not when the refusal arrives: the course progress may load after it.
   if (mode === 'locked' && finished) {
     return (
@@ -96,7 +141,7 @@ export function SecureVideoPlayer({ courseSlug, sectionId, title, onCompleted, o
         <div className="space-y-1">
           <p className="font-display text-xl font-extrabold tracking-tight text-text">You&apos;ve finished this lesson</p>
           <p className="max-w-md text-sm font-medium leading-relaxed text-text2">
-            Watching finished lessons again is turned off.
+            {refusal ?? 'Watching finished lessons again is turned off.'}
           </p>
         </div>
       </Card>
@@ -156,6 +201,8 @@ export interface HlsPlayerProps {
   autoPlay?: boolean;
   /** Seconds to open the video at (where the learner stopped last time); within initialFurthest. */
   startAt?: number;
+  /** Short note in the header, e.g. "Rewatch 2 of 3". */
+  note?: string;
 }
 
 /** 75 -> "1:15", 3725 -> "1:02:05". */
@@ -168,7 +215,7 @@ function clock(sec: number): string {
 
 export function HlsPlayer({
   src, title, initialFurthest = 0, allowSeek = false, report, completed = false, onCompleted,
-  onEnded, autoPlay = false, startAt = 0,
+  onEnded, autoPlay = false, startAt = 0, note,
 }: HlsPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   // Only where the stream opens; later prop changes mustn't reload it.
@@ -324,6 +371,11 @@ export function HlsPlayer({
           <ShieldCheck size={12} /> Secure stream
         </span>
         <span className="truncate text-[12.5px] font-semibold text-text2">{title}</span>
+        {note && (
+          <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-cyan/10 px-2 py-0.5 text-[10.5px] font-extrabold text-cyan">
+            <RotateCcw size={11} /> {note}
+          </span>
+        )}
         {resumedAt > 0 && (
           <span className="inline-flex flex-shrink-0 items-center gap-2 text-[11px] font-bold text-text3">
             <span>Resumed at {clock(resumedAt)}</span>

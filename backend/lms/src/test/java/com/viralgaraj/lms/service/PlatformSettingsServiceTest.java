@@ -44,8 +44,8 @@ class PlatformSettingsServiceTest {
         assertThat(r.defaultPassingScorePct()).isEqualTo(70);
         assertThat(r.completionThresholdPct()).isEqualTo(95);
         assertThat(r.selfRegistrationEnabled()).isTrue();
-        assertThat(r.allowRewatchCompleted()).isTrue();
-        assertThat(r.hrAllowRewatchReviewed()).isTrue();
+        assertThat(r.employeeRewatchLimit()).isNull();
+        assertThat(r.hrRewatchLimit()).isNull();
     }
 
     @Test
@@ -57,28 +57,28 @@ class PlatformSettingsServiceTest {
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
 
-        PlatformSettingsResponse r = service.update(new UpdatePlatformSettingsRequest(3, 14, 80, 90, false, false, false), admin.getId());
+        PlatformSettingsResponse r = service.update(new UpdatePlatformSettingsRequest(3, 14, 80, 90, false, 3, 0), admin.getId());
 
         assertThat(r.defaultVideosPerRelease()).isEqualTo(3);
         assertThat(r.defaultReleaseIntervalDays()).isEqualTo(14);
         assertThat(r.defaultPassingScorePct()).isEqualTo(80);
         assertThat(r.completionThresholdPct()).isEqualTo(90);
         assertThat(r.selfRegistrationEnabled()).isFalse();
-        assertThat(r.allowRewatchCompleted()).isFalse();
-        assertThat(r.hrAllowRewatchReviewed()).isFalse();
+        assertThat(r.employeeRewatchLimit()).isEqualTo(3);
+        assertThat(r.hrRewatchLimit()).isZero();
         assertThat(r.updatedByName()).isEqualTo("Root");
     }
 
     @Test
-    void updateWithoutTheRewatchFieldsKeepsTheirValues() {
-        PlatformSettings row = PlatformSettings.builder().allowRewatchCompleted(false).hrAllowRewatchReviewed(false).build();
+    void anEmptyRewatchLimitMeansNoLimit() {
+        PlatformSettings row = PlatformSettings.builder().employeeRewatchLimit(2).hrRewatchLimit(0).build();
         when(repository.findById(PlatformSettings.ID)).thenReturn(Optional.of(row));
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         PlatformSettingsResponse r = service.update(new UpdatePlatformSettingsRequest(2, 7, 70, 95, true, null, null), null);
 
-        assertThat(r.allowRewatchCompleted()).isFalse();
-        assertThat(r.hrAllowRewatchReviewed()).isFalse();
+        assertThat(r.employeeRewatchLimit()).isNull();
+        assertThat(r.hrRewatchLimit()).isNull();
     }
 
     @Test

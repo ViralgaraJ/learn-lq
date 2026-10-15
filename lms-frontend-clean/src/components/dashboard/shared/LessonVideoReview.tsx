@@ -8,6 +8,8 @@ import { Button, Modal } from '@/components/ui';
 import { ApiError } from '@/lib/services';
 import { videoApi, type ProgressHeartbeat, type ReviewGrant } from '@/lib/services/videos';
 
+import { rewatchNote, RewatchPrompt } from './RewatchPrompt';
+
 export interface LessonRef {
   id: number;
   title: string;
@@ -25,6 +27,9 @@ export function LessonVideoReviewModal({ courseSlug, lesson, onClose }: {
 }) {
   const [grant, setGrant] = useState<ReviewGrant | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [rewatchStarted, setRewatchStarted] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -35,11 +40,30 @@ export function LessonVideoReviewModal({ courseSlug, lesson, onClose }: {
         setError(e instanceof ApiError && e.status === 404
           ? 'There is no video for this lesson yet.'
           : e instanceof ApiError && e.status === 403
-            ? 'You’ve already watched this lesson. Watching it again is turned off.'
+            ? `You’ve already watched this lesson. ${e.message}.`
             : 'The video could not be loaded. Please try again.');
       });
     return () => { active = false; };
   }, [courseSlug, lesson.id]);
+
+  // HR, a lesson already watched to the end, with a limit: watching again uses one up.
+  const startRewatch = async () => {
+    setStarting(true);
+    setStartError(null);
+    try {
+      setGrant(await videoApi.startReviewRewatch(courseSlug, lesson.id));
+      setRewatchStarted(true);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403) {
+        setGrant(null);
+        setError(`You’ve already watched this lesson. ${e.message}.`);
+      } else {
+        setStartError(e instanceof Error ? e.message : 'Could not start the video. Please try again.');
+      }
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const report = useCallback(
     (beat: ProgressHeartbeat, opts?: { keepalive?: boolean }) => videoApi.reviewHeartbeat(courseSlug, lesson.id, beat, opts),
@@ -56,13 +80,18 @@ export function LessonVideoReviewModal({ courseSlug, lesson, onClose }: {
       className="max-w-[880px]"
     >
       <div className="p-4">
-        {grant ? (
+        {grant?.rewatchConfirmRequired && grant.rewatchLimit != null ? (
+          <RewatchPrompt limit={grant.rewatchLimit} used={grant.rewatchesUsed} starting={starting}
+            error={startError} onStart={startRewatch} />
+        ) : grant ? (
           <HlsPlayer
             src={videoApi.manifestSrc(grant)}
             title={lesson.title}
             allowSeek={grant.canSeek}
             initialFurthest={grant.furthestPositionSeconds || 0}
             report={grant.tracksProgress ? report : undefined}
+            autoPlay={rewatchStarted}
+            note={rewatchNote(grant.rewatchLimit, grant.rewatchesUsed)}
           />
         ) : error ? (
           <div className="flex aspect-video flex-col items-center justify-center gap-3 rounded-cin-lg border border-border2 bg-[#02050B] text-center">

@@ -56,14 +56,14 @@ public class PlatformSettingsService {
         return current().isSelfRegistrationEnabled();
     }
 
-    /** Whether learners may replay a lesson they have already finished. */
-    public boolean allowRewatchCompleted() {
-        return current().isAllowRewatchCompleted();
+    /** Times an employee may watch a finished lesson again: null = no limit, 0 = never. */
+    public Integer employeeRewatchLimit() {
+        return current().getEmployeeRewatchLimit();
     }
 
-    /** Whether HR may review a lesson again after watching it to the end. */
-    public boolean hrAllowRewatchReviewed() {
-        return current().isHrAllowRewatchReviewed();
+    /** Times HR may watch a lesson again after reviewing it to the end: null = no limit, 0 = never. */
+    public Integer hrRewatchLimit() {
+        return current().getHrRewatchLimit();
     }
 
     @Transactional
@@ -74,12 +74,8 @@ public class PlatformSettingsService {
         s.setDefaultPassingScorePct(req.defaultPassingScorePct());
         s.setCompletionThresholdPct(req.completionThresholdPct());
         s.setSelfRegistrationEnabled(req.selfRegistrationEnabled());
-        if (req.allowRewatchCompleted() != null) {
-            s.setAllowRewatchCompleted(req.allowRewatchCompleted());
-        }
-        if (req.hrAllowRewatchReviewed() != null) {
-            s.setHrAllowRewatchReviewed(req.hrAllowRewatchReviewed());
-        }
+        s.setEmployeeRewatchLimit(req.employeeRewatchLimit());
+        s.setHrRewatchLimit(req.hrRewatchLimit());
         s.setUpdatedAt(Instant.now());
         if (actorId != null) {
             userRepository.findById(actorId).ifPresent(s::setUpdatedBy);
@@ -108,6 +104,6 @@ public class PlatformSettingsService {
     private static PlatformSettingsResponse toResponse(PlatformSettings s) {
         return new PlatformSettingsResponse(s.getDefaultVideosPerRelease(), s.getDefaultReleaseIntervalDays(),
                 s.getDefaultPassingScorePct(), s.getCompletionThresholdPct(), s.isSelfRegistrationEnabled(),
-                s.isAllowRewatchCompleted(), s.isHrAllowRewatchReviewed(), s.getUpdatedAt(), s.getUpdatedBy() != null ? s.getUpdatedBy().getFullName() : null);
+                s.getEmployeeRewatchLimit(), s.getHrRewatchLimit(), s.getUpdatedAt(), s.getUpdatedBy() != null ? s.getUpdatedBy().getFullName() : null);
     }
 }

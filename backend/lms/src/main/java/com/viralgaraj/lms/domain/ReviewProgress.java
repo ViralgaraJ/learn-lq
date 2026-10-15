@@ -41,6 +41,15 @@ public class ReviewProgress {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    /** Times this lesson has been started again after it was finished. */
+    @Column(name = "rewatch_count", nullable = false)
+    @Builder.Default
+    private int rewatchCount = 0;
+
+    /** When the latest rewatch started; opening the lesson again soon after continues it. */
+    @Column(name = "last_rewatch_at")
+    private Instant lastRewatchAt;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 

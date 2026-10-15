@@ -108,12 +108,15 @@ test.describe('Lesson video review (Admin / HR)', () => {
     expect(sent, 'review sends no watch progress').toEqual([]);
   });
 
-  test('VID-05 with HR rewatching off, a lesson HR has watched to the end closes for HR, not for admins', async () => {
+  test('VID-05 HR rewatch limit: 0 closes a lesson HR has watched to the end, 1 allows one more go; admins are never limited', async () => {
     const lesson = course.sections[course.sections.length - 1].id;
     const params = { courseSlug: course.slug };
     const before = await (await admin.api.get('/settings')).json();
+    const hrRow = `(select rp.id from review_progress rp join users u on u.id = rp.user_id
+      join sections s on s.id = rp.section_id join courses c on c.id = s.course_id
+      where u.email = '${USERS.hrAcme}' and c.slug = '${course.slug}' and s.position = ${lesson})`;
     try {
-      await admin.api.put('/settings', { data: { ...before, hrAllowRewatchReviewed: false } });
+      await admin.api.put('/settings', { data: { ...before, hrRewatchLimit: 0 } });
       expect((await hr.api.get(`/videos/${lesson}/review`, { params })).status(), 'not watched yet').toBe(200);
 
       // The 20s clip, watched in real time: the server credits at most ~1.5x the time between beats.
@@ -129,8 +132,19 @@ test.describe('Lesson video review (Admin / HR)', () => {
       expect(await again.text()).not.toContain('m3u8');
       expect((await admin.api.get(`/videos/${lesson}/review`, { params })).status(), 'admins always can').toBe(200);
 
-      await admin.api.put('/settings', { data: { ...before, hrAllowRewatchReviewed: true } });
-      expect((await hr.api.get(`/videos/${lesson}/review`, { params })).status(), 'turned back on').toBe(200);
+      // One more go: asked first (no stream), then started (stream, one used).
+      await admin.api.put('/settings', { data: { ...before, hrRewatchLimit: 1 } });
+      const ask = await (await hr.api.get(`/videos/${lesson}/review`, { params })).json();
+      expect(ask).toMatchObject({ rewatchConfirmRequired: true, rewatchLimit: 1, rewatchesUsed: 0 });
+      expect(ask.manifestUrl, 'no stream until they start it').toBeUndefined();
+      const started = await (await hr.api.post(`/videos/${lesson}/review/rewatch`, { params })).json();
+      expect(started.manifestUrl).toContain('master.m3u8');
+      expect(started.rewatchesUsed).toBe(1);
+
+      sql(`update review_progress set last_rewatch_at = now() - interval '2 days' where id = ${hrRow}`);
+      const usedUp = await hr.api.get(`/videos/${lesson}/review`, { params });
+      expect(usedUp.status()).toBe(403);
+      expect(await usedUp.text()).toContain('used all 1 rewatch');
     } finally {
       await admin.api.put('/settings', { data: before });
     }

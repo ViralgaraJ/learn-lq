@@ -10,6 +10,7 @@ import com.viralgaraj.lms.domain.ReviewProgress;
 import com.viralgaraj.lms.domain.Section;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.VideoAsset;
+import com.viralgaraj.lms.domain.VideoProgress;
 import com.viralgaraj.lms.domain.enums.QuizQuestionType;
 import com.viralgaraj.lms.domain.enums.VideoAssetStatus;
 import com.viralgaraj.lms.domain.enums.Role;
@@ -43,6 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -198,51 +201,145 @@ class VideoServiceTest {
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
     }
 
-    @Test
-    void finishedLessonReplaysWhenRewatchIsAllowed() {
-        Course course = courseStarting(LocalDate.now().minusDays(30));
-        Section s1 = course.getSections().get(0);
+    // ─── Rewatching a finished lesson ────────────────────────────────────────
+
+    /** Lesson 1 finished (video watched, no quiz), with this many rewatches used, the latest started at {@code last}. */
+    private VideoProgress finishedLesson(Course course, Section s1, int used, java.time.Instant last) {
         baseStubs(course, 1, s1);
         when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(videoProgressRepository.findByUserAndSection(user, s1))
-                .thenReturn(Optional.of(Fixtures.completedVideo(user, s1, null)));
-        when(platformSettingsService.allowRewatchCompleted()).thenReturn(true);
+        VideoProgress vp = Fixtures.completedVideo(user, s1, null);
+        vp.setRewatchCount(used);
+        vp.setLastRewatchAt(last);
+        lenient().when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.of(vp));
+        lenient().when(videoProgressRepository.lockByUserAndSection(user, s1)).thenReturn(Optional.of(vp));
+        lenient().when(quizRepository.findBySection(s1)).thenReturn(Optional.empty());
+        return vp;
+    }
 
-        assertThat(videoService.playback(user.getId(), "c", 1).completed()).isTrue();
+    private static final java.time.Instant LONG_AGO = java.time.Instant.now().minus(java.time.Duration.ofDays(2));
+
+    @Test
+    void finishedLessonReplaysFreelyWithoutALimit() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        finishedLesson(course, s1, 0, null);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(null);
+
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        assertThat(grant.rewatchConfirmRequired()).isFalse();
+        assertThat(grant.rewatchLimit()).isNull();
     }
 
     @Test
-    void finishedLessonIsForbiddenWhenRewatchIsOff() {
+    void aLimitOfZeroTurnsRewatchingOff() {
         Course course = courseStarting(LocalDate.now().minusDays(30));
         Section s1 = course.getSections().get(0);
-        baseStubs(course, 1, s1);
-        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(videoProgressRepository.findByUserAndSection(user, s1))
-                .thenReturn(Optional.of(Fixtures.completedVideo(user, s1, null)));
-        when(quizRepository.findBySection(s1)).thenReturn(Optional.empty());
-        when(platformSettingsService.allowRewatchCompleted()).thenReturn(false);
+        finishedLesson(course, s1, 0, null);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(0);
 
         assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 1))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Rewatching finished lessons is turned off");
+        assertThatThrownBy(() -> videoService.startRewatch(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("turned off");
     }
 
     @Test
-    void watchedLessonWithQuizStillToPassReplaysWhenRewatchIsOff() {
+    void withALimitTheLessonAsksBeforeUsingARewatchAndHandsOutNoStream() {
         Course course = courseStarting(LocalDate.now().minusDays(30));
         Section s1 = course.getSections().get(0);
-        baseStubs(course, 1, s1);
-        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(videoProgressRepository.findByUserAndSection(user, s1))
-                .thenReturn(Optional.of(Fixtures.completedVideo(user, s1, null)));
+        finishedLesson(course, s1, 1, LONG_AGO);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(3);
+
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+
+        assertThat(grant.rewatchConfirmRequired()).isTrue();
+        assertThat(grant.manifestUrl()).isNull();
+        assertThat(grant.rewatchLimit()).isEqualTo(3);
+        assertThat(grant.rewatchesUsed()).isEqualTo(1);
+    }
+
+    @Test
+    void startingARewatchUsesOneUpAndHandsOutTheStream() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        VideoProgress vp = finishedLesson(course, s1, 1, LONG_AGO);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(3);
+
+        PlaybackGrant grant = videoService.startRewatch(user.getId(), "c", 1);
+
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        assertThat(grant.rewatchesUsed()).isEqualTo(2);
+        assertThat(vp.getRewatchCount()).isEqualTo(2);
+        assertThat(vp.getLastRewatchAt()).isAfter(LONG_AGO);
+        verify(videoProgressRepository).save(vp);
+    }
+
+    @Test
+    void reopeningDuringARewatchContinuesItWithoutUsingAnother() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        // The last one left was started a minute ago: a reload carries on with it.
+        VideoProgress vp = finishedLesson(course, s1, 2, java.time.Instant.now().minusSeconds(60));
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(2);
+
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+        assertThat(grant.rewatchConfirmRequired()).isFalse();
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+
+        videoService.startRewatch(user.getId(), "c", 1);
+        assertThat(vp.getRewatchCount()).isEqualTo(2);
+        verify(videoProgressRepository, never()).save(any());
+    }
+
+    @Test
+    void onceEveryRewatchIsUsedTheLessonIsRefused() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        VideoProgress vp = finishedLesson(course, s1, 2, LONG_AGO);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(2);
+
+        assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("You've used all 2 rewatches of this lesson");
+        assertThatThrownBy(() -> videoService.startRewatch(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("You've used all 2 rewatches");
+        assertThat(vp.getRewatchCount()).isEqualTo(2);
+    }
+
+    @Test
+    void watchedLessonWithQuizStillToPassReplaysWhateverTheLimit() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        finishedLesson(course, s1, 0, null);
         Quiz quiz = Fixtures.quiz(course, s1, "Q", 60, QuizQuestionType.single, List.of(Fixtures.option("A", true)));
         when(quizRepository.findBySection(s1)).thenReturn(Optional.of(quiz));
         when(quizAttemptRepository.findByUserAndQuizOrderByAttemptNumberAsc(user, quiz))
                 .thenReturn(List.of(Fixtures.attempt(user, quiz, 1, 20, false)));
-        when(platformSettingsService.allowRewatchCompleted()).thenReturn(false);
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(0);
 
         // Failed the quiz: the video stays open so they can study it before trying again.
-        assertThat(videoService.playback(user.getId(), "c", 1).completed()).isTrue();
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        assertThat(grant.rewatchLimit()).isNull();
+    }
+
+    @Test
+    void aLessonNotFinishedYetIgnoresTheLimit() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
+        when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.empty());
+
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        verify(platformSettingsService, never()).employeeRewatchLimit();
     }
 
     // ─── Heartbeat anti-cheat ────────────────────────────────────────────────
@@ -308,34 +405,66 @@ class VideoServiceTest {
         return rp;
     }
 
-    @Test
-    void hrReviewsAFinishedLessonAgainWhenRewatchIsAllowed() {
-        Course course = courseStarting(LocalDate.now().minusDays(30));
-        Section s1 = course.getSections().get(0);
+    private ReviewProgress hrReviewed(Course course, Section s1, int used, java.time.Instant last) {
         reviewStubs(course, 1, s1);
         when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(userRepository.getReferenceById(hr.getId())).thenReturn(hr);
-        when(reviewProgressRepository.findByUserAndSection(hr, s1)).thenReturn(Optional.of(reviewed(s1)));
-        when(platformSettingsService.hrAllowRewatchReviewed()).thenReturn(true);
+        lenient().when(userRepository.getReferenceById(hr.getId())).thenReturn(hr);
+        lenient().when(userRepository.findById(hr.getId())).thenReturn(Optional.of(hr));
+        ReviewProgress rp = reviewed(s1);
+        rp.setRewatchCount(used);
+        rp.setLastRewatchAt(last);
+        lenient().when(reviewProgressRepository.findByUserAndSection(hr, s1)).thenReturn(Optional.of(rp));
+        lenient().when(reviewProgressRepository.lockByUserAndSection(hr, s1)).thenReturn(Optional.of(rp));
+        return rp;
+    }
+
+    @Test
+    void hrReviewsAFinishedLessonAgainFreelyWithoutALimit() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        hrReviewed(course, s1, 0, null);
+        when(platformSettingsService.hrRewatchLimit()).thenReturn(null);
 
         ReviewGrant grant = videoService.review(Role.HR, acme.getId(), hr.getId(), "c", 1);
 
         assertThat(grant.furthestPositionSeconds()).isEqualByComparingTo("600");
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+        assertThat(grant.rewatchConfirmRequired()).isFalse();
     }
 
     @Test
-    void hrCannotReviewAFinishedLessonAgainWhenRewatchIsOff() {
+    void hrLimitOfZeroTurnsReviewingAgainOff() {
         Course course = courseStarting(LocalDate.now().minusDays(30));
         Section s1 = course.getSections().get(0);
-        reviewStubs(course, 1, s1);
-        when(videoAssetRepository.findBySection(s1)).thenReturn(Optional.of(readyAsset(s1)));
-        when(userRepository.getReferenceById(hr.getId())).thenReturn(hr);
-        when(reviewProgressRepository.findByUserAndSection(hr, s1)).thenReturn(Optional.of(reviewed(s1)));
-        when(platformSettingsService.hrAllowRewatchReviewed()).thenReturn(false);
+        hrReviewed(course, s1, 0, null);
+        when(platformSettingsService.hrRewatchLimit()).thenReturn(0);
 
         assertThatThrownBy(() -> videoService.review(Role.HR, acme.getId(), hr.getId(), "c", 1))
                 .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("Reviewing a lesson again is turned off");
+                .hasMessageContaining("Rewatching lessons you've reviewed is turned off");
+    }
+
+    @Test
+    void hrRewatchesAreCountedAgainstTheirOwnLimit() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        ReviewProgress rp = hrReviewed(course, s1, 0, null);
+        when(platformSettingsService.hrRewatchLimit()).thenReturn(1);
+
+        ReviewGrant ask = videoService.review(Role.HR, acme.getId(), hr.getId(), "c", 1);
+        assertThat(ask.rewatchConfirmRequired()).isTrue();
+        assertThat(ask.manifestUrl()).isNull();
+
+        ReviewGrant started = videoService.startReviewRewatch(hr.getId(), acme.getId(), "c", 1);
+        assertThat(started.manifestUrl()).contains("/master.m3u8");
+        assertThat(rp.getRewatchCount()).isEqualTo(1);
+        verify(platformSettingsService, never()).employeeRewatchLimit();
+
+        // Later, with the one rewatch used and over:
+        rp.setLastRewatchAt(LONG_AGO);
+        assertThatThrownBy(() -> videoService.review(Role.HR, acme.getId(), hr.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("You've used all 1 rewatch of this lesson");
     }
 
     @Test

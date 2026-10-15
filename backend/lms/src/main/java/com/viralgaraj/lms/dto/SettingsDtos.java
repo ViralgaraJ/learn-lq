@@ -16,8 +16,10 @@ public final class SettingsDtos {
             int defaultPassingScorePct,
             int completionThresholdPct,
             boolean selfRegistrationEnabled,
-            boolean allowRewatchCompleted,
-            boolean hrAllowRewatchReviewed,
+            /* null = no limit. */
+            Integer employeeRewatchLimit,
+            /* null = no limit. */
+            Integer hrRewatchLimit,
             Instant updatedAt,
             String updatedByName) {
     }
@@ -28,10 +30,10 @@ public final class SettingsDtos {
             @Min(1) @Max(100) int defaultPassingScorePct,
             @Min(50) @Max(100) int completionThresholdPct,
             boolean selfRegistrationEnabled,
-            /* null = leave as it is. */
-            Boolean allowRewatchCompleted,
-            /* null = leave as it is. */
-            Boolean hrAllowRewatchReviewed) {
+            /* Times an employee may rewatch a finished lesson; null = no limit, 0 = never. */
+            @Min(0) @Max(50) Integer employeeRewatchLimit,
+            /* Times HR may rewatch a lesson they've reviewed to the end; null = no limit, 0 = never. */
+            @Min(0) @Max(50) Integer hrRewatchLimit) {
     }
 
     /** Read-only health of the moving parts, for the admin's system panel. */

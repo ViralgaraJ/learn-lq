@@ -1,10 +1,25 @@
 import { API_BASE } from './client';
 import { ApiError, http } from './http';
 
+/** How many times a finished lesson may be watched again, and how many of those are used. */
+export interface RewatchAllowance {
+  /** Rewatches allowed for this finished lesson; null/absent = no limit (or the lesson isn't finished). */
+  rewatchLimit?: number | null;
+  rewatchesUsed: number;
+  /**
+   * The lesson is finished and has a limit: no stream yet (manifestUrl is null) until the
+   * learner chooses to watch it again, which uses one rewatch up.
+   */
+  rewatchConfirmRequired: boolean;
+}
+
 /** Returned by the gated playback endpoint. */
-export interface PlaybackGrant {
-  /** Backend-relative manifest path, e.g. /videos/stream/{token}/master.m3u8. The token only works for this user, for a while. */
-  manifestUrl: string;
+export interface PlaybackGrant extends RewatchAllowance {
+  /**
+   * Backend-relative manifest path, e.g. /videos/stream/{token}/master.m3u8. The token only
+   * works for this user, for a while. Null while rewatchConfirmRequired.
+   */
+  manifestUrl?: string | null;
   durationSeconds: number | null;
   furthestPositionSeconds: number;
   /** Where the learner last stopped (never past furthest). */
@@ -13,8 +28,9 @@ export interface PlaybackGrant {
 }
 
 /** Admin/HR review of a lesson video: no gating, never counts as training. Admins may fast-forward. */
-export interface ReviewGrant {
-  manifestUrl: string;
+export interface ReviewGrant extends RewatchAllowance {
+  /** Absent while rewatchConfirmRequired (HR). */
+  manifestUrl?: string | null;
   durationSeconds: number | null;
   canSeek: boolean;
   /** HR: send review heartbeats, so a finished review can be closed when rewatching is off. */
@@ -43,8 +59,13 @@ export interface AssetStatus {
 }
 
 export interface VideoApi {
-  /** Authorize playback for a lesson. Throws ApiError(404) when the lesson has no uploaded video asset. */
+  /**
+   * Authorize playback for a lesson. Throws ApiError(404) when the lesson has no uploaded
+   * video asset, ApiError(403) when it's locked or its rewatches are used up.
+   */
   playback(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
+  /** Watch a finished lesson again: uses one rewatch up when there's a limit. */
+  startRewatch(courseSlug: string, sectionId: number): Promise<PlaybackGrant>;
   /** `keepalive`: still delivered if the page is closing (pagehide). */
   heartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
   /**
@@ -52,10 +73,12 @@ export interface VideoApi {
    * curriculum, and 403 for a lesson they've already reviewed when rewatching is off.
    */
   review(courseSlug: string, sectionId: number): Promise<ReviewGrant>;
+  /** HR: watch a reviewed lesson again: uses one HR rewatch up when there's a limit. */
+  startReviewRewatch(courseSlug: string, sectionId: number): Promise<ReviewGrant>;
   /** HR: how far they've watched a lesson in review. */
   reviewHeartbeat(courseSlug: string, sectionId: number, beat: ProgressHeartbeat, opts?: { keepalive?: boolean }): Promise<ProgressState>;
   /** Absolute (same-origin proxy) URL the <video>/hls.js loads. */
-  manifestSrc(grant: { manifestUrl: string }): string;
+  manifestSrc(grant: { manifestUrl?: string | null }): string;
   /** Admin: read/upload a lesson's video asset. */
   assetStatus(courseSlug: string, sectionId: number): Promise<AssetStatus>;
   /** `onProgress` gets 0–100 while the file is being sent. */
@@ -65,6 +88,8 @@ export interface VideoApi {
 export const videoApi: VideoApi = {
   playback: (courseSlug, sectionId) =>
     http<PlaybackGrant>(`/videos/${sectionId}/playback?courseSlug=${encodeURIComponent(courseSlug)}`),
+  startRewatch: (courseSlug, sectionId) =>
+    http<PlaybackGrant>(`/videos/${sectionId}/rewatch?courseSlug=${encodeURIComponent(courseSlug)}`, { method: 'POST' }),
   heartbeat: (courseSlug, sectionId, beat, opts) =>
     http<ProgressState>(`/videos/${sectionId}/progress?courseSlug=${encodeURIComponent(courseSlug)}`, {
       method: 'POST',
@@ -73,6 +98,8 @@ export const videoApi: VideoApi = {
     }),
   review: (courseSlug, sectionId) =>
     http<ReviewGrant>(`/videos/${sectionId}/review?courseSlug=${encodeURIComponent(courseSlug)}`),
+  startReviewRewatch: (courseSlug, sectionId) =>
+    http<ReviewGrant>(`/videos/${sectionId}/review/rewatch?courseSlug=${encodeURIComponent(courseSlug)}`, { method: 'POST' }),
   reviewHeartbeat: (courseSlug, sectionId, beat, opts) =>
     http<ProgressState>(`/videos/${sectionId}/review/progress?courseSlug=${encodeURIComponent(courseSlug)}`, {
       method: 'POST',
@@ -80,7 +107,7 @@ export const videoApi: VideoApi = {
       keepalive: opts?.keepalive,
     }),
   // The backend returns a backend-relative path; the browser reaches it through the BFF proxy.
-  manifestSrc: (grant) => `${API_BASE}${grant.manifestUrl}`,
+  manifestSrc: (grant) => `${API_BASE}${grant.manifestUrl ?? ''}`,
   assetStatus: (courseSlug, sectionId) =>
     http<AssetStatus>(`/videos/${sectionId}/asset?courseSlug=${encodeURIComponent(courseSlug)}`),
   uploadAsset(courseSlug, sectionId, file, onProgress) {

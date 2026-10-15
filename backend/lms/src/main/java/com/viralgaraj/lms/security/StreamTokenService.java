@@ -46,13 +46,15 @@ public class StreamTokenService {
         this.clock = clock;
     }
 
-    /** A token for {@code userId} to stream {@code assetId}, valid for a few times the video's length. */
-    public String issue(UUID assetId, UUID userId, Duration videoLength) {
+    /** How long a token for a video of this length lasts: a few times its length, at least {@link #MIN_TTL}. */
+    public static Duration lifetime(Duration videoLength) {
         Duration ttl = videoLength != null ? videoLength.multipliedBy(TTL_FACTOR) : MIN_TTL;
-        if (ttl.compareTo(MIN_TTL) < 0) {
-            ttl = MIN_TTL;
-        }
-        long exp = clock.instant().plus(ttl).getEpochSecond();
+        return ttl.compareTo(MIN_TTL) < 0 ? MIN_TTL : ttl;
+    }
+
+    /** A token for {@code userId} to stream {@code assetId}, valid for {@link #lifetime}. */
+    public String issue(UUID assetId, UUID userId, Duration videoLength) {
+        long exp = clock.instant().plus(lifetime(videoLength)).getEpochSecond();
         String payload = ENC.encodeToString((assetId + ":" + userId + ":" + exp).getBytes(StandardCharsets.UTF_8));
         return payload + "." + ENC.encodeToString(sign(payload));
     }

@@ -42,15 +42,13 @@ public class PlatformSettings {
     @Builder.Default
     private boolean selfRegistrationEnabled = true;
 
-    /** Learners may replay lessons they have finished; off = a finished lesson can't be opened again. */
-    @Column(name = "allow_rewatch_completed", nullable = false)
-    @Builder.Default
-    private boolean allowRewatchCompleted = true;
+    /** Times an employee may watch a finished lesson again: null = no limit, 0 = never. */
+    @Column(name = "employee_rewatch_limit")
+    private Integer employeeRewatchLimit;
 
-    /** HR may review a lesson again after watching it to the end in review. */
-    @Column(name = "hr_allow_rewatch_reviewed", nullable = false)
-    @Builder.Default
-    private boolean hrAllowRewatchReviewed = true;
+    /** Times HR may watch a lesson again after reviewing it to the end: null = no limit, 0 = never. */
+    @Column(name = "hr_rewatch_limit")
+    private Integer hrRewatchLimit;
 
     // Device policy (0 = unlimited). Companies and users can override.
     @Column(name = "employee_max_devices", nullable = false)

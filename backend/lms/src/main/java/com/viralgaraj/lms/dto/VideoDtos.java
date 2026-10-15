@@ -8,14 +8,22 @@ public final class VideoDtos {
     private VideoDtos() {
     }
 
-    /** Returned by /videos/{sectionId}/playback after gating. */
+    /**
+     * Returned by /videos/{sectionId}/playback after gating, and by /rewatch. For a
+     * finished lesson with a rewatch limit, manifestUrl is null and rewatchConfirmRequired
+     * is set until the learner starts a rewatch (POST /rewatch), which uses one up.
+     */
     public record PlaybackGrant(
             String manifestUrl,
             BigDecimal durationSeconds,
             BigDecimal furthestPositionSeconds,
             /** Where the learner last stopped (never past furthest): the player resumes here. */
             BigDecimal lastPositionSeconds,
-            boolean completed) {
+            boolean completed,
+            /** Rewatches allowed for this finished lesson; null = no limit (or not finished). */
+            Integer rewatchLimit,
+            int rewatchesUsed,
+            boolean rewatchConfirmRequired) {
     }
 
     /**
@@ -29,7 +37,12 @@ public final class VideoDtos {
             BigDecimal durationSeconds,
             boolean canSeek,
             boolean tracksProgress,
-            BigDecimal furthestPositionSeconds) {
+            BigDecimal furthestPositionSeconds,
+            /** HR: rewatches allowed for a lesson already reviewed to the end; null = no limit. */
+            Integer rewatchLimit,
+            int rewatchesUsed,
+            /** HR: manifestUrl is null until they start a rewatch (POST /review/rewatch). */
+            boolean rewatchConfirmRequired) {
     }
 
     /** Heartbeat from the player (~every 8s). */

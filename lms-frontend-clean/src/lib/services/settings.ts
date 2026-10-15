@@ -8,15 +8,22 @@ export interface PlatformSettings {
   /** Percent of a video an employee must watch for the lesson to count as complete. */
   completionThresholdPct: number;
   selfRegistrationEnabled: boolean;
-  /** Learners may replay lessons they have finished (video watched, quiz passed). */
-  allowRewatchCompleted: boolean;
-  /** HR may review a lesson again after watching it to the end. */
-  hrAllowRewatchReviewed: boolean;
+  /**
+   * Times an employee may watch a finished lesson (video watched, quiz passed) again:
+   * null = no limit, 0 = never. The API leaves the field out when there's no limit.
+   */
+  employeeRewatchLimit?: number | null;
+  /** Times HR may watch a lesson again after reviewing it to the end: null/absent = no limit, 0 = never. */
+  hrRewatchLimit?: number | null;
   updatedAt: string;
   updatedByName?: string | null;
 }
 
-export type PlatformSettingsInput = Omit<PlatformSettings, 'updatedAt' | 'updatedByName'>;
+/** What PUT /settings takes: every field, with "no limit" sent as an explicit null. */
+export type PlatformSettingsInput = Omit<PlatformSettings, 'updatedAt' | 'updatedByName' | 'employeeRewatchLimit' | 'hrRewatchLimit'> & {
+  employeeRewatchLimit: number | null;
+  hrRewatchLimit: number | null;
+};
 
 /** Read-only health of the moving parts (GET /settings/system). */
 export interface SystemStatus {

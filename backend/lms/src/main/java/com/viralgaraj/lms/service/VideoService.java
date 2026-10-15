@@ -82,29 +82,78 @@ public class VideoService {
         User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
 
         assertUnlocked(user, course, section);
-
-        VideoAsset asset = videoAssetRepository.findBySection(section)
-                .filter(VideoAsset::isReady)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No video uploaded for this lesson"));
+        VideoAsset asset = readyAsset(section);
 
         VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section).orElse(null);
+        Integer limit = employeeRewatchLimitFor(user, section, vp);
+        if (limit == null) {
+            return playbackGrant(asset, user, vp, null, false);
+        }
+        Rewatch state = rewatchState(limit, vp.getRewatchCount(), vp.getLastRewatchAt(), asset);
+        if (state == Rewatch.USED_UP) {
+            throw rewatchRefused(limit, "finished lessons");
+        }
+        return playbackGrant(asset, user, vp, limit, state == Rewatch.AVAILABLE);
+    }
+
+    /**
+     * Starts watching a finished lesson again, using up one of its rewatches when a limit is
+     * set. Opening it again while that rewatch is still going (see {@link #rewatchState})
+     * doesn't use up another.
+     */
+    @Transactional
+    public PlaybackGrant startRewatch(UUID userId, String courseSlug, int sectionPosition) {
+        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
+        Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
+        User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
+
+        assertUnlocked(user, course, section);
+        VideoAsset asset = readyAsset(section);
+
+        // Locked so two clicks at once can't both start a rewatch on the last one left.
+        VideoProgress vp = videoProgressRepository.lockByUserAndSection(user, section).orElse(null);
+        Integer limit = employeeRewatchLimitFor(user, section, vp);
+        if (limit == null) {
+            return playbackGrant(asset, user, vp, null, false);
+        }
+        Rewatch state = rewatchState(limit, vp.getRewatchCount(), vp.getLastRewatchAt(), asset);
+        if (state == Rewatch.USED_UP) {
+            throw rewatchRefused(limit, "finished lessons");
+        }
+        if (state == Rewatch.AVAILABLE) {
+            vp.setRewatchCount(vp.getRewatchCount() + 1);
+            vp.setLastRewatchAt(Instant.now());
+            videoProgressRepository.save(vp);
+        }
+        return playbackGrant(asset, user, vp, limit, false);
+    }
+
+    /** The rewatch limit that applies to this lesson for an employee: null when it isn't finished or there is none. */
+    private Integer employeeRewatchLimitFor(User user, Section section, VideoProgress vp) {
+        if (vp == null || !vp.isCompleted()) {
+            return null;
+        }
+        Integer limit = platformSettingsService.employeeRewatchLimit();
+        // Until the quiz is passed the video stays open, to study from before trying again.
+        return limit != null && isLessonFinished(user, section) ? limit : null;
+    }
+
+    private PlaybackGrant playbackGrant(VideoAsset asset, User user, VideoProgress vp, Integer limit, boolean confirm) {
         BigDecimal furthest = vp != null ? vp.getFurthestPositionSeconds() : BigDecimal.ZERO;
         // The client reports the last position, so it's only trusted up to what was really watched.
         BigDecimal last = vp != null && vp.getLastPositionSeconds() != null
                 ? vp.getLastPositionSeconds().max(BigDecimal.ZERO).min(furthest)
                 : BigDecimal.ZERO;
         boolean completed = vp != null && vp.isCompleted();
-        if (completed && !platformSettingsService.allowRewatchCompleted() && isLessonFinished(user, section)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rewatching finished lessons is turned off");
-        }
-        return new PlaybackGrant(manifestUrl(asset, user.getId()), asset.getDurationSeconds(), furthest, last, completed);
+        return new PlaybackGrant(confirm ? null : manifestUrl(asset, user.getId()), asset.getDurationSeconds(),
+                furthest, last, completed, limit, vp != null ? vp.getRewatchCount() : 0, confirm);
     }
 
     /**
      * Admin/HR review of a lesson video. No drip or sequence gating, and it never counts as
      * anyone's training. Admins may skip ahead and nothing is recorded; HR watches without
      * fast-forward, only lessons in their company's curriculum, and how far they got is kept
-     * (review_progress) so a finished review can be closed when HR rewatching is off.
+     * (review_progress) so the HR rewatch limit can apply once they have watched it to the end.
      */
     @Transactional(readOnly = true)
     public ReviewGrant review(Role role, UUID companyId, UUID userId, String courseSlug, int sectionPosition) {
@@ -112,24 +161,107 @@ public class VideoService {
         Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
 
         boolean admin = role == Role.ADMIN;
-        if (!admin && (companyId == null || companyCatalogService.effectiveIndex(course, section, companyId) < 0)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your company's curriculum");
+        if (!admin) {
+            assertInCurriculum(course, section, companyId);
         }
-
-        VideoAsset asset = videoAssetRepository.findBySection(section)
-                .filter(VideoAsset::isReady)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No video uploaded for this lesson"));
+        VideoAsset asset = readyAsset(section);
         if (admin) {
-            return new ReviewGrant(manifestUrl(asset, userId), asset.getDurationSeconds(), true, false, BigDecimal.ZERO);
+            return new ReviewGrant(manifestUrl(asset, userId), asset.getDurationSeconds(), true, false, BigDecimal.ZERO,
+                    null, 0, false);
         }
 
         ReviewProgress rp = reviewProgressRepository.findByUserAndSection(userRepository.getReferenceById(userId), section)
                 .orElse(null);
-        if (rp != null && rp.isCompleted() && !platformSettingsService.hrAllowRewatchReviewed()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Reviewing a lesson again is turned off");
+        Integer limit = hrRewatchLimitFor(rp);
+        if (limit == null) {
+            return reviewGrant(asset, userId, rp, null, false);
         }
+        Rewatch state = rewatchState(limit, rp.getRewatchCount(), rp.getLastRewatchAt(), asset);
+        if (state == Rewatch.USED_UP) {
+            throw rewatchRefused(limit, "lessons you've reviewed");
+        }
+        return reviewGrant(asset, userId, rp, limit, state == Rewatch.AVAILABLE);
+    }
+
+    /** HR: starts watching a reviewed lesson again, using up one of the HR rewatches when a limit is set. */
+    @Transactional
+    public ReviewGrant startReviewRewatch(UUID userId, UUID companyId, String courseSlug, int sectionPosition) {
+        Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
+        Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
+        assertInCurriculum(course, section, companyId);
+        VideoAsset asset = readyAsset(section);
+        User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
+
+        ReviewProgress rp = reviewProgressRepository.lockByUserAndSection(user, section).orElse(null);
+        Integer limit = hrRewatchLimitFor(rp);
+        if (limit == null) {
+            return reviewGrant(asset, userId, rp, null, false);
+        }
+        Rewatch state = rewatchState(limit, rp.getRewatchCount(), rp.getLastRewatchAt(), asset);
+        if (state == Rewatch.USED_UP) {
+            throw rewatchRefused(limit, "lessons you've reviewed");
+        }
+        if (state == Rewatch.AVAILABLE) {
+            rp.setRewatchCount(rp.getRewatchCount() + 1);
+            rp.setLastRewatchAt(Instant.now());
+            reviewProgressRepository.save(rp);
+        }
+        return reviewGrant(asset, userId, rp, limit, false);
+    }
+
+    private Integer hrRewatchLimitFor(ReviewProgress rp) {
+        return rp != null && rp.isCompleted() ? platformSettingsService.hrRewatchLimit() : null;
+    }
+
+    private ReviewGrant reviewGrant(VideoAsset asset, UUID userId, ReviewProgress rp, Integer limit, boolean confirm) {
         BigDecimal furthest = rp != null ? rp.getFurthestPositionSeconds() : BigDecimal.ZERO;
-        return new ReviewGrant(manifestUrl(asset, userId), asset.getDurationSeconds(), false, true, furthest);
+        return new ReviewGrant(confirm ? null : manifestUrl(asset, userId), asset.getDurationSeconds(), false, true,
+                furthest, limit, rp != null ? rp.getRewatchCount() : 0, confirm);
+    }
+
+    private void assertInCurriculum(Course course, Section section, UUID companyId) {
+        if (companyId == null || companyCatalogService.effectiveIndex(course, section, companyId) < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your company's curriculum");
+        }
+    }
+
+    private VideoAsset readyAsset(Section section) {
+        return videoAssetRepository.findBySection(section)
+                .filter(VideoAsset::isReady)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No video uploaded for this lesson"));
+    }
+
+    /** Where someone stands with rewatching a finished lesson that has a limit. */
+    enum Rewatch {
+        /** A rewatch started recently is still going: opening the lesson again continues it. */
+        IN_PROGRESS,
+        /** They may start another one (it uses one up). */
+        AVAILABLE,
+        /** None left. */
+        USED_UP
+    }
+
+    /**
+     * A rewatch lasts as long as a stream link does (three times the video's length, at least
+     * an hour), so a reload or a dropped connection part-way through doesn't use up another.
+     */
+    static Rewatch rewatchState(int limit, int used, Instant lastStarted, VideoAsset asset) {
+        if (lastStarted != null && used > 0) {
+            Duration length = asset.getDurationSeconds() != null
+                    ? Duration.ofSeconds(asset.getDurationSeconds().longValue())
+                    : null;
+            if (lastStarted.plus(StreamTokenService.lifetime(length)).isAfter(Instant.now())) {
+                return Rewatch.IN_PROGRESS;
+            }
+        }
+        return used < limit ? Rewatch.AVAILABLE : Rewatch.USED_UP;
+    }
+
+    private static ResponseStatusException rewatchRefused(int limit, String what) {
+        String reason = limit == 0
+                ? "Rewatching " + what + " is turned off"
+                : "You've used all " + limit + (limit == 1 ? " rewatch" : " rewatches") + " of this lesson";
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, reason);
     }
 
     /** Stream URL that only {@code userId} can load, for a few times the video's length. */
@@ -230,9 +362,7 @@ public class VideoService {
                                          ProgressHeartbeat beat) {
         Course course = courseRepository.findBySlug(courseSlug).orElseThrow(() -> notFound("Course"));
         Section section = sectionRepository.findByCourseAndPosition(course, sectionPosition).orElseThrow(() -> notFound("Section"));
-        if (companyId == null || companyCatalogService.effectiveIndex(course, section, companyId) < 0) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This lesson isn't part of your company's curriculum");
-        }
+        assertInCurriculum(course, section, companyId);
         User user = userRepository.findById(userId).orElseThrow(() -> notFound("User"));
         VideoAsset asset = videoAssetRepository.findBySection(section).orElseThrow(() -> notFound("Video"));
         BigDecimal duration = asset.getDurationSeconds() != null ? asset.getDurationSeconds() : BigDecimal.ZERO;
