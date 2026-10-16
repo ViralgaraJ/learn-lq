@@ -1,5 +1,5 @@
 # Deploy staging: after "Push images" succeeds for a commit on main, roll the
-# staging EC2 host (ap-southeast-2) onto those image tags. The deploy files are
+# staging EC2 host (ap-south-1, Mumbai) onto those image tags. The deploy files are
 # copied to the ops bucket and deploy.sh runs on the host via SSM Run Command,
 # so no SSH port is open. Can also be run by hand to (re)deploy any pushed commit.
 name: Deploy staging
@@ -22,11 +22,12 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write  # OIDC sign-in to AWS
 
 env:
-  AWS_REGION: ap-southeast-2
+  AWS_REGION: ap-south-1
   IMAGE_TAG: ${{ inputs.image_tag || github.event.workflow_run.head_sha || github.sha }}
-  OPS_BUCKET: learniq-staging-ops-901486127334
+  OPS_BUCKET: learniq-staging-ops-517973842310
   INSTANCE_TAG: learniq-staging
 
 jobs:
@@ -43,10 +44,11 @@ jobs:
         with:
           ref: ${{ env.IMAGE_TAG }}
 
+      # Keyless sign-in (GitHub OIDC). The role only trusts jobs in this repo's
+      # "staging" environment and can only run commands on the staging host.
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_DEPLOY_STAGING_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Check images exist in ECR

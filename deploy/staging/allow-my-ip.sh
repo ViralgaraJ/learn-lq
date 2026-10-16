@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Control who can open LearnIQ staging (https://learniq.viralgaraj.com): everyone, or only listed
+# Control who can open LearnIQ staging (https://staging.learniq.viralgaraj.com): everyone, or only listed
 # IPs (the rest get a 403 from Caddy). The list is the ALLOWED_IPS parameter in Parameter Store,
 # and every change is applied on the server straight away.
 #   bash allow-my-ip.sh                      -> allow THIS computer's IP (replaces the old one with the same name)
@@ -8,13 +8,13 @@
 #   bash allow-my-ip.sh --list               -> show who is allowed
 #   bash allow-my-ip.sh --everyone           -> open staging to all IPs (keeps the list)
 #   bash allow-my-ip.sh --only-listed        -> back to listed IPs only
-#   bash allow-my-ip.sh --import-sg          -> one-off: copy the old security-group allow-list
 # A teammate finds their IP at https://checkip.amazonaws.com
-# Needs AWS CLI signed in to Fresh Canvas (aws login). See README.md in this folder.
+# Needs the AWS CLI signed in to the LearnIQ account (aws login --profile learniq-client).
+# See README.md in this folder.
 set -euo pipefail
-export AWS_REGION=ap-southeast-2
+export AWS_REGION=ap-south-1
+export AWS_PROFILE=${AWS_PROFILE:-learniq-client}
 PARAM=/learniq/staging/ALLOWED_IPS
-SG=sg-034b4cbb679ce8620
 
 current() {  # "me=1.2.3.4,Kasun=5.6.7.8", or nothing
   aws ssm get-parameter --name $PARAM --query Parameter.Value --output text 2>/dev/null || true
@@ -36,7 +36,6 @@ save() {  # store the new list, then apply it on the server
   else
     aws ssm delete-parameter --name $PARAM 2>/dev/null || true
   fi
-  [ "${2:-}" = no-apply ] && return
   ID=$(aws ec2 describe-instances --output text \
     --filters Name=tag:Name,Values=learniq-staging Name=instance-state-name,Values=running \
     --query 'Reservations[0].Instances[0].InstanceId')
@@ -68,14 +67,6 @@ case "${1:-}" in
   --remove)
     NAME=${2:?name required}
     save "$(without "$NAME")"; list; exit 0 ;;
-  --import-sg)
-    # Old setup: one port-80 rule per person, described "<name> <date>". Applied on the next deploy.
-    LIST=$(aws ec2 describe-security-group-rules --filters Name=group-id,Values=$SG --output text \
-      --query 'SecurityGroupRules[?!IsEgress && FromPort==`80` && CidrIpv4!=null && CidrIpv4!=`0.0.0.0/0`].[Description, CidrIpv4]' \
-      | awk -F'\t' '{ split($1, d, " "); sub("/32$", "", $2); if (d[1] ~ /^[A-Za-z0-9_-]+$/ && d[1] != "None" && $2 ~ /^[0-9]+(\.[0-9]+){3}$/) print d[1] "=" $2 }' \
-      | paste -sd, -)
-    [ -n "$LIST" ] || { echo "No per-person rules found on port 80 of $SG."; exit 1; }
-    save "$LIST" no-apply; list; exit 0 ;;
   "") NAME=${NAME:-me}
       IP=$(curl -4 -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]') ;;
   *)  IP=$1; NAME=${2:?"give a name, e.g.: bash allow-my-ip.sh $1 Kasun"} ;;

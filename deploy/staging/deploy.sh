@@ -4,7 +4,7 @@
 set -euo pipefail
 cd /opt/learniq
 
-REGION=ap-southeast-2
+REGION=ap-south-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 ECR_REGISTRY="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 : "${IMAGE_TAG:?IMAGE_TAG is required}"

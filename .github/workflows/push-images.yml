@@ -1,5 +1,5 @@
 # Publish images: after CI passes on main, build the backend and frontend images
-# and push them to Amazon ECR (Sydney, ap-southeast-2), tagged with the commit
+# and push them to Amazon ECR (Mumbai, ap-south-1), tagged with the commit
 # SHA. Staging deploys pull these exact tags. Nothing here deploys yet.
 name: Push images
 
@@ -17,9 +17,10 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write  # OIDC sign-in to AWS
 
 env:
-  AWS_REGION: ap-southeast-2
+  AWS_REGION: ap-south-1
   # The commit CI tested (workflow_run) or the one picked by hand (dispatch).
   IMAGE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
 
@@ -47,12 +48,11 @@ jobs:
         with:
           ref: ${{ env.IMAGE_SHA }}
 
-      # Static key for a push-only IAM user: this AWS project account blocks
-      # GitHub OIDC providers, so keyless login isn't available.
+      # Keyless sign-in (GitHub OIDC). The role only trusts this repo's main
+      # branch and can only push to the two LearnIQ repositories.
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ vars.AWS_PUSH_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - id: ecr

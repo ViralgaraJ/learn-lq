@@ -21,14 +21,14 @@ fi
 mkdir -p /opt/learniq
 cat > /etc/cron.d/learniq-db-backup <<'CRON'
 # Nightly Postgres dump to S3 (kept 14 days by the bucket lifecycle rule).
-30 19 * * * root cd /opt/learniq && OPS=$(grep '^OPS_BUCKET=' .env | cut -d= -f2) && docker compose exec -T db pg_dump -U lms lms | gzip | aws s3 cp - "s3://$OPS/backups/lms-$(date -u +\%Y\%m\%d).sql.gz" --region ap-southeast-2
+30 19 * * * root cd /opt/learniq && OPS=$(grep '^OPS_BUCKET=' .env | cut -d= -f2) && docker compose exec -T db pg_dump -U lms lms | gzip | aws s3 cp - "s3://$OPS/backups/lms-$(date -u +\%Y\%m\%d).sql.gz" --region ap-south-1
 CRON
 
 # Site check: SiteUp=1/0 to CloudWatch every 5 minutes (alarm: learniq-staging-site-down).
 cat > /usr/local/bin/learniq-site-check <<'SH'
 #!/usr/bin/env bash
 if curl -fsS -o /dev/null --max-time 20 http://localhost/auth/login; then V=1; else V=0; fi
-aws cloudwatch put-metric-data --region ap-southeast-2 --namespace LearnIQ/Staging --metric-name SiteUp --value $V
+aws cloudwatch put-metric-data --region ap-south-1 --namespace LearnIQ/Staging --metric-name SiteUp --value $V
 SH
 chmod +x /usr/local/bin/learniq-site-check
 echo '*/5 * * * * root /usr/local/bin/learniq-site-check >/dev/null 2>&1' > /etc/cron.d/learniq-site-check

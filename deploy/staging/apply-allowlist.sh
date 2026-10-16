@@ -7,7 +7,7 @@
 set -euo pipefail
 cd /opt/learniq
 
-ALLOWED=$(aws ssm get-parameters-by-path --region ap-southeast-2 --path /learniq/staging/ \
+ALLOWED=$(aws ssm get-parameters-by-path --region ap-south-1 --path /learniq/staging/ \
   --query "Parameters[?Name=='/learniq/staging/ALLOWED_IPS'].Value" --output text)
 IPS=$(echo "$ALLOWED" | tr ',' '\n' | sed -n 's/^[A-Za-z0-9_-]*=\([0-9.]*\)$/\1\/32/p' | tr '\n' ' ')
 # "everyone" in the list opens the site to all IPs (the named IPs are kept for later).
