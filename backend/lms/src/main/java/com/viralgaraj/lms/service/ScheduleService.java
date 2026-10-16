@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
@@ -25,6 +26,7 @@ public class ScheduleService {
 
     private final EmployeeScheduleRepository scheduleRepository;
     private final UserRepository userRepository;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public List<EmployeeScheduleResponse> list() {
@@ -62,7 +64,13 @@ public class ScheduleService {
 
         EmployeeSchedule schedule = scheduleRepository.findById(employeeId)
                 .orElseGet(() -> EmployeeSchedule.builder().user(employee).build());
+        LocalDate before = schedule.getProgramStartDate() != null ? schedule.getProgramStartDate() : employee.getJoinedAt();
         schedule.setProgramStartDate(programStartDate);
+        if (!programStartDate.equals(before)) {
+            auditService.record(AuditAction.PROGRAM_START_CHANGED, AuditService.Target.employee(employee),
+                    "Moved " + employee.getFullName() + "'s program start to " + programStartDate,
+                    AuditService.Details.create().change("Program start", before, programStartDate));
+        }
         if (setById != null) {
             userRepository.findById(setById).ifPresent(schedule::setSetBy);
         }

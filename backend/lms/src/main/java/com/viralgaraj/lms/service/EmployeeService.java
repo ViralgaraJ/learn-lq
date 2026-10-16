@@ -7,6 +7,7 @@ import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.Department;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
@@ -61,6 +62,7 @@ public class EmployeeService {
     private final AuthService authService;
     private final SessionService sessionService;
     private final DepartmentProvisioner departmentProvisioner;
+    private final AuditService auditService;
 
     /**
      * Company-scoped roster. ADMIN sees all companies (or the one passed in
@@ -129,6 +131,13 @@ public class EmployeeService {
                 .build());
         // New hire is PENDING with no password — email an invite to set one.
         authService.sendInvite(saved);
+        auditService.record(AuditAction.EMPLOYEE_CREATED, AuditService.Target.employee(saved),
+                "Added " + saved.getFullName() + " to " + department.getName() + " and sent them an invitation",
+                AuditService.Details.create()
+                        .change("Name", null, saved.getFullName())
+                        .change("Email", null, saved.getEmail())
+                        .change("Department", null, department.getName())
+                        .change("Start date", null, saved.getJoinedAt()));
         return toResponse(saved, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }
 
@@ -250,6 +259,19 @@ public class EmployeeService {
         }
 
         long created = results.stream().filter(BulkImportRowResult::created).count();
+        if (created > 0) {
+            int skipped = results.size() - (int) created;
+            String fileName = file.getOriginalFilename() == null || file.getOriginalFilename().isBlank()
+                    ? "a CSV file" : file.getOriginalFilename();
+            AuditService.Details details = AuditService.Details.create();
+            saved.forEach(u -> details.item(u.getFullName() + " (" + u.getEmail() + ") · "
+                    + (u.getDepartment() != null ? u.getDepartment().getName() : "No department")));
+            auditService.record(AuditAction.EMPLOYEES_IMPORTED,
+                    new AuditService.Target("COMPANY", company.getId(), company.getName()),
+                    "Imported " + created + " employee" + (created == 1 ? "" : "s") + " from " + fileName
+                            + (skipped > 0 ? " (" + skipped + " row" + (skipped == 1 ? "" : "s") + " skipped)" : ""),
+                    details);
+        }
         return new BulkImportResponse((int) created, results.size() - (int) created, results);
     }
 
@@ -347,7 +369,13 @@ public class EmployeeService {
         if (next == UserStatus.ACTIVE && user.getStatus() == UserStatus.PENDING) {
             throw new BadRequestException("This employee hasn't set a password yet — they become active automatically once they do.");
         }
+        UserStatus before = user.getStatus();
         user.setStatus(next);
+        if (before != next) {
+            auditService.record(AuditAction.EMPLOYEE_STATUS_CHANGED, AuditService.Target.employee(user),
+                    (next == UserStatus.ACTIVE ? "Re-activated " : "Deactivated ") + user.getFullName(),
+                    AuditService.Details.create().change("Status", statusLabel(before), statusLabel(next)));
+        }
         if (next != UserStatus.ACTIVE) {
             sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED,
                     SecurityUtils.currentPrincipal().userId(), null);
@@ -365,6 +393,8 @@ public class EmployeeService {
         if (user.isAwaitingApproval()) {
             throw new BadRequestException("This is a pending access request. Approve or reject it first.");
         }
+        String nameBefore = user.getFullName();
+        String departmentBefore = user.getDepartment() != null ? user.getDepartment().getName() : null;
         if (req.fullName() != null) {
             String name = req.fullName().strip();
             if (name.length() < 2 || name.length() > 100) {
@@ -380,6 +410,15 @@ public class EmployeeService {
                             + company.getName() + ". Pick one from the list, or ask an admin to add it."));
             user.setDepartment(department);
         }
+        AuditService.Details changes = AuditService.Details.create()
+                .change("Name", nameBefore, user.getFullName())
+                .change("Department", departmentBefore, user.getDepartment() != null ? user.getDepartment().getName() : null);
+        if (!changes.isEmpty()) {
+            auditService.record(AuditAction.EMPLOYEE_UPDATED, AuditService.Target.employee(user),
+                    "Edited " + user.getFullName() + "'s " + changes.changes().stream()
+                            .map(c -> c.field().toLowerCase()).collect(java.util.stream.Collectors.joining(" and ")),
+                    changes);
+        }
         return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
     }
 
@@ -394,12 +433,28 @@ public class EmployeeService {
             throw new BadRequestException("Only invited employees who haven't set a password can be re-invited.");
         }
         authService.sendInvite(user);
+        auditService.record(AuditAction.EMPLOYEE_INVITE_RESENT, AuditService.Target.employee(user),
+                "Re-sent the invitation email to " + user.getFullName(), null);
     }
 
     /** Permanently removes an employee (and, via cascade, their progress and quiz attempts). */
     @Transactional
     public void remove(UUID id) {
-        userRepository.delete(requireEmployee(id));
+        User user = requireEmployee(id);
+        auditService.record(AuditAction.EMPLOYEE_DELETED, AuditService.Target.employee(user),
+                "Deleted " + user.getFullName() + " and all their progress",
+                AuditService.Details.create()
+                        .change("Email", user.getEmail(), null)
+                        .change("Department", user.getDepartment() != null ? user.getDepartment().getName() : null, null));
+        userRepository.delete(user);
+    }
+
+    private static String statusLabel(UserStatus status) {
+        return switch (status) {
+            case ACTIVE -> "Active";
+            case INACTIVE -> "Inactive";
+            case PENDING -> "Invited";
+        };
     }
 
     /** Loads a user by id, guarding that it is actually an EMPLOYEE in the caller's company (or ADMIN). */

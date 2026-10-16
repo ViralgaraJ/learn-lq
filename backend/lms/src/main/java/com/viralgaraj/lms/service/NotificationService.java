@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.domain.Broadcast;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
@@ -29,6 +30,7 @@ public class NotificationService {
     private final CompanyService companyService;
     private final EmailService emailService;
     private final BroadcastMailer broadcastMailer;
+    private final AuditService auditService;
 
     /** Keeps one broadcast well inside typical SMTP daily quotas (e.g. Gmail). */
     static final int MAX_EMAIL_RECIPIENTS = 200;
@@ -184,6 +186,13 @@ public class NotificationService {
             userRepository.findById(sentById).ifPresent(broadcast::setSentBy);
         }
         Broadcast saved = broadcastRepository.save(broadcast);
+        int reach = reach(saved.getAudience(), companyIdOf(saved));
+        auditService.record(AuditAction.BROADCAST_SENT, new AuditService.Target("BROADCAST", saved.getId(), saved.getTitle()),
+                "Sent the announcement \"" + saved.getTitle() + "\" to " + reach + " people"
+                        + (sendEmail ? " (also by email)" : ""),
+                AuditService.Details.create()
+                        .change("Audience", null, audienceLabel(saved.getAudience()))
+                        .item(saved.getMessage().length() > 500 ? saved.getMessage().substring(0, 499) + "…" : saved.getMessage()));
         if (sendEmail) {
             String sender = saved.getSentBy() != null ? saved.getSentBy().getFullName() : "your Spaize Trans administrator";
             List<String> to = emails;
@@ -201,7 +210,16 @@ public class NotificationService {
                 dispatch.run();
             }
         }
-        return toResponse(saved, reach(saved.getAudience(), companyIdOf(saved)));
+        return toResponse(saved, reach);
+    }
+
+    private static String audienceLabel(Audience audience) {
+        return switch (audience) {
+            case all -> "Everyone";
+            case employees -> "Employees";
+            case hr -> "HR";
+            case admins -> "Admins";
+        };
     }
 
     private static BroadcastResponse toResponse(Broadcast b, int recipients) {

@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
@@ -47,6 +48,7 @@ public class SessionAdminService {
     private final CompanyRepository companyRepository;
     private final PlatformSettingsRepository platformSettingsRepository;
     private final PlatformSettingsService platformSettingsService;
+    private final AuditService auditService;
 
     // ── Own devices ──────────────────────────────────────────────────────────
 
@@ -60,13 +62,22 @@ public class SessionAdminService {
         UserSession session = sessionOf(me.userId(), sessionId);
         sessionService.revoke(session, sessionId.equals(me.sessionId())
                 ? SessionRevokeReason.LOGOUT : SessionRevokeReason.SIGNED_OUT_ELSEWHERE, me.userId());
+        if (!sessionId.equals(me.sessionId())) {
+            auditService.record(AuditAction.OWN_DEVICES_SIGNED_OUT, null,
+                    "Signed out their own " + session.getDeviceLabel(), null);
+        }
     }
 
     @Transactional
     public int signOutMyOtherSessions(AuthPrincipal me) {
         User user = requireUser(me.userId());
-        return sessionService.revokeAllForUser(user, SessionRevokeReason.SIGNED_OUT_ELSEWHERE, me.userId(),
+        int n = sessionService.revokeAllForUser(user, SessionRevokeReason.SIGNED_OUT_ELSEWHERE, me.userId(),
                 me.sessionId());
+        if (n > 0) {
+            auditService.record(AuditAction.OWN_DEVICES_SIGNED_OUT, null,
+                    "Signed out " + n + " of their other device" + (n == 1 ? "" : "s"), null);
+        }
+        return n;
     }
 
     // ── Admin / HR view of a user ────────────────────────────────────────────
@@ -81,16 +92,25 @@ public class SessionAdminService {
 
     @Transactional
     public void signOutUserSession(UUID userId, UUID sessionId) {
-        requireManageable(userId);
-        sessionService.revoke(sessionOf(userId, sessionId), SessionRevokeReason.ADMIN,
-                SecurityUtils.currentPrincipal().userId());
+        User user = requireManageable(userId);
+        UserSession session = sessionOf(userId, sessionId);
+        sessionService.revoke(session, SessionRevokeReason.ADMIN, SecurityUtils.currentPrincipal().userId());
+        auditService.record(AuditAction.DEVICE_SIGNED_OUT, AuditService.Target.employee(user),
+                "Signed " + user.getFullName() + " out of " + session.getDeviceLabel(),
+                AuditService.Details.create().item(session.getDeviceLabel()
+                        + (session.getIp() != null ? " · " + session.getIp() : "")));
     }
 
     @Transactional
     public int signOutAllUserSessions(UUID userId) {
         User user = requireManageable(userId);
-        return sessionService.revokeAllForUser(user, SessionRevokeReason.ADMIN,
+        int n = sessionService.revokeAllForUser(user, SessionRevokeReason.ADMIN,
                 SecurityUtils.currentPrincipal().userId(), null);
+        if (n > 0) {
+            auditService.record(AuditAction.ALL_DEVICES_SIGNED_OUT, AuditService.Target.employee(user),
+                    "Signed " + user.getFullName() + " out of " + (n == 1 ? "their only device" : "all " + n + " devices"), null);
+        }
+        return n;
     }
 
     /** Admin only (enforced by the controller). {@code null} clears the exception. */

@@ -47,6 +47,7 @@ class SessionAdminServiceTest {
     @Mock CompanyRepository companyRepository;
     @Mock PlatformSettingsRepository platformSettingsRepository;
     @Mock PlatformSettingsService platformSettingsService;
+    @Mock AuditService auditService;
     @InjectMocks SessionAdminService service;
 
     private final Company acme = Fixtures.company("Acme");

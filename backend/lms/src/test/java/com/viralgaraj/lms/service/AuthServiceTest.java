@@ -73,6 +73,7 @@ class AuthServiceTest {
     @Mock AccessRequestNotifier accessRequestNotifier;
     @Mock SessionService sessionService;
 
+    @Mock AuditService auditService;
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
 
@@ -81,7 +82,8 @@ class AuthServiceTest {
         authService = new AuthService(userRepository, oauthAccountRepository, refreshTokenRepository,
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
-                companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier, sessionService);
+                companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier, sessionService,
+                auditService);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);

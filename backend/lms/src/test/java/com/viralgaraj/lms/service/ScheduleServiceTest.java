@@ -33,6 +33,7 @@ class ScheduleServiceTest {
 
     @Mock EmployeeScheduleRepository scheduleRepository;
     @Mock UserRepository userRepository;
+    @Mock AuditService auditService;
     @InjectMocks ScheduleService scheduleService;
 
     private final Company acme = Fixtures.company("Acme");

@@ -29,6 +29,9 @@ async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
   // Let the backend rate-limit by the real client, not by this proxy.
   const forwardedFor = req.headers.get('x-forwarded-for');
   if (forwardedFor) headers['x-forwarded-for'] = forwardedFor;
+  // The browser's User-Agent (this proxy's own is meaningless): the HR activity log shows the device.
+  const userAgent = req.headers.get('user-agent');
+  if (userAgent) headers['x-client-user-agent'] = userAgent;
   const accessToken = token?.accessToken;
   if (accessToken) headers['authorization'] = `Bearer ${accessToken}`;
 
@@ -55,7 +58,7 @@ async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
   // that matter for media + range requests. Never buffer as text — that would
   // corrupt video segments.
   const passHeaders = new Headers();
-  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified', 'x-session-revoked']) {
+  for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges', 'cache-control', 'etag', 'last-modified', 'x-session-revoked', 'content-disposition']) {
     const v = res.headers.get(h);
     if (v) passHeaders.set(h, v);
   }

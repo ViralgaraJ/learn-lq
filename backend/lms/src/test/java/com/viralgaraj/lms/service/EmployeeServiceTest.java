@@ -58,6 +58,7 @@ class EmployeeServiceTest {
     @Mock AuthService authService;
     @Mock SessionService sessionService;
     @Mock DepartmentProvisioner departmentProvisioner;
+    @Mock AuditService auditService;
     @InjectMocks EmployeeService employeeService;
 
     private final Company acme = Fixtures.company("Acme");

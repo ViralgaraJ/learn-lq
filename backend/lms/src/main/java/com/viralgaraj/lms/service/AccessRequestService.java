@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.User;
@@ -24,6 +25,7 @@ public class AccessRequestService {
 
     private final UserRepository userRepository;
     private final AuthService authService;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID requestedCompanyId) {
@@ -40,6 +42,8 @@ public class AccessRequestService {
         User user = openRequest(id);
         user.setAwaitingApproval(false);
         authService.sendApproval(user);
+        auditService.record(AuditAction.ACCESS_REQUEST_APPROVED, AuditService.Target.employee(user),
+                "Approved " + user.getFullName() + "'s request to join and sent them a set-password link", null);
         return UserResponse.from(user);
     }
 
@@ -52,6 +56,8 @@ public class AccessRequestService {
         User user = openRequest(id);
         user.setAwaitingApproval(false);
         user.setStatus(UserStatus.INACTIVE);
+        auditService.record(AuditAction.ACCESS_REQUEST_REJECTED, AuditService.Target.employee(user),
+                "Rejected " + user.getFullName() + "'s request to join", null);
         return UserResponse.from(user);
     }
 

@@ -34,6 +34,7 @@ class NotificationServiceTest {
     @Mock CompanyService companyService;
     @Mock EmailService emailService;
     @Mock BroadcastMailer broadcastMailer;
+    @Mock AuditService auditService;
     @InjectMocks NotificationService notificationService;
 
     private final Company acme = Fixtures.company("Acme");

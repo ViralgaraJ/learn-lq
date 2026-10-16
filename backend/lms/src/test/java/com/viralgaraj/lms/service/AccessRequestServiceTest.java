@@ -32,6 +32,7 @@ class AccessRequestServiceTest {
 
     @Mock UserRepository userRepository;
     @Mock AuthService authService;
+    @Mock AuditService auditService;
     @InjectMocks AccessRequestService service;
 
     private final Company acme = Fixtures.company("Acme");

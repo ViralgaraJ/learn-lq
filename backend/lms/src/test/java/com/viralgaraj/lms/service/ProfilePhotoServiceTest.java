@@ -30,6 +30,7 @@ class ProfilePhotoServiceTest {
 
     @Mock ProfilePhotoRepository photos;
     @Mock UserRepository users;
+    @Mock AuditService auditService;
     @InjectMocks ProfilePhotoService service;
 
     private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x00, 0x01};

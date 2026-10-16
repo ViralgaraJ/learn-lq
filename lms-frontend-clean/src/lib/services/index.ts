@@ -22,6 +22,10 @@ export { settingsApi, type PlatformSettings, type PlatformSettingsInput, type Sy
 export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow, type CompanyAssignmentRow, type LessonUsage } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export {
+  auditApi, auditQueryString, auditLastSeen, markAuditSeen, AUDIT_BADGE_EVENT, AUDIT_PAGE_SIZE,
+  type AuditCategory, type AuditEntry, type AuditPage, type AuditQuery, type AuditSummary,
+} from './audit';
+export {
   feedbackApi, feedbackQueryString, refreshFeedbackBadge, FEEDBACK_BADGE_EVENT, FEEDBACK_COMMENT_MIN, FEEDBACK_COMMENT_MAX, FEEDBACK_REPLY_MAX, FEEDBACK_PAGE_SIZE,
   type AdminFeedback, type FeedbackInput, type FeedbackPage, type FeedbackQuery, type FeedbackRatings,
   type FeedbackSeriesRef, type FeedbackSeriesStat, type FeedbackSort, type FeedbackStatus, type FeedbackSummary,

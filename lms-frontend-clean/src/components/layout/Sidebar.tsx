@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOutUser } from '@/lib/beforeSignOut';
 import {
-  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
+  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LogOut,
   Mail, MessageSquareText, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -14,7 +14,9 @@ import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import { Avatar } from '@/components/ui';
 import { LMSLogo } from '@/components/ui/LMSLogo';
-import { FEEDBACK_BADGE_EVENT, accessRequestApi, courseApi, feedbackApi } from '@/lib/services';
+import {
+  AUDIT_BADGE_EVENT, FEEDBACK_BADGE_EVENT, accessRequestApi, auditApi, auditLastSeen, courseApi, feedbackApi,
+} from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -60,6 +62,7 @@ const ADMIN_NAV: NavGroup[] = [
   ] },
   { section: 'System', items: [
     { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
+    { href: '/dashboard/admin/hr-activity', icon: History, label: 'HR Activity' },
     { href: '/dashboard/admin/notifications', icon: Bell, label: 'Notifications' },
     { href: '/dashboard/admin/email-settings', icon: Mail, label: 'Email Alerts' },
     { href: '/dashboard/admin/settings', icon: Settings, label: 'Settings' },
@@ -158,10 +161,25 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
     return () => { active = false; window.removeEventListener(FEEDBACK_BADGE_EVENT, load); };
   }, [role, pathname]);
 
+  // HR activity since this admin last opened the log (first time: the last 7 days).
+  const [activityBadge, setActivityBadge] = useState(0);
+  useEffect(() => {
+    if (role !== 'ADMIN') return;
+    let active = true;
+    const load = () => {
+      const since = auditLastSeen() ?? new Date(Date.now() - 7 * 86_400_000).toISOString();
+      auditApi.countSince(since).then((n) => { if (active) setActivityBadge(n); }).catch(() => {});
+    };
+    load();
+    window.addEventListener(AUDIT_BADGE_EVENT, load);
+    return () => { active = false; window.removeEventListener(AUDIT_BADGE_EVENT, load); };
+  }, [role, pathname]);
+
   const groups = navForRole(role, courses).map((g) => ({
     ...g,
     items: g.items.map((i) => (
       i.href === '/dashboard/admin/feedback' || i.href === '/dashboard/employee/feedback' ? { ...i, badge: feedbackBadge }
+      : i.href === '/dashboard/admin/hr-activity' ? { ...i, badge: activityBadge }
       : i.href === '/dashboard/admin/users' || i.href === '/dashboard/hr/employees' ? { ...i, badge: pending } : i
     )),
   }));

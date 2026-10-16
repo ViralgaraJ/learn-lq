@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.common.exception.AccountUnavailableException;
 import com.viralgaraj.lms.common.exception.AwaitingApprovalException;
 import com.viralgaraj.lms.common.exception.BadRequestException;
@@ -70,6 +71,7 @@ public class AuthService {
     private final EmployeeScheduleRepository scheduleRepository;
     private final AccessRequestNotifier accessRequestNotifier;
     private final SessionService sessionService;
+    private final AuditService auditService;
 
     /**
      * A refresh token that was rotated this recently may be presented again without
@@ -367,6 +369,8 @@ public class AuthService {
         }
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         sessionService.revokeAllForUser(user, SessionRevokeReason.PASSWORD_CHANGED, user.getId(), null);
+        auditService.record(AuditAction.PASSWORD_CHANGED, null,
+                "Changed their password (every device was signed out)", null);
     }
 
     /**
@@ -397,12 +401,21 @@ public class AuthService {
                 .expiresAt(Instant.now().plusSeconds(emailChangeTtlSeconds))
                 .build());
         emailService.sendEmailChangeConfirmation(user, newEmail, raw);
+        auditService.record(AuditAction.EMAIL_CHANGE_REQUESTED, null,
+                "Asked to change their sign-in email to " + newEmail + " (waiting for confirmation)",
+                AuditService.Details.create().change("Email", user.getEmail(), newEmail));
     }
 
     /** Cancels an outstanding email-change request without touching the current email. */
     @Transactional
     public void cancelPendingEmail(java.util.UUID userId) {
-        userRepository.findById(userId).ifPresent(user -> user.setPendingEmail(null));
+        userRepository.findById(userId).ifPresent(user -> {
+            if (user.getPendingEmail() != null) {
+                auditService.record(AuditAction.EMAIL_CHANGE_CANCELLED, null,
+                        "Cancelled the change of their email to " + user.getPendingEmail(), null);
+            }
+            user.setPendingEmail(null);
+        });
     }
 
     /**
@@ -421,8 +434,12 @@ public class AuthService {
         if (userRepository.existsByEmailIgnoreCase(newEmail) && !newEmail.equalsIgnoreCase(user.getEmail())) {
             throw new ConflictException("An account with this email already exists");
         }
+        String oldEmail = user.getEmail();
         user.setEmail(newEmail);
         user.setPendingEmail(null);
+        auditService.recordAs(user, AuditAction.EMAIL_CHANGED, null,
+                "Confirmed their new sign-in email " + newEmail,
+                AuditService.Details.create().change("Email", oldEmail, newEmail));
         // Access tokens carry the old email; every device signs in again.
         sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED, user.getId(), null);
     }

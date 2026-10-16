@@ -1,5 +1,6 @@
 package com.viralgaraj.lms.service;
 
+import com.viralgaraj.lms.domain.enums.AuditAction;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.ProfilePhoto;
@@ -29,6 +30,7 @@ public class ProfilePhotoService {
 
     private final ProfilePhotoRepository photos;
     private final UserRepository users;
+    private final AuditService auditService;
 
     public record Photo(String contentType, byte[] data) {}
 
@@ -49,13 +51,19 @@ public class ProfilePhotoService {
         Instant now = Instant.now();
         photos.save(ProfilePhoto.builder().userId(userId).contentType(type).data(data).updatedAt(now).build());
         user.setAvatarUrl(pathFor(userId, now));
+        auditService.record(AuditAction.PROFILE_PHOTO_UPDATED, null, "Updated their profile photo", null);
         return user.getAvatarUrl();
     }
 
     @Transactional
     public void remove(UUID userId) {
         photos.findById(userId).ifPresent(photos::delete);
-        users.findById(userId).ifPresent(u -> u.setAvatarUrl(null));
+        users.findById(userId).ifPresent(u -> {
+            if (u.getAvatarUrl() != null) {
+                auditService.record(AuditAction.PROFILE_PHOTO_REMOVED, null, "Removed their profile photo", null);
+            }
+            u.setAvatarUrl(null);
+        });
     }
 
     /** Your own photo, anyone's for an admin, otherwise only people in your company. */

@@ -19,7 +19,7 @@ const HOME_HREF: Record<UserRole, string> = {
 
 const SEGMENT_LABELS: Record<string, string> = {
   admin: 'Admin', hr: 'HR', employee: 'Home',
-  courses: 'Series', presenters: 'Presenters', settings: 'Settings', feedback: 'Feedback',
+  courses: 'Series', presenters: 'Presenters', settings: 'Settings', feedback: 'Feedback', 'hr-activity': 'HR Activity',
   users: 'User Management', employees: 'Employees', analytics: 'Analytics',
   progress: 'My Progress', notifications: 'Notifications',
   profile: 'Profile', new: 'New', dashboard: 'Dashboard',
