@@ -7,11 +7,8 @@ import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 
 import { Avatar, Button, Card } from '@/components/ui';
 import { ApiError, profilePhotoApi } from '@/lib/services';
+import { MAX_PHOTO_SOURCE_BYTES, PHOTO_TYPES, toSquare } from '@/lib/squareImage';
 import { cn } from '@/lib/utils';
-
-const MAX_BYTES = 10 * 1024 * 1024; // before resizing; what's uploaded is ~20–60 KB
-const ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
-const SIZE = 256;
 
 interface ProfilePhotoUploaderProps {
   name: string;
@@ -19,24 +16,6 @@ interface ProfilePhotoUploaderProps {
 }
 
 type Status = 'idle' | 'saving' | 'saved' | 'error';
-
-/** Centre-crops to a square and scales to 256px, so the upload is small whatever the camera. */
-async function toSquare(file: File): Promise<{ blob: Blob; preview: string }> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = SIZE;
-  canvas.height = SIZE;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Your browser could not process this image.');
-  ctx.fillStyle = '#ffffff'; // transparent PNGs get a white background
-  ctx.fillRect(0, 0, SIZE, SIZE);
-  ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, SIZE, SIZE);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88));
-  if (!blob) throw new Error('Your browser could not process this image.');
-  return { blob, preview: canvas.toDataURL('image/jpeg', 0.88) };
-}
 
 export function ProfilePhotoUploader({ name, initialPhotoUrl }: ProfilePhotoUploaderProps) {
   const router = useRouter();
@@ -54,11 +33,11 @@ export function ProfilePhotoUploader({ name, initialPhotoUrl }: ProfilePhotoUplo
     setError(null);
     setStatus('idle');
     if (!file) return;
-    if (!ALLOWED_TYPES.includes(file.type)) {
+    if (!PHOTO_TYPES.includes(file.type)) {
       setError('Please choose a PNG, JPEG, or WebP image.');
       return;
     }
-    if (file.size > MAX_BYTES) {
+    if (file.size > MAX_PHOTO_SOURCE_BYTES) {
       setError('Image must be 10MB or smaller.');
       return;
     }
@@ -159,7 +138,7 @@ export function ProfilePhotoUploader({ name, initialPhotoUrl }: ProfilePhotoUplo
         <input
           ref={inputRef}
           type="file"
-          accept={ALLOWED_TYPES.join(',')}
+          accept={PHOTO_TYPES.join(',')}
           className="sr-only"
           onChange={(e) => handleFile(e.target.files?.[0])}
         />

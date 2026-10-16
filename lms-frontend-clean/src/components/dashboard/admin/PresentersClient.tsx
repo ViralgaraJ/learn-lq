@@ -8,7 +8,8 @@ import {
   Pencil, Plus, Search, Trash2, Twitter, UserX, type LucideIcon,
 } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, Drawer, IconButton, Input, PageHeader, RowActionsCell, StatCard } from '@/components/ui';
+import { Badge, Button, Card, Drawer, IconButton, Input, PageHeader, RowActionsCell, StatCard } from '@/components/ui';
+import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import type { Presenter } from '@/data/presenters';
 import { ApiError, presenterApi, type CourseAdminRow } from '@/lib/services';
 import { cn } from '@/lib/utils';
@@ -18,15 +19,6 @@ type Tab = 'ALL' | 'ASSIGNED' | 'UNASSIGNED';
 const PAGE_SIZE = 10;
 const SOCIAL_ICON: Record<string, LucideIcon> = { linkedin: Linkedin, twitter: Twitter, website: Globe, email: Mail };
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
-
-function Photo({ p, size }: { p: Presenter; size: 'sm' | 'lg' }) {
-  if (p.photoUrl) {
-    const px = size === 'lg' ? 56 : 36;
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={p.photoUrl} alt={p.name} width={px} height={px} className="shrink-0 rounded-full object-cover" style={{ width: px, height: px }} />;
-  }
-  return <Avatar name={p.name} size={size} tone="amber" />;
-}
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
@@ -153,7 +145,7 @@ export function PresentersClient({ presenters, courses }: { presenters: Presente
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          <Photo p={p} size="sm" />
+                          <PresenterAvatar presenter={p} size="sm" />
                           <div className="min-w-0">
                             <div className="truncate text-[13.5px] font-bold text-text">{p.name}</div>
                             <div className="max-w-[300px] truncate text-[11.5px] font-semibold text-text3">{p.title}</div>
@@ -247,7 +239,7 @@ function PresenterDrawer({ presenter, courses, onClose, onDone }: {
     <Drawer
       open
       onClose={onClose}
-      leading={<Photo p={presenter} size="lg" />}
+      leading={<PresenterAvatar presenter={presenter} size="lg" />}
       title={presenter.name}
       subtitle={presenter.title}
       footer={
