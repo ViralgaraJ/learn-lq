@@ -47,26 +47,29 @@ export function SeatUsageCard({ seats, onRequest, onChanged }: {
 
   return (
     <Card padding="md" className="space-y-3" aria-label="Employee seats">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-cyan">
-          <Users size={18} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-extrabold uppercase tracking-wider text-text3">Employee seats</p>
-          <p className="font-display text-[17px] font-extrabold text-text">
-            <span className={tone.text}>{usage.used}</span> of {usage.limit} used
-            <span className="ml-2 text-[12.5px] font-bold text-text3">
-              {usage.remaining === 0 ? 'No seats left' : `${usage.remaining} left`}
-            </span>
-          </p>
+      {/* Phones: the button drops under the numbers, full width. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <div className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-cyan">
+            <Users size={18} />
+          </span>
+          <div className="min-w-0">
+            <p className="whitespace-nowrap text-[11px] font-extrabold uppercase tracking-wider text-text3">Employee seats</p>
+            <p className="font-display text-[17px] font-extrabold text-text">
+              <span className="whitespace-nowrap"><span className={tone.text}>{usage.used}</span> of {usage.limit} used</span>
+              <span className="ml-2 whitespace-nowrap text-[12.5px] font-bold text-text3">
+                {usage.remaining === 0 ? 'No seats left' : `${usage.remaining} left`}
+              </span>
+            </p>
+          </div>
         </div>
         {pending ? (
-          <div className="flex items-center gap-2">
-            <Badge tone="amber" dot><Clock size={11} /> {pending.packageName} (+{pending.seats}) requested</Badge>
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
+            <Badge tone="amber" dot className="min-w-0"><Clock size={11} className="shrink-0" /> <span className="truncate">{pending.packageName} (+{pending.seats}) requested</span></Badge>
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => cancel(pending)}>Cancel</Button>
           </div>
         ) : (
-          <Button size="sm" variant={usage.percent >= 90 ? 'primary' : 'secondary'} onClick={onRequest}>
+          <Button size="sm" variant={usage.percent >= 90 ? 'primary' : 'secondary'} onClick={onRequest} className="w-full sm:w-auto">
             <Package size={14} /> Request more seats
           </Button>
         )}
@@ -134,13 +137,13 @@ export function SeatRequestModal({ seats, onClose, onSent }: {
       onClose={onClose}
       className="max-w-[560px]"
     >
-      <div className="space-y-4 px-6 py-5">
+      <div className="space-y-4 px-4 pt-4 sm:px-6 sm:pt-5">
         {seats.packages.length === 0 ? (
           <p className="rounded-cin border border-border bg-cyan-dimmer px-4 py-3 text-[13px] font-semibold text-text2">
             No packages are offered right now. Please contact your Spaize Trans administrator.
           </p>
         ) : (
-          <div role="radiogroup" aria-label="Package" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div role="radiogroup" aria-label="Package" className="grid grid-cols-2 gap-2 sm:gap-2.5">
             {seats.packages.map((p) => {
               const on = p.id === packageId;
               return (
@@ -151,16 +154,17 @@ export function SeatRequestModal({ seats, onClose, onSent }: {
                   aria-checked={on}
                   onClick={() => setPackageId(p.id)}
                   className={cn(
-                    'relative rounded-cin-lg border px-4 py-3 text-left transition-all',
+                    'relative rounded-cin-lg border px-3 py-2.5 text-left transition-all sm:px-4 sm:py-3',
                     on ? 'border-gold/50 bg-gold/[0.08] shadow-[0_0_18px_rgba(224,165,59,0.15)]' : 'border-border hover:border-border2',
                   )}
                 >
-                  {on && <CheckCircle2 size={16} className="absolute right-3 top-3 text-gold" />}
-                  <p className="text-[13.5px] font-extrabold text-text">{p.name}</p>
-                  <p className="mt-0.5 font-display text-[20px] font-extrabold text-gold">+{p.seats}</p>
-                  <p className="text-[11.5px] font-semibold text-text3">employees</p>
-                  {p.priceLabel && <p className="mt-1.5 text-[12.5px] font-bold text-text2">{p.priceLabel}</p>}
-                  {p.description && <p className="mt-1 text-[11.5px] font-medium leading-snug text-text3">{p.description}</p>}
+                  {on && <CheckCircle2 size={15} className="absolute right-2.5 top-2.5 text-gold" />}
+                  <p className="pr-5 text-[13px] font-extrabold leading-tight text-text sm:text-[13.5px]">{p.name}</p>
+                  <p className="mt-0.5 font-display text-[18px] font-extrabold text-gold sm:text-[20px]">
+                    +{p.seats} <span className="text-[11.5px] font-semibold text-text3">employees</span>
+                  </p>
+                  {p.priceLabel && <p className="mt-1 text-[12px] font-bold text-text2 sm:text-[12.5px]">{p.priceLabel}</p>}
+                  {p.description && <p className="mt-1 hidden text-[11.5px] font-medium leading-snug text-text3 sm:block">{p.description}</p>}
                 </button>
               );
             })}
@@ -177,7 +181,7 @@ export function SeatRequestModal({ seats, onClose, onSent }: {
           <label htmlFor="seat-note" className="mb-1.5 block text-[12px] font-extrabold uppercase tracking-wider text-text2">
             Note for the admin <span className="font-bold normal-case tracking-normal text-text3">(optional)</span>
           </label>
-          <Textarea id="seat-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
+          <Textarea id="seat-note" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)}
             placeholder="E.g. a purchase order number, or when you need the seats." />
         </div>
 
@@ -192,12 +196,13 @@ export function SeatRequestModal({ seats, onClose, onSent }: {
           </p>
         )}
 
-        <div className="flex gap-2.5 pt-1">
-          <Button type="button" variant="secondary" className="w-full" onClick={onClose}>Cancel</Button>
-          <Button type="button" className="w-full" loading={busy} disabled={busy || !packageId} onClick={send}>
-            {!busy && <Send size={14} />} Send request
-          </Button>
-        </div>
+      </div>
+      {/* Stays at the bottom of the dialog while the packages scroll. */}
+      <div className="sticky bottom-0 flex gap-2.5 border-t border-border bg-[#0C1221] px-4 py-3 sm:px-6 sm:py-4">
+        <Button type="button" variant="secondary" className="w-full" onClick={onClose}>Cancel</Button>
+        <Button type="button" className="w-full" loading={busy} disabled={busy || !packageId} onClick={send}>
+          {!busy && <Send size={14} />} Send request
+        </Button>
       </div>
     </Modal>
   );

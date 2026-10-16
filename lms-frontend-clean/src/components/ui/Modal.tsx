@@ -44,19 +44,20 @@ export function Modal({ title, subtitle, onClose, className, children }: ModalPr
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-void/70 p-3 backdrop-blur-sm sm:p-6"
       onClick={onClose}
     >
-      <div ref={panel} className={cn('w-full max-w-[460px]', className)} onClick={(e) => e.stopPropagation()}>
-        <Card glow padding="none" className="w-full animate-panel-in">
-          <div className="flex items-center justify-between border-b border-border px-6 py-5">
-            <div>
+      {/* Never taller than the screen: the header stays put and the body scrolls (phones, long forms). */}
+      <div ref={panel} className={cn('flex max-h-full w-full max-w-[460px] flex-col', className)} onClick={(e) => e.stopPropagation()}>
+        <Card glow padding="none" className="flex max-h-full min-h-0 w-full flex-col animate-panel-in">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6 sm:py-5">
+            <div className="min-w-0">
               <h3 id={titleId} className="font-display text-lg font-extrabold text-text">{title}</h3>
               {subtitle && <p className="mt-0.5 text-[12.5px] font-medium text-text2">{subtitle}</p>}
             </div>
             <IconButton aria-label="Close" onClick={onClose}><X size={16} /></IconButton>
           </div>
-          {children}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
         </Card>
       </div>
     </div>
