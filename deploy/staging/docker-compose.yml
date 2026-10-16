@@ -1,4 +1,4 @@
-# Staging stack on the single EC2 host (ap-southeast-2). Same shape as the
+# Staging stack on the single EC2 host (ap-south-1, Mumbai). Same shape as the
 # root docker-compose.yml, but images come from ECR (tagged with the commit SHA)
 # and secrets come from /opt/learniq/.env, which deploy.sh writes from SSM
 # Parameter Store. Only Caddy is reachable from outside (ports 80/443): it serves
@@ -54,7 +54,7 @@ services:
       MAIL_MAX_PER_MINUTE: ${MAIL_MAX_PER_MINUTE:-30}
       APP_TIMEZONE: Asia/Colombo
       # Course videos in real S3, using the EC2 instance role (no stored keys).
-      S3_REGION: ap-southeast-2
+      S3_REGION: ap-south-1
       S3_BUCKET: ${VIDEO_BUCKET:?}
       S3_PATH_STYLE: "false"
       S3_USE_DEFAULT_CREDENTIALS: "true"
