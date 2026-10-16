@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { signOutUser } from '@/lib/beforeSignOut';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LogOut,
-  Mail, MessageSquareText, Settings, ShieldCheck, TrendingUp, Users,
+  Mail, MessageSquareText, Package, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -15,7 +15,8 @@ import { getCourseIcon } from '@/data/courseIcons';
 import { Avatar } from '@/components/ui';
 import { LMSLogo } from '@/components/ui/LMSLogo';
 import {
-  AUDIT_BADGE_EVENT, FEEDBACK_BADGE_EVENT, accessRequestApi, auditApi, auditLastSeen, courseApi, feedbackApi,
+  AUDIT_BADGE_EVENT, FEEDBACK_BADGE_EVENT, SEATS_EVENT, accessRequestApi, auditApi, auditLastSeen, courseApi, feedbackApi,
+  seatApi,
 } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -59,6 +60,7 @@ const ADMIN_NAV: NavGroup[] = [
     { href: '/dashboard/admin/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
     { href: '/dashboard/admin/presenters', icon: ShieldCheck, label: 'Presenters' },
     { href: '/dashboard/admin/feedback', icon: MessageSquareText, label: 'Feedback' },
+    { href: '/dashboard/admin/seats', icon: Package, label: 'Employee Seats' },
   ] },
   { section: 'System', items: [
     { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
@@ -175,11 +177,23 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
     return () => { active = false; window.removeEventListener(AUDIT_BADGE_EVENT, load); };
   }, [role, pathname]);
 
+  // Seat-package requests waiting for an admin.
+  const [seatBadge, setSeatBadge] = useState(0);
+  useEffect(() => {
+    if (role !== 'ADMIN') return;
+    let active = true;
+    const load = () => seatApi.pendingCount().then((n) => { if (active) setSeatBadge(n); }).catch(() => {});
+    load();
+    window.addEventListener(SEATS_EVENT, load);
+    return () => { active = false; window.removeEventListener(SEATS_EVENT, load); };
+  }, [role, pathname]);
+
   const groups = navForRole(role, courses).map((g) => ({
     ...g,
     items: g.items.map((i) => (
       i.href === '/dashboard/admin/feedback' || i.href === '/dashboard/employee/feedback' ? { ...i, badge: feedbackBadge }
       : i.href === '/dashboard/admin/hr-activity' ? { ...i, badge: activityBadge }
+      : i.href === '/dashboard/admin/seats' ? { ...i, badge: seatBadge }
       : i.href === '/dashboard/admin/users' || i.href === '/dashboard/hr/employees' ? { ...i, badge: pending } : i
     )),
   }));

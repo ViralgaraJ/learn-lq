@@ -43,6 +43,10 @@ public class Company {
     @Column(name = "session_limit_mode", length = 20)
     private SessionLimitMode sessionLimitMode;
 
+    /** Base employee limit for this company; null = the platform default. Packages add to it. */
+    @Column(name = "employee_limit")
+    private Integer employeeLimit;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

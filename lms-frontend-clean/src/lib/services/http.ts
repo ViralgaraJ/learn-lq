@@ -11,7 +11,8 @@ import { SESSION_REVOKED_HEADER, sessionEndedUrl } from '@/lib/deviceSession';
  * Bearer header here once the token strategy is finalized.
  */
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `code` is the backend's error code (e.g. SEAT_LIMIT_REACHED), when it sent one. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -32,13 +33,15 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
       window.location.assign(sessionEndedUrl(revoked));
     }
     let message = `Request failed (${res.status})`;
+    let code: string | undefined;
     try {
       const body = await res.json();
       message = body?.message ?? message;
+      code = typeof body?.code === 'string' ? body.code : undefined;
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code);
   }
 
   if (res.status === 204) return undefined as T;

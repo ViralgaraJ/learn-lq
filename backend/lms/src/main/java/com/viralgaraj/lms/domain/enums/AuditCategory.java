@@ -7,5 +7,6 @@ public enum AuditCategory {
     SCHEDULES,
     DEVICES,
     BROADCASTS,
+    SEATS,
     ACCOUNT
 }

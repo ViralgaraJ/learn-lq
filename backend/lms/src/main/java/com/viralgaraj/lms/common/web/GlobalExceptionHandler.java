@@ -43,6 +43,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.CONFLICT, ex.getMessage(), "CONFLICT", null, req);
     }
 
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.SeatLimitException.class)
+    public ResponseEntity<ApiErrorResponse> handleSeatLimit(com.viralgaraj.lms.common.exception.SeatLimitException ex,
+                                                            HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, ex.getMessage(), "SEAT_LIMIT_REACHED", null, req);
+    }
+
     @ExceptionHandler(AwaitingApprovalException.class)
     public ResponseEntity<ApiErrorResponse> handleAwaitingApproval(AwaitingApprovalException ex, HttpServletRequest req) {
         return build(HttpStatus.FORBIDDEN, ex.getMessage(), "AWAITING_APPROVAL", null, req);

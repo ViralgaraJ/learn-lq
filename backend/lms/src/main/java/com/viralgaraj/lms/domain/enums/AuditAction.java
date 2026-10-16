@@ -19,6 +19,9 @@ public enum AuditAction {
 
     BROADCAST_SENT(AuditCategory.BROADCASTS, "Sent an announcement"),
 
+    SEATS_REQUESTED(AuditCategory.SEATS, "Requested more employee seats"),
+    SEAT_REQUEST_CANCELLED(AuditCategory.SEATS, "Cancelled a seat request"),
+
     PASSWORD_CHANGED(AuditCategory.ACCOUNT, "Changed their password"),
     EMAIL_CHANGE_REQUESTED(AuditCategory.ACCOUNT, "Asked to change their email"),
     EMAIL_CHANGE_CANCELLED(AuditCategory.ACCOUNT, "Cancelled an email change"),

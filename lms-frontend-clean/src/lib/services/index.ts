@@ -22,6 +22,11 @@ export { settingsApi, type PlatformSettings, type PlatformSettingsInput, type Sy
 export { courseApi, type CourseApi, type CompanySectionConfig, type CourseAdminRow, type CompanyAssignmentRow, type LessonUsage } from './courses';
 export { presenterApi, type PresenterApi } from './presenters';
 export {
+  seatApi, refreshSeats, SEATS_EVENT, SEAT_LIMIT_CODE,
+  type CompanySeats, type MySeats, type SeatGrant, type SeatOverview, type SeatPackage, type SeatPackageInput,
+  type SeatRequest, type SeatRequestStatus, type SeatUsage,
+} from './seats';
+export {
   auditApi, auditQueryString, auditLastSeen, markAuditSeen, AUDIT_BADGE_EVENT, AUDIT_PAGE_SIZE,
   type AuditCategory, type AuditEntry, type AuditPage, type AuditQuery, type AuditSummary,
 } from './audit';

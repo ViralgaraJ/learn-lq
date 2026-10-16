@@ -200,6 +200,38 @@ public final class EmailTemplates {
                 layout(body, "View your feedback", link));
     }
 
+    /** Admins: a company's HR asked for more employee seats. */
+    public static Rendered seatRequested(String companyName, String hrName, String packageName, int seats,
+                                         String priceLabel, String note, long used, long limit, String link) {
+        String body = "<h2 style=\"margin:0 0 12px;color:#1f2933\">More employee seats requested</h2>"
+                + "<p style=\"margin:0 0 12px\"><b>" + escapeHtml(hrName) + "</b> from <b>" + escapeHtml(companyName)
+                + "</b> asked for the <b>" + escapeHtml(packageName) + "</b> package (+" + seats + " employees"
+                + (priceLabel == null || priceLabel.isBlank() ? "" : ", " + escapeHtml(priceLabel)) + ").</p>"
+                + "<p style=\"margin:0 0 12px;color:#697786\">They are using " + used + " of " + limit + " seats.</p>"
+                + (note == null || note.isBlank() ? "" : "<div style=\"border-left:3px solid #C98A2B;background:#f7f5ef;"
+                + "padding:10px 14px;border-radius:6px\">" + escapeHtml(note).replace("\n", "<br>") + "</div>");
+        return new Rendered("Seat request from " + companyName.replaceAll("[\r\n]+", " "),
+                layout(body, "Review the request", link));
+    }
+
+    /** HR: an admin approved or rejected their seat request. */
+    public static Rendered seatDecision(String hrName, String packageName, int seats, boolean approved, String note,
+                                        long newLimit, String link) {
+        String first = hrName == null || hrName.isBlank() ? "there" : hrName.trim().split("\\s+")[0];
+        String body = "<h2 style=\"margin:0 0 12px;color:#1f2933\">"
+                + (approved ? "Your seat request was approved" : "Your seat request was declined") + "</h2>"
+                + "<p style=\"margin:0 0 12px\">Hi " + escapeHtml(first) + ", "
+                + (approved
+                    ? "the <b>" + escapeHtml(packageName) + "</b> package (+" + seats + " employees) was added. "
+                        + "Your company can now have up to <b>" + newLimit + "</b> employees."
+                    : "your request for the <b>" + escapeHtml(packageName) + "</b> package wasn't approved.")
+                + "</p>"
+                + (note == null || note.isBlank() ? "" : "<div style=\"border-left:3px solid #C98A2B;background:#f7f5ef;"
+                + "padding:10px 14px;border-radius:6px\">" + escapeHtml(note).replace("\n", "<br>") + "</div>");
+        return new Rendered(approved ? "More employee seats added" : "Seat request declined",
+                layout(body, "Open Employees", link));
+    }
+
     public static String escapeHtml(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#39;");

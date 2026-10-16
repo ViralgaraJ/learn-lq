@@ -12,7 +12,11 @@ import {
 } from '@/components/ui';
 import { summaryOf, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
 import type { Course } from '@/data/courses';
-import { accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, type BulkImportResult } from '@/lib/services';
+import {
+  accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, seatApi, SEATS_EVENT,
+  type BulkImportResult, type MySeats,
+} from '@/lib/services';
+import { SeatRequestModal, SeatUsageCard } from './EmployeeSeats';
 import { cn, csvCell, localDateString } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
@@ -65,7 +69,10 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
   const [modalOpen, setModalOpen] = useState(openAdd);
   const [importOpen, setImportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const [reqBusy, setReqBusy] = useState<string | null>(null);
+  const [seats, setSeats] = useState<MySeats | null>(null);
+  const [seatModalOpen, setSeatModalOpen] = useState(false);
 
   const [search, setSearch] = useState('');
   const [dept, setDept] = useState('ALL');
@@ -74,10 +81,16 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
   const [page, setPage] = useState(1);
 
   const load = () => employeeApi.list().then(setEmployees);
+  const loadSeats = () => seatApi.mine().then(setSeats).catch(() => {});
   useEffect(() => {
     load();
+    loadSeats();
     courseApi.list().then(setCourses);
+    window.addEventListener(SEATS_EVENT, loadSeats);
+    return () => window.removeEventListener(SEATS_EVENT, loadSeats);
   }, []);
+  // No seats left: adding is blocked by the server too; the card explains what to do.
+  const full = seats !== null && seats.usage.remaining === 0;
 
   // Drop ?action=add once the form is open, so a refresh or Back doesn't reopen it.
   useEffect(() => {
@@ -144,14 +157,16 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
     if (action === 'reject' && !window.confirm(`Reject ${r.fullName}'s request? Their account will be deactivated.`)) return;
     setReqBusy(r.id);
     setNotice(null);
+    setFailure(null);
     try {
       await (action === 'approve' ? accessRequestApi.approve(r.id) : accessRequestApi.reject(r.id));
       setNotice(action === 'approve'
         ? `${r.fullName} approved. A set-password email was sent to ${r.email}.`
         : `${r.fullName}'s request was rejected.`);
       await load();
+      loadSeats();
     } catch (e) {
-      setNotice(e instanceof ApiError ? e.message : 'Something went wrong');
+      setFailure(e instanceof ApiError ? e.message : 'Something went wrong');
     } finally {
       setReqBusy(null);
     }
@@ -172,8 +187,10 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
         subtitle="Your company's roster — search, filter and drill into per-series progress."
         actions={
           <div className="flex gap-2.5">
-            <Button variant="secondary" onClick={() => setImportOpen(true)}><Upload size={15} /> Import CSV</Button>
-            <Button onClick={() => setModalOpen(true)}><Plus size={15} /> Add employee</Button>
+            <Button variant="secondary" disabled={full} title={full ? 'No employee seats left' : undefined}
+              onClick={() => setImportOpen(true)}><Upload size={15} /> Import CSV</Button>
+            <Button disabled={full} title={full ? 'No employee seats left' : undefined}
+              onClick={() => setModalOpen(true)}><Plus size={15} /> Add employee</Button>
           </div>
         }
       />
@@ -184,6 +201,15 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
           <button onClick={() => setNotice(null)} className="text-teal/70 hover:text-teal" aria-label="Dismiss">✕</button>
         </div>
       )}
+
+      {failure && (
+        <div role="alert" className="flex items-center gap-3 rounded-cin-lg border border-rose/30 bg-rose/10 px-4 py-3 text-sm font-semibold text-rose">
+          <p className="flex-1">{failure}</p>
+          <button onClick={() => setFailure(null)} className="text-rose/70 hover:text-rose" aria-label="Dismiss">✕</button>
+        </div>
+      )}
+
+      {seats && <SeatUsageCard seats={seats} onRequest={() => setSeatModalOpen(true)} onChanged={loadSeats} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard icon={Users} tone="cyan" value={counts.ALL} label="Total employees" hint={`${departments.length} departments`} />
@@ -326,8 +352,15 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
         )}
       </Card>
 
-      {modalOpen && <AddEmployeeModal onClose={() => setModalOpen(false)} onCreated={(email) => { setModalOpen(false); load(); setNotice(`Invitation email sent to ${email}. They'll set their password from the link.`); }} />}
-      {importOpen && <ImportCsvModal onClose={() => setImportOpen(false)} onImported={(result) => { load(); setNotice(`Imported ${result.created} employee${result.created === 1 ? '' : 's'}${result.skipped ? ` (${result.skipped} skipped — see details)` : ''}.`); }} />}
+      {seatModalOpen && seats && (
+        <SeatRequestModal seats={seats} onClose={() => setSeatModalOpen(false)} onSent={(r) => {
+          setSeatModalOpen(false);
+          loadSeats();
+          setNotice(`Request for the ${r.packageName} package (+${r.seats} employees) sent. The admins have been emailed.`);
+        }} />
+      )}
+      {modalOpen && <AddEmployeeModal onClose={() => setModalOpen(false)} onCreated={(email) => { setModalOpen(false); load(); loadSeats(); setNotice(`Invitation email sent to ${email}. They'll set their password from the link.`); }} />}
+      {importOpen && <ImportCsvModal onClose={() => setImportOpen(false)} onImported={(result) => { load(); loadSeats(); setNotice(`Imported ${result.created} employee${result.created === 1 ? '' : 's'}${result.skipped ? ` (${result.skipped} skipped — see details)` : ''}.`); }} />}
     </div>
   );
 }
@@ -382,9 +415,14 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
     if (!department) return setError('Pick a department.');
     setError(null);
     setSaving(true);
-    await employeeApi.create({ fullName, email, department, joinedAt });
-    setSaving(false);
-    onCreated(email);
+    try {
+      await employeeApi.create({ fullName, email, department, joinedAt });
+      onCreated(email);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Could not add the employee. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

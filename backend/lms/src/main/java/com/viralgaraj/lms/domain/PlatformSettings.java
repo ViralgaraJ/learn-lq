@@ -84,6 +84,11 @@ public class PlatformSettings {
     @Column(name = "deadline_emails_last_run")
     private java.time.LocalDate deadlineEmailsLastRun;
 
+    /** Employees (active + invited) a company's HR may have before buying a package. */
+    @Column(name = "default_employee_limit", nullable = false)
+    @Builder.Default
+    private int defaultEmployeeLimit = 100;
+
     @Column(name = "updated_at", nullable = false)
     @Builder.Default
     private Instant updatedAt = Instant.now();

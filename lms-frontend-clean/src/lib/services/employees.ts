@@ -132,8 +132,13 @@ const remote: EmployeeApi = {
     const res = await fetch(`${API_BASE}/employees/import${qs}`, { method: 'POST', body: form });
     if (!res.ok) {
       let message = `Import failed (${res.status})`;
-      try { message = (await res.json())?.message ?? message; } catch { /* non-JSON */ }
-      throw new ApiError(res.status, message);
+      let code: string | undefined;
+      try {
+        const body = await res.json();
+        message = body?.message ?? message;
+        code = typeof body?.code === 'string' ? body.code : undefined;
+      } catch { /* non-JSON */ }
+      throw new ApiError(res.status, message, code);
     }
     return res.json();
   },

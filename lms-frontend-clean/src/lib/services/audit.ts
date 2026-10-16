@@ -3,7 +3,7 @@ import { http } from './http';
 
 /** The HR activity log (AuditController, admin only). */
 
-export type AuditCategory = 'EMPLOYEES' | 'ACCESS_REQUESTS' | 'SCHEDULES' | 'DEVICES' | 'BROADCASTS' | 'ACCOUNT';
+export type AuditCategory = 'EMPLOYEES' | 'ACCESS_REQUESTS' | 'SCHEDULES' | 'DEVICES' | 'BROADCASTS' | 'SEATS' | 'ACCOUNT';
 
 export const AUDIT_PAGE_SIZE = 25;
 

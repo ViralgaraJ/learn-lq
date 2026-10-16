@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Download, Filter, History, KeyRound, Megaphone,
-  MonitorSmartphone, Search, UserCheck, Users, X,
+  MonitorSmartphone, Package, Search, UserCheck, Users, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -20,6 +20,7 @@ const CATEGORY: Record<AuditCategory, { label: string; icon: LucideIcon; tone: s
   SCHEDULES: { label: 'Schedules', icon: CalendarClock, tone: 'bg-violet/10 text-violet border-violet/25' },
   DEVICES: { label: 'Devices', icon: MonitorSmartphone, tone: 'bg-amber/10 text-amber border-amber/25' },
   BROADCASTS: { label: 'Announcements', icon: Megaphone, tone: 'bg-gold/10 text-gold border-gold/25' },
+  SEATS: { label: 'Seats', icon: Package, tone: 'bg-violet/10 text-violet border-violet/25' },
   ACCOUNT: { label: 'Own account', icon: KeyRound, tone: 'bg-text3/10 text-text2 border-border2' },
 };
 

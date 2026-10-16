@@ -63,6 +63,7 @@ public class EmployeeService {
     private final SessionService sessionService;
     private final DepartmentProvisioner departmentProvisioner;
     private final AuditService auditService;
+    private final SeatService seatService;
 
     /**
      * Company-scoped roster. ADMIN sees all companies (or the one passed in
@@ -103,6 +104,7 @@ public class EmployeeService {
             throw new BadRequestException("A company is required to create an employee.");
         }
         Company company = companyService.requireById(companyId);
+        seatService.reserve(company.getId(), 1, "add an employee");
         // The form offers the company's departments; new ones are added on the Departments page.
         Department department = departmentRepository
                 .findByCompanyAndNameIgnoreCase(company, req.department().trim())
@@ -244,6 +246,9 @@ public class EmployeeService {
             results.add(new BulkImportRowResult(row, email, true, null));
         }
 
+        // All or nothing: a file that needs more seats than are left imports no one.
+        seatService.reserve(company.getId(), toCreate.size(),
+                "import " + (toCreate.size() == 1 ? "this employee" : "these " + toCreate.size() + " employees"));
         List<User> saved = userRepository.saveAll(toCreate);
         for (User user : saved) {
             scheduleRepository.save(EmployeeSchedule.builder()
@@ -370,6 +375,9 @@ public class EmployeeService {
             throw new BadRequestException("This employee hasn't set a password yet — they become active automatically once they do.");
         }
         UserStatus before = user.getStatus();
+        if (before == UserStatus.INACTIVE && next == UserStatus.ACTIVE) {
+            seatService.reserve(user.getCompany().getId(), 1, "re-activate " + user.getFullName());
+        }
         user.setStatus(next);
         if (before != next) {
             auditService.record(AuditAction.EMPLOYEE_STATUS_CHANGED, AuditService.Target.employee(user),

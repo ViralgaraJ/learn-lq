@@ -26,6 +26,7 @@ public class AccessRequestService {
     private final UserRepository userRepository;
     private final AuthService authService;
     private final AuditService auditService;
+    private final SeatService seatService;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID requestedCompanyId) {
@@ -40,6 +41,9 @@ public class AccessRequestService {
     @Transactional
     public UserResponse approve(UUID id) {
         User user = openRequest(id);
+        if (user.getRole() == com.viralgaraj.lms.domain.enums.Role.EMPLOYEE && user.getCompany() != null) {
+            seatService.reserve(user.getCompany().getId(), 1, "approve " + user.getFullName() + "'s request");
+        }
         user.setAwaitingApproval(false);
         authService.sendApproval(user);
         auditService.record(AuditAction.ACCESS_REQUEST_APPROVED, AuditService.Target.employee(user),
