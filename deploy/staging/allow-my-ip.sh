@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Control who can open LearnIQ staging (https://learniq.viralgaraj.com): everyone, or only listed
+# Control who can open LearnIQ staging (https://staging.learniq.viralgaraj.com): everyone, or only listed
 # IPs (the rest get a 403 from Caddy). The list is the ALLOWED_IPS parameter in Parameter Store,
 # and every change is applied on the server straight away.
 #   bash allow-my-ip.sh                      -> allow THIS computer's IP (replaces the old one with the same name)
