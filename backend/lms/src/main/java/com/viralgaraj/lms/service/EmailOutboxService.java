@@ -59,7 +59,7 @@ public class EmailOutboxService {
 
     public EmailOutboxService(EmailOutboxRepository outbox, ObjectProvider<JavaMailSender> senderProvider,
                               MailPolicy policy, PlatformTransactionManager txManager,
-                              @Value("${app.mail.from:LearnIQ <no-reply@learniq.local>}") String from,
+                              @Value("${app.mail.from:Spaize Trans <no-reply@learniq.local>}") String from,
                               @Value("${app.mail.max-per-minute:30}") int maxPerMinute,
                               @Value("${app.mail.retention-days:90}") int retentionDays) {
         this.outbox = outbox;

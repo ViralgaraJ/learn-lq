@@ -5,11 +5,11 @@ import '@/styles/globals.css';
 
 export const metadata: Metadata = {
   title: {
-    default: 'LearnIQ – Personal learning OS',
-    template: '%s | LearnIQ',
+    default: 'Spaize Trans – LMS for Executive Excellence',
+    template: '%s | Spaize Trans',
   },
-  description: 'Streamlined employee training, compliance tracking, and organizational learning.',
-  icons: { icon: '/favicon.ico' },
+  description: 'Learn · Grow · Lead. Executive training, progress tracking and compliance for your organisation.',
+  // Tab and home-screen icons come from app/icon.png and app/apple-icon.png (the logo mark).
 };
 
 export const viewport: Viewport = {

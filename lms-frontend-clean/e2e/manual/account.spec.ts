@@ -124,7 +124,7 @@ test.describe('Password reset', () => {
   test('PWD-007 a reset request shows a neutral confirmation and queues the email', async ({ page }) => {
     await requestReset(page, resetUser.email);
     await expect(page.getByText(`If an account exists for ${resetUser.email}, a password-reset link is on its way.`)).toBeVisible();
-    await expect.poll(() => outboxSubjects(resetUser.email)).toContain('Reset your LearnIQ password');
+    await expect.poll(() => outboxSubjects(resetUser.email)).toContain('Reset your Spaize Trans password');
   });
 
   test('PWD-008 an unknown email gets the same confirmation and no email', async ({ page }) => {
@@ -328,7 +328,7 @@ test.describe('Profile & account', () => {
       await page.getByRole('button', { name: 'Send confirmation link' }).click();
       await expect(page.getByText(`Waiting on confirmation for ${newEmail()}.`)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
-      await expect.poll(() => outboxSubjects(newEmail())).toContain('Confirm your new LearnIQ email');
+      await expect.poll(() => outboxSubjects(newEmail())).toContain('Confirm your new Spaize Trans email');
       const anon = await anonymous();
       expect((await anon.post('/auth/login', { data: { email: user.email, password: user.password, deviceId: 'e2e-acct007' } })).ok()).toBeTruthy();
     });

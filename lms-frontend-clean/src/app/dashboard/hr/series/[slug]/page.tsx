@@ -5,10 +5,12 @@ import { ArrowLeft, ChevronRight } from 'lucide-react';
 
 import { LessonTeamTimeline } from '@/components/dashboard/hr/LessonTeamTimeline';
 import { WatchLessonButton } from '@/components/dashboard/shared/LessonVideoReview';
+import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import { Avatar, Badge, Card, ProgressBar, type BadgeTone } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import type { CourseTeamDetail } from '@/data/analytics';
+import type { Presenter } from '@/data/presenters';
 import { serverGetOrNull } from '@/lib/server/api';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
@@ -33,11 +35,15 @@ const PACE: Record<string, { label: string; tone: BadgeTone }> = {
 };
 
 export default async function HRCourseDetailPage({ params }: PageProps) {
-  const [course, detail] = await Promise.all([
+  const [course, detail, allPresenters] = await Promise.all([
     serverGetOrNull<Course>(`/courses/${params.slug}`),
     serverGetOrNull<CourseTeamDetail>(`/analytics/courses/${params.slug}?teamLimit=${TEAM_LIMIT}`),
+    serverGetOrNull<Presenter[]>('/presenters'),
   ]);
   if (!course || !detail) notFound();
+  const presenters = course.presenterIds
+    .map((id) => allPresenters?.find((p) => p.id === id))
+    .filter((p): p is Presenter => !!p);
 
   const rollup = detail.course;
   const lessons = rollup.lessons;
@@ -77,6 +83,23 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
           <div className="mt-1.5 text-[11px] font-bold uppercase tracking-wider text-text3">team avg</div>
         </div>
       </Card>
+
+      {presenters.length > 0 && (
+        <Card padding="md">
+          <h2 className="mb-3 text-[11px] font-extrabold uppercase tracking-wider text-text3">Presented by</h2>
+          <ul className="flex flex-wrap gap-x-6 gap-y-3">
+            {presenters.map((p) => (
+              <li key={p.id} className="flex min-w-0 items-center gap-3">
+                <PresenterAvatar presenter={p} size="md" />
+                <div className="min-w-0">
+                  <div className="truncate text-[13.5px] font-bold text-text">{p.name}</div>
+                  <div className="truncate text-[12px] font-semibold text-text3">{p.title}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Enrolled" value={rollup.enrolled} color="text-text" />

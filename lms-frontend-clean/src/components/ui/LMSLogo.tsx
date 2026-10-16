@@ -1,22 +1,26 @@
+import Image from 'next/image';
+
+import logo from '@/assets/logo-badge.jpg';
 import { cn } from '@/lib/utils';
 
 type Size = 'sm' | 'md' | 'lg';
 
 interface LMSLogoProps {
   size?: Size;
-  /** Show the "Nexus Platform" tagline below the wordmark. */
+  /** Show the "Learn · Grow · Lead" tagline below the wordmark. */
   showTagline?: boolean;
   className?: string;
 }
 
-const SIZE: Record<Size, { mark: string; emoji: string; word: string; tagline: string }> = {
-  sm: { mark: 'w-8 h-8 rounded-cin text-base',  emoji: 'text-base', word: 'text-base', tagline: 'text-[9px]' },
-  md: { mark: 'w-10 h-10 rounded-cin text-xl',  emoji: 'text-xl',   word: 'text-lg',  tagline: 'text-[10px]' },
-  lg: { mark: 'w-12 h-12 rounded-cin-lg text-2xl', emoji: 'text-2xl', word: 'text-2xl', tagline: 'text-[11px]' },
+const SIZE: Record<Size, { mark: string; word: string; tagline: string }> = {
+  sm: { mark: 'h-9 w-9', word: 'text-[13px]', tagline: 'text-[8.5px]' },
+  md: { mark: 'h-11 w-11', word: 'text-[15px]', tagline: 'text-[9.5px]' },
+  lg: { mark: 'h-14 w-14', word: 'text-lg', tagline: 'text-[10.5px]' },
 };
 
 /**
- * LearnIQ wordmark + gradient mark — cinematic aurora variant.
+ * Spaize Trans logo: the client's badge (src/assets/logo.jpeg, margins trimmed so the ring is centred)
+ * beside the wordmark, with "Trans" in the brand gold as in the badge.
  */
 export function LMSLogo({ size = 'md', showTagline, className }: LMSLogoProps) {
   const s = SIZE[size];
@@ -24,20 +28,21 @@ export function LMSLogo({ size = 'md', showTagline, className }: LMSLogoProps) {
     <div className={cn('flex items-center gap-3', className)}>
       <div
         className={cn(
-          'flex flex-shrink-0 items-center justify-center border border-border2',
-          'bg-gradient-to-br from-cyan/35 to-violet/25 shadow-glow inset-glow',
+          'relative flex-shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-gold/45',
+          'shadow-[0_0_18px_rgba(224,165,59,0.22)]',
           s.mark,
         )}
       >
-        📚
+        <Image src={logo} alt="" fill unoptimized className="object-cover" priority />
       </div>
-      <div className="leading-tight">
-        <span className={cn('block font-display font-extrabold tracking-tight text-text glow-text-cyan', s.word)}>
-          LearnIQ
+      <div className="min-w-0 leading-tight">
+        <span className={cn('block whitespace-nowrap font-display font-extrabold uppercase tracking-[0.09em]', s.word)}>
+          <span className="text-text">Spaize</span>{' '}
+          <span className="bg-gradient-to-r from-gold-light via-gold to-gold-dark bg-clip-text text-transparent">Trans</span>
         </span>
         {showTagline && (
-          <span className={cn('mt-0.5 block font-semibold uppercase tracking-[0.1em] text-text3', s.tagline)}>
-            Nexus Platform
+          <span className={cn('mt-1 block whitespace-nowrap font-semibold uppercase tracking-[0.16em] text-text3', s.tagline)}>
+            Learn <span className="text-gold/80">·</span> Grow <span className="text-gold/80">·</span> Lead
           </span>
         )}
       </div>

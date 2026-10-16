@@ -26,6 +26,7 @@ class PresenterServiceTest {
 
     @Mock PresenterRepository presenterRepository;
     @Mock com.viralgaraj.lms.repository.CourseRepository courseRepository;
+    @Mock com.viralgaraj.lms.repository.PresenterPhotoRepository photoRepository;
     @InjectMocks PresenterService presenterService;
 
     private PresenterInput input(String slug) {

@@ -144,7 +144,7 @@ public class EmailSettingsService {
     }
 
     private String ctaLabel(DeadlineEmailType type) {
-        return type == DeadlineEmailType.OVERDUE_HR ? "Open HR dashboard" : "Open LearnIQ";
+        return type == DeadlineEmailType.OVERDUE_HR ? "Open HR dashboard" : "Open Spaize Trans";
     }
 
     private String ctaUrl(DeadlineEmailType type) {

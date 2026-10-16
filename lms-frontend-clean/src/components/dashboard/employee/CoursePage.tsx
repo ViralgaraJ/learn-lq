@@ -6,6 +6,7 @@ import { useSession } from 'next-auth/react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock, Play, X } from 'lucide-react';
 
 import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing } from '@/components/ui';
+import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import type { Course } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
 import type { Presenter } from '@/data/presenters';
@@ -14,6 +15,7 @@ import { cn, parseDate } from '@/lib/utils';
 
 import { SecureVideoPlayer } from './SecureVideoPlayer';
 import { QuizPanel } from './QuizPanel';
+import { SeriesFeedbackCard } from './feedback/SeriesFeedbackCard';
 import {
   courseStartFor, lessonStates, nextLesson, nextStepAfterLesson, timedSections, type LessonState,
 } from './lessonFlow';
@@ -134,6 +136,11 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
 
   const completedCount = eviews.filter((v) => v.done).length;
   const progressPct = eviews.length === 0 ? 0 : Math.round((completedCount / eviews.length) * 100);
+  // Once every lesson is done, feedback moves up under the progress bar.
+  const finished = progress !== null && eviews.length > 0 && completedCount === eviews.length;
+  const feedbackCard = progress !== null && (
+    <SeriesFeedbackCard seriesSlug={course.slug} seriesTitle={course.title} completedLessons={completedCount} />
+  );
 
   return (
     <div className="flex flex-col gap-5 py-1 lg:flex-row">
@@ -147,6 +154,8 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
           </div>
           <ProgressBar value={progressPct} />
         </Card>
+
+        {finished && feedbackCard}
 
         {active && (
           <div ref={playerRef} className="scroll-mt-4">
@@ -188,6 +197,8 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
         )}
 
         <PresenterStrip presenters={presenters} course={course} />
+
+        {!finished && feedbackCard}
       </div>
 
       <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={(id) => openLesson(id, false)} schedule={{ ...course.schedule, startDate: scheduleStart ?? course.schedule.startDate }} />
@@ -352,7 +363,7 @@ function PresenterStrip({ presenters, course }: { presenters: Presenter[]; cours
       {presenters.map((presenter, idx) => (
         <Link key={presenter.id} href={`/dashboard/employee/presenters/${presenter.id}`} className="block">
           <Card interactive padding="md" className="group flex items-center gap-4">
-            <Avatar name={presenter.name} size="md" tone={idx % 2 === 0 ? 'violet' : 'cyan'} />
+            <PresenterAvatar presenter={presenter} size="md" tone={idx % 2 === 0 ? 'violet' : 'cyan'} />
             <div className="min-w-0 flex-1">
               <div className="truncate font-display text-base font-extrabold tracking-tight text-text">{presenter.name}</div>
               <div className="mt-0.5 truncate text-[12px] font-semibold text-text3">{idx === 0 ? meta : presenter.title}</div>

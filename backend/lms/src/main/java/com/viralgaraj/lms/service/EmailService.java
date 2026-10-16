@@ -43,10 +43,10 @@ public class EmailService {
         String name = firstName(user);
         String html = """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
-                  <h2 style="color:#0b7285">Welcome to LearnIQ, %s 👋</h2>
+                  <h2 style="color:#1B2A4A">Welcome to Spaize Trans, %s 👋</h2>
                   <p>An account has been created for you. To get started, set your password and sign in:</p>
                   <p style="margin:28px 0">
-                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                    <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
                       Set your password
                     </a>
                   </p>
@@ -54,7 +54,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(name, link, link);
-        enqueue(user.getEmail(), "You're invited to LearnIQ — set your password", html, "invite", link);
+        enqueue(user.getEmail(), "You're invited to Spaize Trans — set your password", html, "invite", link);
     }
 
     /** A self-registered request was approved: same set-password link as an invite. */
@@ -62,10 +62,10 @@ public class EmailService {
         String link = frontendUrl + "/auth/accept-invite?token=" + rawToken;
         String html = """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
-                  <h2 style="color:#0b7285">You're approved, %s 🎉</h2>
-                  <p>Your request to join LearnIQ was approved. Set your password to sign in:</p>
+                  <h2 style="color:#1B2A4A">You're approved, %s 🎉</h2>
+                  <p>Your request to join Spaize Trans was approved. Set your password to sign in:</p>
                   <p style="margin:28px 0">
-                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                    <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
                       Set your password
                     </a>
                   </p>
@@ -73,7 +73,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(EmailTemplates.escapeHtml(firstName(user)), link, link);
-        enqueue(user.getEmail(), "Your LearnIQ access was approved — set your password", html, "approval", link);
+        enqueue(user.getEmail(), "Your Spaize Trans access was approved — set your password", html, "approval", link);
     }
 
     /** Tell an approver (company HR or platform admin) that someone is waiting for a decision. */
@@ -85,10 +85,10 @@ public class EmailService {
         String company = requester.getCompany() != null ? requester.getCompany().getName() : "your company";
         String html = """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
-                  <h2 style="color:#0b7285">New access request</h2>
-                  <p>Hi %s, <b>%s</b> (%s) has asked to join <b>%s</b> on LearnIQ and is waiting for approval.</p>
+                  <h2 style="color:#1B2A4A">New access request</h2>
+                  <p>Hi %s, <b>%s</b> (%s) has asked to join <b>%s</b> on Spaize Trans and is waiting for approval.</p>
                   <p style="margin:28px 0">
-                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                    <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
                       Review request
                     </a>
                   </p>
@@ -105,10 +105,10 @@ public class EmailService {
         String name = firstName(user);
         String html = """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
-                  <h2 style="color:#0b7285">Reset your LearnIQ password</h2>
+                  <h2 style="color:#1B2A4A">Reset your Spaize Trans password</h2>
                   <p>Hi %s, we received a request to reset your password. Click below to choose a new one:</p>
                   <p style="margin:28px 0">
-                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                    <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
                       Reset password
                     </a>
                   </p>
@@ -116,7 +116,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(name, link, link);
-        enqueue(user.getEmail(), "Reset your LearnIQ password", html, "password reset", link);
+        enqueue(user.getEmail(), "Reset your Spaize Trans password", html, "password reset", link);
     }
 
     /** Confirm-your-new-address link, sent to the NEW email (proves the user can receive mail there). */
@@ -125,10 +125,10 @@ public class EmailService {
         String name = firstName(user);
         String html = """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:520px;margin:0 auto;color:#1f2933">
-                  <h2 style="color:#0b7285">Confirm your new LearnIQ email</h2>
-                  <p>Hi %s, you asked to change your LearnIQ sign-in email to this address. Confirm it below:</p>
+                  <h2 style="color:#1B2A4A">Confirm your new Spaize Trans email</h2>
+                  <p>Hi %s, you asked to change your Spaize Trans sign-in email to this address. Confirm it below:</p>
                   <p style="margin:28px 0">
-                    <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
+                    <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">
                       Confirm new email
                     </a>
                   </p>
@@ -136,7 +136,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
                 """.formatted(EmailTemplates.escapeHtml(name), link, link);
-        enqueue(newEmail, "Confirm your new LearnIQ email", html, "email change", link);
+        enqueue(newEmail, "Confirm your new Spaize Trans email", html, "email change", link);
     }
 
     /** True when emails can actually go out (mode LIVE or SANDBOX, SMTP configured). */

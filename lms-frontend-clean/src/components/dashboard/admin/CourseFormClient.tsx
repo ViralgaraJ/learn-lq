@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 import { Badge, Button, Card, Field, IconButton, Input, PageHeader, Select, Textarea, type BadgeTone } from '@/components/ui';
+import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import { cn, formatDate, localDateString, slugify } from '@/lib/utils';
 import type { Course } from '@/data/courses';
 import type { Presenter } from '@/data/presenters';
@@ -532,9 +533,12 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
                         on ? 'border-border2 bg-cyan-dim text-cyan shadow-glow' : 'border-border text-text2 hover:border-border2',
                       )}
                     >
-                      <div className="text-left">
-                        <div className="text-[13px] font-bold">{presenter.name}</div>
-                        <div className="text-[11.5px] font-semibold text-text3">{presenter.title}</div>
+                      <div className="flex min-w-0 items-center gap-3 text-left">
+                        <PresenterAvatar presenter={presenter} size="sm" />
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-bold">{presenter.name}</div>
+                          <div className="truncate text-[11.5px] font-semibold text-text3">{presenter.title}</div>
+                        </div>
                       </div>
                       {on && <CheckCircle2 size={16} />}
                     </button>

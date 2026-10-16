@@ -10,6 +10,7 @@ import com.viralgaraj.lms.dto.CatalogDtos.PresenterResponse;
 import com.viralgaraj.lms.dto.CatalogDtos.SocialDto;
 import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.repository.CourseRepository;
+import com.viralgaraj.lms.repository.PresenterPhotoRepository;
 import com.viralgaraj.lms.repository.PresenterRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class PresenterService {
 
     private final PresenterRepository presenterRepository;
     private final CourseRepository courseRepository;
+    private final PresenterPhotoRepository photoRepository;
 
     private static final java.util.regex.Pattern SLUG = java.util.regex.Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
 
@@ -67,7 +69,11 @@ public class PresenterService {
         validate(input);
         presenter.setName(input.name());
         presenter.setTitle(input.title());
-        presenter.setPhotoUrl(emptyToNull(input.photoUrl()));
+        // An uploaded photo is replaced only through its own endpoint; anything else here drops it.
+        if (!PresenterPhotoService.isUploaded(slug, input.photoUrl())) {
+            photoRepository.findById(presenter.getId()).ifPresent(photoRepository::delete);
+            presenter.setPhotoUrl(emptyToNull(input.photoUrl()));
+        }
         presenter.setBio(input.bio());
         presenter.getSocials().clear();
         applySocials(presenter, input.socials());

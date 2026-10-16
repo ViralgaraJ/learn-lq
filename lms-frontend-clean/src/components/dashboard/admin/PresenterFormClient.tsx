@@ -1,18 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, AtSign, CheckCircle2, Globe, Linkedin, Plus, Save, Trash2, Twitter } from 'lucide-react';
+import { AlertCircle, ArrowLeft, AtSign, CheckCircle2, Globe, ImagePlus, Linkedin, Plus, Save, Trash2, Twitter, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 import { Avatar, Button, Card, Field, IconButton, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import type { Presenter, PresenterSocial } from '@/data/presenters';
 import { ApiError, presenterApi } from '@/lib/services';
-import { slugify } from '@/lib/utils';
+import { MAX_PHOTO_SOURCE_BYTES, PHOTO_TYPES, toSquare } from '@/lib/squareImage';
+import { cn, slugify } from '@/lib/utils';
 
 const SOCIAL_KINDS = ['linkedin', 'twitter', 'website', 'email'] as const;
 const LINK_PATTERN = /^(https?:\/\/|mailto:)/i;
@@ -27,12 +28,14 @@ const schema = z.object({
   id: z.string().min(2, 'At least 2 characters').max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Lowercase letters, numbers and dashes only'),
   name: z.string().min(2, 'At least 2 characters').max(100),
   title: z.string().min(2).max(150),
-  photoUrl: z.string().max(500).regex(/^(https?:\/\/|\/)/i, 'Must be an http(s) URL').optional().or(z.literal('')),
   bio: z.string().min(20, 'At least 20 characters').max(2000),
   socials: z.array(socialSchema),
 });
 
 export type PresenterFormValues = z.infer<typeof schema>;
+
+/** Uploads are cropped square and scaled to this, sharp on the 96px profile avatar at 2×. */
+const PHOTO_PX = 384;
 
 const SOCIAL_ICON: Record<PresenterSocial['kind'], LucideIcon> = {
   linkedin: Linkedin,
@@ -51,10 +54,21 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [error, setError] = useState<string | null>(null);
   const [idTouched, setIdTouched] = useState(mode === 'edit');
+  // Set once a create succeeds, so a retry (e.g. after a failed photo upload) updates instead.
+  const [createdId, setCreatedId] = useState<string | null>(null);
+
+  // Photo: what's saved, and what the admin picked (a new image, or none) but hasn't saved yet.
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [savedPhoto, setSavedPhoto] = useState<string | null>(initial?.photoUrl ?? null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(initial?.photoUrl ?? null);
+  const [pendingPhoto, setPendingPhoto] = useState<Blob | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const photoDirty = pendingPhoto !== null || photoPreview !== savedPhoto;
 
   const defaults: PresenterFormValues = initial
-    ? { ...initial, photoUrl: initial.photoUrl ?? '' }
-    : { id: '', name: '', title: '', photoUrl: '', bio: '', socials: [{ kind: 'linkedin', label: '', href: '' }] };
+    ? { id: initial.id, name: initial.name, title: initial.title, bio: initial.bio, socials: initial.socials }
+    : { id: '', name: '', title: '', bio: '', socials: [{ kind: 'linkedin', label: '', href: '' }] };
 
   const { register, control, handleSubmit, watch, setValue, formState: { errors, isDirty } } =
     useForm<PresenterFormValues>({ resolver: zodResolver(schema), defaultValues: defaults });
@@ -69,8 +83,33 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
     }
   }, [name, idTouched, mode, setValue]);
 
+  const pickPhoto = async (file: File | undefined) => {
+    setPhotoError(null);
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      setPhotoError('Please choose a PNG, JPEG or WebP image.');
+      return;
+    }
+    if (file.size > MAX_PHOTO_SOURCE_BYTES) {
+      setPhotoError('Image must be 10 MB or smaller.');
+      return;
+    }
+    try {
+      const { blob, preview } = await toSquare(file, PHOTO_PX);
+      setPendingPhoto(blob);
+      setPhotoPreview(preview);
+    } catch {
+      setPhotoError('Could not read this image. Please try another one.');
+    } finally {
+      if (photoInput.current) photoInput.current.value = '';
+    }
+  };
+
+  const removePhoto = () => { setPendingPhoto(null); setPhotoPreview(null); setPhotoError(null); };
+  const undoPhoto = () => { setPendingPhoto(null); setPhotoPreview(savedPhoto); setPhotoError(null); };
+
   const cancel = () => {
-    if (isDirty && !window.confirm('Discard your unsaved changes?')) return;
+    if ((isDirty || photoDirty) && !window.confirm('Discard your unsaved changes?')) return;
     router.push('/dashboard/admin/presenters');
   };
 
@@ -81,18 +120,36 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
       id: data.id,
       name: data.name,
       title: data.title,
-      photoUrl: data.photoUrl || undefined,
+      // Keeps the saved photo; leaving it out removes it (the backend deletes an uploaded one).
+      photoUrl: photoPreview !== null && savedPhoto ? savedPhoto : undefined,
       bio: data.bio,
       socials: data.socials,
     };
+    const existingId = mode === 'edit' && initial ? initial.id : createdId;
     try {
-      if (mode === 'edit' && initial) await presenterApi.update(initial.id, input);
-      else await presenterApi.create(input);
+      if (existingId) await presenterApi.update(existingId, input);
+      else {
+        await presenterApi.create(input);
+        setCreatedId(data.id);
+      }
+    } catch (e) {
+      setStatus('idle');
+      setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save the presenter. Please try again.');
+      return;
+    }
+    try {
+      if (pendingPhoto) {
+        const url = await presenterApi.uploadPhoto(existingId ?? data.id, pendingPhoto);
+        setSavedPhoto(url);
+        setPhotoPreview(url);
+        setPendingPhoto(null);
+      }
       setStatus('saved');
       router.push('/dashboard/admin/presenters');
     } catch (e) {
       setStatus('idle');
-      setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save the presenter. Please try again.');
+      setError(`The presenter was saved, but the photo wasn't: ${
+        e instanceof ApiError || e instanceof Error ? e.message : 'please try again.'}`);
     }
   };
 
@@ -128,17 +185,44 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
       )}
 
       <Card padding="lg" className="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-        {watch('photoUrl') ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={watch('photoUrl')}
-            alt=""
-            className="h-20 w-20 shrink-0 rounded-full border border-border2 object-cover"
-            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+        <div
+          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => { e.preventDefault(); setDragOver(false); pickPhoto(e.dataTransfer.files?.[0]); }}
+          className={cn(
+            'flex w-full shrink-0 flex-col items-center gap-3 rounded-cin-lg border border-dashed p-4 transition-all sm:w-[168px]',
+            dragOver ? 'border-border2 bg-cyan-dimmer shadow-glow' : 'border-border',
+          )}
+        >
+          <Avatar name={name || 'New Presenter'} src={photoPreview} size="lg" tone="amber" className="h-24 w-24 rounded-full text-2xl" />
+          <div className="flex flex-wrap justify-center gap-1.5">
+            <Button type="button" size="sm" variant="secondary" onClick={() => photoInput.current?.click()} disabled={status === 'saving'}>
+              <ImagePlus size={13} />
+              {photoPreview ? 'Replace' : 'Upload photo'}
+            </Button>
+            {photoPreview && (
+              <IconButton type="button" aria-label="Remove photo" onClick={removePhoto} disabled={status === 'saving'}
+                className="text-rose/70 hover:text-rose"><Trash2 size={14} /></IconButton>
+            )}
+            {photoDirty && savedPhoto !== null && (
+              <IconButton type="button" aria-label="Undo photo change" onClick={undoPhoto} disabled={status === 'saving'}>
+                <Undo2 size={14} />
+              </IconButton>
+            )}
+          </div>
+          <p className="text-center text-[11px] font-medium leading-snug text-text3">
+            {photoDirty ? 'Saved with the presenter.' : 'PNG, JPEG or WebP. Cropped to a square.'}
+          </p>
+          {photoError && <p role="alert" className="text-center text-[11.5px] font-bold text-rose">{photoError}</p>}
+          <input
+            ref={photoInput}
+            type="file"
+            accept={PHOTO_TYPES.join(',')}
+            className="sr-only"
+            aria-label="Presenter photo"
+            onChange={(e) => pickPhoto(e.target.files?.[0])}
           />
-        ) : (
-          <Avatar name={name || 'New Presenter'} size="lg" tone="amber" className="h-20 w-20 text-xl" />
-        )}
+        </div>
         <div className="grid w-full flex-1 grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Display name" error={errors.name?.message}>
             <Input placeholder="Dr. Jane Doe" invalid={!!errors.name} {...register('name')} />
@@ -157,9 +241,6 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
           </Field>
           <Field label="Title" error={errors.title?.message}>
             <Input placeholder="Leadership Faculty" invalid={!!errors.title} {...register('title')} />
-          </Field>
-          <Field label="Photo URL (optional)" hint="Falls back to initials if left blank" error={errors.photoUrl?.message}>
-            <Input placeholder="https://…" invalid={!!errors.photoUrl} {...register('photoUrl')} />
           </Field>
         </div>
       </Card>

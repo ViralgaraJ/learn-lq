@@ -39,7 +39,7 @@ class BroadcastMailerTest {
     @Test
     void emailBodyEscapesHtmlAndKeepsLineBreaks() {
         EmailTemplates.Rendered r = EmailTemplates.broadcast("<b>Hi</b>", "a\nb <script>", "Admin", "http://x");
-        assertThat(r.subject()).isEqualTo("[LearnIQ] <b>Hi</b>");
+        assertThat(r.subject()).isEqualTo("[Spaize Trans] <b>Hi</b>");
         assertThat(r.html()).contains("&lt;b&gt;Hi&lt;/b&gt;").contains("a<br>b").contains("&lt;script&gt;").doesNotContain("<script>");
     }
 }

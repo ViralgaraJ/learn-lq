@@ -4,7 +4,8 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, AtSign, Globe, Linkedin, Twitter } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import { Avatar, Badge, Card } from '@/components/ui';
+import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
+import { Badge, Card } from '@/components/ui';
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import type { Presenter, PresenterSocial } from '@/data/presenters';
@@ -43,7 +44,7 @@ export default async function PresenterRoute({ params }: PageProps) {
       </Link>
 
       <Card glow padding="lg" className="flex flex-col items-center gap-6 sm:flex-row sm:items-center">
-        <Avatar name={presenter.name} size="lg" tone="amber" className="h-24 w-24 text-2xl" />
+        <PresenterAvatar presenter={presenter} size="lg" className="h-24 w-24 text-2xl" />
         <div className="min-w-0 text-center sm:text-left">
           <h1 className="font-display text-[28px] font-extrabold tracking-tight text-text">{presenter.name}</h1>
           <p className="mt-1 text-sm font-bold text-cyan">{presenter.title}</p>

@@ -19,7 +19,7 @@ const HOME_HREF: Record<UserRole, string> = {
 
 const SEGMENT_LABELS: Record<string, string> = {
   admin: 'Admin', hr: 'HR', employee: 'Home',
-  courses: 'Series', presenters: 'Presenters', settings: 'Settings',
+  courses: 'Series', presenters: 'Presenters', settings: 'Settings', feedback: 'Feedback',
   users: 'User Management', employees: 'Employees', analytics: 'Analytics',
   progress: 'My Progress', notifications: 'Notifications',
   profile: 'Profile', new: 'New', dashboard: 'Dashboard',
@@ -57,7 +57,7 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
       </IconButton>
 
       {/* Phones: the logo instead of the breadcrumb (no room for a readable path). */}
-      <Link href={HOME_HREF[role]} aria-label="LearnIQ home" className="min-w-0 rounded-cin md:hidden">
+      <Link href={HOME_HREF[role]} aria-label="Spaize Trans home" className="min-w-0 rounded-cin md:hidden">
         <LMSLogo size="sm" />
       </Link>
 

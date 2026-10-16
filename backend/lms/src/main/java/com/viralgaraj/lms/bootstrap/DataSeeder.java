@@ -66,7 +66,7 @@ public class DataSeeder implements ApplicationRunner {
 
         // The Platform tenant owns the single global super-admin.
         Company platform = companyRepository.save(Company.builder()
-                .name("LearnIQ Platform").domain("learniq.local").active(true).build());
+                .name("Spaize Trans Platform").domain("learniq.local").active(true).build());
         Department platformOps = departmentProvisioner.addByName(platform, "People Operations");
         userRepository.save(User.builder()
                 .company(platform).email("admin@company.com").fullName("Admin Coordinator")
@@ -512,7 +512,7 @@ public class DataSeeder implements ApplicationRunner {
     private void seedGlobalBroadcast() {
         broadcastRepository.save(Broadcast.builder()
                 .company(null)
-                .title("Welcome to LearnIQ")
+                .title("Welcome to Spaize Trans")
                 .message("New series are added to the shared catalog regularly. Check your dashboard for the latest.")
                 .audience(Audience.all)
                 .sentAt(Instant.parse("2026-06-01T08:00:00.000Z"))

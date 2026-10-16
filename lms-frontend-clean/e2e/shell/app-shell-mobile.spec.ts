@@ -20,7 +20,7 @@ async function box(page: Page, selector: string) {
 /** The top bar's three buttons are the same 40×40 square, and the breadcrumb gives way to the logo. */
 async function expectPhoneTopBar(page: Page) {
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toBeHidden();
-  await expect(page.getByRole('link', { name: 'LearnIQ home' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Spaize Trans home' })).toBeVisible();
   for (const sel of [
     'header button[aria-label="Open navigation"]',
     'header button[aria-label^="Notifications"]',
