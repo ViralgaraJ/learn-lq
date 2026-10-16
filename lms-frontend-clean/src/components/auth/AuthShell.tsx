@@ -1,4 +1,7 @@
 import { ReactNode } from 'react';
+import Image from 'next/image';
+
+import logo from '@/assets/logo-badge.jpg';
 
 /**
  * Shared auth-screen panel (logo + heading + footer). Every auth page — sign in,
@@ -16,11 +19,16 @@ export function AuthShell({
   return (
     <main className="relative z-20 flex min-h-screen items-center justify-center px-4 py-6">
       <div className="w-full max-w-[440px] space-y-6 rounded-cin-xl bg-panel p-8 shadow-glow panel-glass animate-panel-in">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/35 to-violet/25 text-xl shadow-glow inset-glow">
-            📚
-          </div>
-          <div className="font-display text-xl font-extrabold tracking-tight text-text glow-text-cyan">LearnIQ</div>
+        <div className="flex justify-center">
+          <Image
+            src={logo}
+            alt="Spaize Trans — Learn, Grow, Lead. LMS for Executive Excellence"
+            width={132}
+            height={132}
+            priority
+            unoptimized
+            className="rounded-full shadow-[0_0_32px_rgba(224,165,59,0.22)] ring-1 ring-gold/40"
+          />
         </div>
         <div>
           <h1 className="mb-1.5 font-display text-3xl font-extrabold tracking-tight text-text">{title}</h1>

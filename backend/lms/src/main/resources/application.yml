@@ -92,7 +92,7 @@ app:
     max-per-minute: ${MAIL_MAX_PER_MINUTE:30}
     poll-ms: ${MAIL_POLL_MS:5000}
     retention-days: ${MAIL_RETENTION_DAYS:90}
-    from: ${MAIL_FROM:LearnIQ <no-reply@learniq.local>}
+    from: ${MAIL_FROM:Spaize Trans <no-reply@learniq.local>}
     invite-ttl-seconds: ${INVITE_TTL:604800}
     reset-ttl-seconds: ${RESET_TTL:3600}
   notifications:

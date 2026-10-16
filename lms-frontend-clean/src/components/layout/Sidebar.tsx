@@ -13,6 +13,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import { Avatar } from '@/components/ui';
+import { LMSLogo } from '@/components/ui/LMSLogo';
 import { accessRequestApi, courseApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -169,13 +170,7 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
           onClick={refreshOnClick}
           className="flex items-center gap-3 rounded-cin outline-none transition-opacity hover:opacity-90 focus-visible:ring-2 focus-visible:ring-cyan/40"
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-cin border border-border2 bg-gradient-to-br from-cyan/35 to-violet/25 text-xl shadow-glow animate-logo-pulse inset-glow">
-            📚
-          </div>
-          <div className="leading-tight">
-            <div className="font-display text-lg font-extrabold text-text glow-text-cyan">LearnIQ</div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.1em] text-text3">Nexus Platform</div>
-          </div>
+          <LMSLogo showTagline />
         </Link>
       </div>
 

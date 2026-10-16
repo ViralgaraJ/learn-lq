@@ -69,7 +69,7 @@ public class NotificationService {
     private static BroadcastResponse welcome(User user, Instant joined) {
         String name = user.getFullName() == null || user.getFullName().isBlank()
                 ? "" : ", " + user.getFullName().trim().split("\\s+")[0];
-        return new BroadcastResponse("welcome-" + user.getId(), "Welcome to LearnIQ" + name + "!",
+        return new BroadcastResponse("welcome-" + user.getId(), "Welcome to Spaize Trans" + name + "!",
                 "Your account is ready. Your series and their due dates are on your dashboard, "
                         + "and announcements from your team will show up here.",
                 Audience.all, joined, null, null, null, 0, false, 0, 0);
@@ -185,7 +185,7 @@ public class NotificationService {
         }
         Broadcast saved = broadcastRepository.save(broadcast);
         if (sendEmail) {
-            String sender = saved.getSentBy() != null ? saved.getSentBy().getFullName() : "your LearnIQ administrator";
+            String sender = saved.getSentBy() != null ? saved.getSentBy().getFullName() : "your Spaize Trans administrator";
             List<String> to = emails;
             Runnable dispatch = () -> broadcastMailer.deliver(saved.getId(), saved.getTitle(), saved.getMessage(), sender, to);
             if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {

@@ -12,7 +12,7 @@ test.describe('Top bar on a desktop', () => {
     await expect(crumbs).toContainText('Admin');
     await expect(crumbs).toContainText('Quizzes');
     // The phone-only logo link is not shown next to the breadcrumb.
-    await expect(page.getByRole('link', { name: 'LearnIQ home' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Spaize Trans home' })).toBeHidden();
 
     const bell = (await page.locator('header button[aria-label^="Notifications"]').boundingBox())!;
     const avatar = (await page.locator('header button[aria-label="Open user menu"]').boundingBox())!;

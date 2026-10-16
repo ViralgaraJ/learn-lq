@@ -57,7 +57,7 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
       </IconButton>
 
       {/* Phones: the logo instead of the breadcrumb (no room for a readable path). */}
-      <Link href={HOME_HREF[role]} aria-label="LearnIQ home" className="min-w-0 rounded-cin md:hidden">
+      <Link href={HOME_HREF[role]} aria-label="Spaize Trans home" className="min-w-0 rounded-cin md:hidden">
         <LMSLogo size="sm" />
       </Link>
 

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  *
  * <p>HR edits plain text, never HTML. Values are HTML-escaped before they are
  * substituted, line breaks become {@code <br>}, bare URLs become links, and the
- * result is placed inside a fixed LearnIQ layout — so a custom template cannot
+ * result is placed inside a fixed Spaize Trans layout — so a custom template cannot
  * inject markup or scripts into an email sent under the platform's name.
  */
 public final class EmailTemplates {
@@ -65,7 +65,7 @@ public final class EmailTemplates {
 
                     You can review everyone's progress from the HR dashboard.
 
-                    LearnIQ""";
+                    Spaize Trans""";
         };
     }
 
@@ -117,7 +117,7 @@ public final class EmailTemplates {
     public record Rendered(String subject, String html) {
     }
 
-    /** Fill in a template and wrap it in the LearnIQ layout. {@code ctaLabel} null = no button. */
+    /** Fill in a template and wrap it in the Spaize Trans layout. {@code ctaLabel} null = no button. */
     public static Rendered render(String subjectTemplate, String bodyTemplate, Map<String, String> vars,
                                   String ctaLabel, String ctaUrl) {
         return render(subjectTemplate, bodyTemplate, vars, ctaLabel, ctaUrl, null, List.of());
@@ -172,7 +172,7 @@ public final class EmailTemplates {
         while (m.find()) {
             String url = m.group();
             m.appendReplacement(out, Matcher.quoteReplacement(
-                    "<a href=\"" + url + "\" style=\"color:#0b7285\">" + url + "</a>"));
+                    "<a href=\"" + url + "\" style=\"color:#1B2A4A\">" + url + "</a>"));
         }
         m.appendTail(out);
         return out.toString();
@@ -183,7 +183,7 @@ public final class EmailTemplates {
         String body = "<h2 style=\"margin:0 0 12px;color:#1f2933\">" + escapeHtml(title) + "</h2>"
                 + "<p style=\"margin:0\">" + linkify(escapeHtml(message)).replace("\n", "<br>") + "</p>"
                 + "<p style=\"color:#697786;font-size:13px;margin-top:20px\">Sent by " + escapeHtml(sender) + "</p>";
-        return new Rendered("[LearnIQ] " + title.replaceAll("[\r\n]+", " "), layout(body, "Open LearnIQ", link));
+        return new Rendered("[Spaize Trans] " + title.replaceAll("[\r\n]+", " "), layout(body, "Open Spaize Trans", link));
     }
 
     public static String escapeHtml(String s) {
@@ -194,15 +194,15 @@ public final class EmailTemplates {
     private static String layout(String bodyHtml, String ctaLabel, String ctaUrl) {
         String button = ctaLabel == null ? "" : """
                 <p style="margin:28px 0">
-                  <a href="%s" style="background:#0b7285;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">%s</a>
+                  <a href="%s" style="background:#1B2A4A;color:#fff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:600">%s</a>
                 </p>
                 """.formatted(escapeHtml(ctaUrl), escapeHtml(ctaLabel));
         return """
                 <div style="font-family:Segoe UI,Arial,sans-serif;max-width:560px;margin:0 auto;color:#1f2933;line-height:1.55">
-                  <div style="font-size:18px;font-weight:700;color:#0b7285;margin-bottom:18px">LearnIQ</div>
+                  <div style="font-size:18px;font-weight:800;letter-spacing:2px;margin-bottom:18px"><span style="color:#1B2A4A">SPAIZE</span> <span style="color:#C98A2B">TRANS</span></div>
                   <div style="font-size:14.5px">%s</div>
                   %s
-                  <p style="color:#697786;font-size:12px;margin-top:32px">You're receiving this automatic message from LearnIQ.</p>
+                  <p style="color:#697786;font-size:12px;margin-top:32px">You're receiving this automatic message from Spaize Trans.</p>
                 </div>
                 """.formatted(bodyHtml, button);
     }

@@ -32,7 +32,7 @@ export const PRESENTERS: Presenter[] = [
       'Dr. Nayomal Balasuriya helps executives build the inner foundation that great careers are made of — ownership, emotional intelligence, and the discipline to keep showing up. He has spent two decades coaching senior leaders across South Asia.',
     socials: [
       { kind: 'linkedin', label: 'linkedin.com/in/nayomal-balasuriya', href: 'https://www.linkedin.com/' },
-      { kind: 'email',    label: 'nayomal@learniq.lk',                  href: 'mailto:nayomal@learniq.lk' },
+      { kind: 'email',    label: 'nayomal@spaizetrans.lk',                  href: 'mailto:nayomal@spaizetrans.lk' },
     ],
   },
   {
@@ -64,7 +64,7 @@ export const PRESENTERS: Presenter[] = [
       'Dr. Wasana Maithree blends behavioural science with everyday workplace situations to help leaders communicate with clarity, empathy, and presence — even in conversations they would rather avoid.',
     socials: [
       { kind: 'linkedin', label: 'linkedin.com/in/wasana-maithree', href: 'https://www.linkedin.com/' },
-      { kind: 'email',    label: 'wasana@learniq.lk',                href: 'mailto:wasana@learniq.lk' },
+      { kind: 'email',    label: 'wasana@spaizetrans.lk',                href: 'mailto:wasana@spaizetrans.lk' },
     ],
   },
   {

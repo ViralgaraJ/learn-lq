@@ -92,7 +92,7 @@ class NotificationServiceTest {
         List<BroadcastResponse> out = notificationService.listBroadcasts(null);
 
         assertThat(out).extracting(BroadcastResponse::title)
-                .containsExactly("Later", "Same moment", "Welcome to LearnIQ, Sandaru!");
+                .containsExactly("Later", "Same moment", "Welcome to Spaize Trans, Sandaru!");
         assertThat(out.get(2)).satisfies(w -> {
             assertThat(w.id()).isEqualTo("welcome-" + sandaru.getId());
             assertThat(w.sentAt()).isEqualTo(joined);

@@ -36,6 +36,8 @@ const config: Config = {
         'violet': { DEFAULT: '#9B6CFF', dim: 'rgba(155,108,255,0.15)' },
         'teal': { DEFAULT: '#00DCA0', dim: 'rgba(0,220,160,0.13)' },
         'amber': '#FFB432',
+        // Spaize Trans brand gold (the logo's "TRANS" and swoosh)
+        'gold': { DEFAULT: '#E0A53B', light: '#F5CD72', dark: '#B9822A' },
         'rose': '#FF4778',
         'magenta': { DEFAULT: '#DC50DC', dim: 'rgba(220,80,220,0.08)' },
         // Semantic success
