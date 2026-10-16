@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { signOutUser } from '@/lib/beforeSignOut';
 import {
   BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, LayoutDashboard, LogOut,
-  Mail, Settings, ShieldCheck, TrendingUp, Users,
+  Mail, MessageSquareText, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -14,7 +14,7 @@ import type { Course } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import { Avatar } from '@/components/ui';
 import { LMSLogo } from '@/components/ui/LMSLogo';
-import { accessRequestApi, courseApi } from '@/lib/services';
+import { FEEDBACK_BADGE_EVENT, accessRequestApi, courseApi, feedbackApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -36,6 +36,7 @@ function buildEmployeeNav(courses: Course[]): NavGroup[] {
     { section: 'Learning', items: [
       { href: '/dashboard/employee/series', icon: BookOpen, label: 'My Series' },
       { href: '/dashboard/employee/progress', icon: TrendingUp, label: 'My Progress' },
+      { href: '/dashboard/employee/feedback', icon: MessageSquareText, label: 'My Feedback' },
       { href: '/dashboard/employee/notifications', icon: Bell, label: 'Notifications' },
     ] },
     { section: 'Series', items: courses.map<NavItem>((course) => ({
@@ -55,6 +56,7 @@ const ADMIN_NAV: NavGroup[] = [
     { href: '/dashboard/admin/series', icon: BookOpen, label: 'Series' },
     { href: '/dashboard/admin/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
     { href: '/dashboard/admin/presenters', icon: ShieldCheck, label: 'Presenters' },
+    { href: '/dashboard/admin/feedback', icon: MessageSquareText, label: 'Feedback' },
   ] },
   { section: 'System', items: [
     { href: '/dashboard/admin/analytics', icon: BarChart3, label: 'Analytics' },
@@ -144,10 +146,23 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
     return () => { active = false; };
   }, [role, pathname]);
 
+  // Feedback badge: new feedback for admins, unread replies for employees.
+  const [feedbackBadge, setFeedbackBadge] = useState(0);
+  useEffect(() => {
+    if (role !== 'ADMIN' && role !== 'EMPLOYEE') return;
+    let active = true;
+    const load = () => (role === 'ADMIN' ? feedbackApi.newCount() : feedbackApi.unreadCount())
+      .then((n) => { if (active) setFeedbackBadge(n); }).catch(() => {});
+    load();
+    window.addEventListener(FEEDBACK_BADGE_EVENT, load);
+    return () => { active = false; window.removeEventListener(FEEDBACK_BADGE_EVENT, load); };
+  }, [role, pathname]);
+
   const groups = navForRole(role, courses).map((g) => ({
     ...g,
     items: g.items.map((i) => (
-      i.href === '/dashboard/admin/users' || i.href === '/dashboard/hr/employees' ? { ...i, badge: pending } : i
+      i.href === '/dashboard/admin/feedback' || i.href === '/dashboard/employee/feedback' ? { ...i, badge: feedbackBadge }
+      : i.href === '/dashboard/admin/users' || i.href === '/dashboard/hr/employees' ? { ...i, badge: pending } : i
     )),
   }));
 

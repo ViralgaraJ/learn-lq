@@ -15,6 +15,7 @@ import { cn, parseDate } from '@/lib/utils';
 
 import { SecureVideoPlayer } from './SecureVideoPlayer';
 import { QuizPanel } from './QuizPanel';
+import { SeriesFeedbackCard } from './feedback/SeriesFeedbackCard';
 import {
   courseStartFor, lessonStates, nextLesson, nextStepAfterLesson, timedSections, type LessonState,
 } from './lessonFlow';
@@ -135,6 +136,11 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
 
   const completedCount = eviews.filter((v) => v.done).length;
   const progressPct = eviews.length === 0 ? 0 : Math.round((completedCount / eviews.length) * 100);
+  // Once every lesson is done, feedback moves up under the progress bar.
+  const finished = progress !== null && eviews.length > 0 && completedCount === eviews.length;
+  const feedbackCard = progress !== null && (
+    <SeriesFeedbackCard seriesSlug={course.slug} seriesTitle={course.title} completedLessons={completedCount} />
+  );
 
   return (
     <div className="flex flex-col gap-5 py-1 lg:flex-row">
@@ -148,6 +154,8 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
           </div>
           <ProgressBar value={progressPct} />
         </Card>
+
+        {finished && feedbackCard}
 
         {active && (
           <div ref={playerRef} className="scroll-mt-4">
@@ -189,6 +197,8 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
         )}
 
         <PresenterStrip presenters={presenters} course={course} />
+
+        {!finished && feedbackCard}
       </div>
 
       <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={(id) => openLesson(id, false)} schedule={{ ...course.schedule, startDate: scheduleStart ?? course.schedule.startDate }} />

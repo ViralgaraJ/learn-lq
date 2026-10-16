@@ -186,6 +186,20 @@ public final class EmailTemplates {
         return new Rendered("[Spaize Trans] " + title.replaceAll("[\r\n]+", " "), layout(body, "Open Spaize Trans", link));
     }
 
+    /** An admin's reply to an employee's series feedback. */
+    public static Rendered feedbackReply(String employeeName, String seriesTitle, String reply, String adminName,
+                                         String link) {
+        String first = employeeName == null || employeeName.isBlank() ? "there" : employeeName.trim().split("\\s+")[0];
+        String body = "<h2 style=\"margin:0 0 12px;color:#1f2933\">You have a reply to your feedback</h2>"
+                + "<p style=\"margin:0 0 14px\">Hi " + escapeHtml(first) + ", thank you for your feedback on <b>"
+                + escapeHtml(seriesTitle) + "</b>. Here is the reply:</p>"
+                + "<div style=\"border-left:3px solid #C98A2B;background:#f7f5ef;padding:12px 16px;border-radius:6px\">"
+                + linkify(escapeHtml(reply)).replace("\n", "<br>") + "</div>"
+                + "<p style=\"color:#697786;font-size:13px;margin-top:14px\">— " + escapeHtml(adminName) + "</p>";
+        return new Rendered("Reply to your feedback on " + seriesTitle.replaceAll("[\r\n]+", " "),
+                layout(body, "View your feedback", link));
+    }
+
     public static String escapeHtml(String s) {
         return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
                 .replace("\"", "&quot;").replace("'", "&#39;");
