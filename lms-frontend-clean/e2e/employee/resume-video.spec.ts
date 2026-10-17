@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { apiLogin, USERS, type Session } from '../support/api';
 import { login } from '../support/auth';
+import { sql } from '../support/stack';
 
 // Plays the seeded 20-second sample videos, so like lesson-flow it needs Google Chrome
 // (E2E_CHROMIUM). Each case stops partway, leaves in a different way, and comes back.
@@ -27,7 +28,7 @@ async function watchFor(page: Page, seconds: number): Promise<number> {
 /** Back on the course: the player says where it resumed, and starts there. */
 async function expectResumedNear(page: Page, stoppedAt: number) {
   await page.goto(COURSE_URL);
-  await expect(page.getByRole('status').filter({ hasText: 'Resumed from' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('status').filter({ hasText: 'Resumed at' })).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => currentTime(page), { timeout: 20_000 }).toBeGreaterThan(0);
   const at = await currentTime(page);
   // The server keeps whole seconds; allow for the time between reading and leaving.
@@ -59,6 +60,8 @@ test.describe('Resume a lesson video', () => {
       if (courses.some((c) => c.slug === AI)) { email = u.email; break; }
     }
     expect(email, 'a spare employee with the AI series').toBeTruthy();
+    // The same spare is reused run after run: start each run from the beginning of the video.
+    sql(`DELETE FROM video_progress WHERE user_id = (SELECT id FROM users WHERE email = '${email}');`);
   });
 
   test('EMP-17 closing the tab mid-video: next sign-in picks up where it stopped', async ({ browser }) => {
@@ -96,7 +99,7 @@ test.describe('Resume a lesson video', () => {
     await expectResumedNear(page, stoppedAt);
     await page.getByRole('button', { name: 'Start over' }).click();
     await expect.poll(() => currentTime(page)).toBeLessThan(1);
-    await expect(page.getByRole('status').filter({ hasText: 'Resumed from' })).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: 'Resumed at' })).toBeHidden();
     await ctx.close();
   });
 });

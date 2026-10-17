@@ -81,6 +81,6 @@ test.describe('Progress, notifications and profile', () => {
     await expect(page.getByText(/current password/i).last()).toBeVisible();
     // Still signed in with the original password.
     await page.goto('/dashboard/employee/series');
-    await expect(page).toHaveURL(/\/dashboard\/employee\/courses$/);
+    await expect(page).toHaveURL(/\/dashboard\/employee\/series$/);
   });
 });

@@ -233,6 +233,6 @@ export const config = {
   matcher: [
     '/dashboard/:path*',
     '/api/backend/:path*',
-    '/((?!auth|api|_next/static|_next/image|favicon.ico|public).*)',
+    '/((?!auth|api|_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|public).*)',
   ],
 };

@@ -23,7 +23,22 @@ function SignOutWithReason() {
   const reason = params.get('reason') ?? 'EXPIRED';
 
   useEffect(() => {
-    signOut({ callbackUrl: `/auth/login?reason=${encodeURIComponent(reason)}` });
+    const target = `/auth/login?reason=${encodeURIComponent(reason)}`;
+    (async () => {
+      // After the browser was closed its NextAuth CSRF cookie is gone, and the session and
+      // CSRF requests racing on this page can each set a new one. A sign-out sent with the
+      // other token is refused (NextAuth's own "Are you sure?" page), so try again once the
+      // cookie has settled, and always land on our sign-in page.
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          const res = await signOut({ redirect: false, callbackUrl: target });
+          if (!res?.url?.includes('csrf=true')) break;
+        } catch {
+          /* network hiccup: try again */
+        }
+      }
+      window.location.replace(target);
+    })();
   }, [reason]);
 
   return <SigningOut />;

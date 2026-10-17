@@ -108,7 +108,7 @@ test.describe('Role pages', () => {
       await login(page, email);
       // An employee's home redirects on to the course with their next lesson; read the
       // menu once that page has settled.
-      if (email === USERS.sarah) await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
+      if (email === USERS.sarah) await expect(page).toHaveURL(/\/dashboard\/employee\/series\/[^/]+$/);
       await page.waitForLoadState();
       const nav = page.getByRole('navigation').first();
       const hrefs = await nav.getByRole('link').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).getAttribute('href') ?? ''));
@@ -122,7 +122,7 @@ test.describe('Role pages', () => {
         const courses: unknown[] = await (await (await apiLogin(USERS.sarah, 'e2e-rbac008')).api.get('/courses')).json();
         // The sidebar's course list loads after the page; wait for it rather than reading it once.
         await expect.poll(async () => (await nav.getByRole('link').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? '')))
-          .filter((h) => /\/dashboard\/employee\/courses\/[^/]+$/.test(h)).length).toBe(courses.length);
+          .filter((h) => /\/dashboard\/employee\/series\/[^/]+$/.test(h)).length).toBe(courses.length);
       }
       await expect(page.getByTitle('View profile').first()).toBeVisible();
       await ctx.close();
@@ -289,8 +289,13 @@ test.describe('Admin user management limits', () => {
 
     await login(page, USERS.admin);
     const drawer = await openUser(page, email);
-    const roleSelect = drawer.locator('label', { hasText: /^Role$/ }).locator('xpath=..').locator('select');
-    await roleSelect.selectOption('EMPLOYEE');
+    // Role is a custom Select: a hidden native <select> plus the visible combobox (the last).
+    const roleSelect = drawer.locator('label', { hasText: /^Role$/ }).locator('xpath=../..').getByRole('combobox').last();
+    await expect(async () => {
+      await roleSelect.click();
+      await page.getByRole('option', { name: 'Employee', exact: true }).click({ timeout: 2_000 });
+      await expect(roleSelect).toHaveText(/Employee/, { timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
     await drawer.getByRole('button', { name: 'Save changes' }).click();
     await expect.poll(async () => (await (await admin.api.get('/users')).json()).find((u: User) => u.id === created.id).role).toBe('EMPLOYEE');
 

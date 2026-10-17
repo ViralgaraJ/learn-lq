@@ -354,6 +354,9 @@ export function HlsPlayer({
     // Signing out revokes the token, so save before it happens.
     const unregister = beforeSignOut(() => beat(true));
     return () => {
+      // Leaving for another page in the app unmounts the player without a pagehide: save
+      // where they are, or the next visit resumes at the last heartbeat instead.
+      beat(true);
       window.clearInterval(id);
       video.removeEventListener('playing', onPlaying);
       video.removeEventListener('pause', onPause);
@@ -377,7 +380,7 @@ export function HlsPlayer({
           </span>
         )}
         {resumedAt > 0 && (
-          <span className="inline-flex flex-shrink-0 items-center gap-2 text-[11px] font-bold text-text3">
+          <span role="status" className="inline-flex flex-shrink-0 items-center gap-2 text-[11px] font-bold text-text3">
             <span>Resumed at {clock(resumedAt)}</span>
             <button
               type="button"

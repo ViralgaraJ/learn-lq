@@ -17,7 +17,7 @@ const video = (page: Page) => page.locator('main video');
 
 async function signIn(page: Page, emp: NewEmployee) {
   await submitLogin(page, emp.email, emp.password);
-  await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
+  await expect(page).toHaveURL(/\/dashboard\/employee\/series\/[^/]+$/);
 }
 
 /** Presses play and lets the lesson run for about `seconds`. */
@@ -61,7 +61,7 @@ test.describe('Continue where you left off', () => {
   test('RES-01 signing out mid-video and back in reopens the lesson where it stopped', async ({ page }) => {
     const { emp, first } = await newLearner('resume-signout');
     await signIn(page, emp);
-    await expect(page).toHaveURL(new RegExp(`/courses/${first.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/series/${first.slug}$`));
     await expect(page.getByText(first.sections[0].title).first()).toBeVisible();
 
     await watchFor(page, 8);
@@ -70,7 +70,7 @@ test.describe('Continue where you left off', () => {
     await expect(page).toHaveURL(/\/auth\/login/);
 
     await signIn(page, emp);
-    await expect(page).toHaveURL(new RegExp(`/courses/${first.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/series/${first.slug}$`));
     const at = await openedAt(page);
     expect(at, 'opens near where it stopped').toBeGreaterThanOrEqual(6);
     await expect(page.getByText(/Resumed at 0:0\d/)).toBeVisible();
@@ -110,7 +110,7 @@ test.describe('Continue where you left off', () => {
     await expect(page).toHaveURL(/\/auth\/login/);
 
     await signIn(page, emp);
-    await expect(page).toHaveURL(new RegExp(`/courses/${first.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/series/${first.slug}$`));
     if (lesson1HasQuiz) {
       // The video is done but its quiz isn't: that's the next step, so the quiz is open.
       await expect(page.getByText(first.sections[0].title).first()).toBeVisible();

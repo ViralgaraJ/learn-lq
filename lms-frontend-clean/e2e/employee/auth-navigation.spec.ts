@@ -15,7 +15,7 @@ test.describe('Sign-in and navigation', () => {
 
   test('EMP-02 an employee lands on their current series after signing in', async ({ page }) => {
     await login(page, USERS.sarah);
-    await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[a-z-]+$/);
+    await expect(page).toHaveURL(/\/dashboard\/employee\/series\/[a-z-]+$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 

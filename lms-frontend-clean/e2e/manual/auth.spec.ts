@@ -53,7 +53,7 @@ test.describe('Sign-in', () => {
   test('AUTH-001 an employee signs in and lands on their current series', async ({ page }) => {
     await submitLogin(page, USERS.sarah);
     await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
-    await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
+    await expect(page).toHaveURL(/\/dashboard\/employee\/series\/[^/]+$/);
     const nav = page.getByRole('navigation').first();
     for (const item of ['My Series', 'My Progress', 'Notifications']) {
       await expect(nav.getByRole('link', { name: item })).toBeVisible();
@@ -81,7 +81,7 @@ test.describe('Sign-in', () => {
   test('AUTH-004 the email is not case-sensitive', async ({ page }) => {
     await submitLogin(page, USERS.sarah.toUpperCase());
     await acceptDeviceLimit(page); // Sarah is signed in elsewhere: confirm signing that device out
-    await expect(page).toHaveURL(/\/dashboard\/employee\/courses\//);
+    await expect(page).toHaveURL(/\/dashboard\/employee\/series\//);
   });
 
   test('AUTH-005 an unregistered email is refused with the generic message', async ({ page }) => {
@@ -133,6 +133,7 @@ test.describe('Sign-in', () => {
     await page.locator('input[type=password]').fill(PASSWORD);
     const button = page.locator('button[type=submit]');
     await button.dblclick();
+    await acceptDeviceLimit(page); // Ravindu may still be signed in from an earlier test
     await expect(page).toHaveURL(/\/dashboard\/employee\//);
     const id = await employeeId(admin, USERS.ravindu);
     expect(await activeSessions(admin, id)).toHaveLength(1);
@@ -206,7 +207,7 @@ test.describe('Staying signed in', () => {
     await expect(page).toHaveURL(/\/dashboard\/employee\/progress/);
     await page.goto('/dashboard/employee/series');
     await page.reload();
-    await expect(page).toHaveURL(/\/dashboard\/employee\/courses/);
+    await expect(page).toHaveURL(/\/dashboard\/employee\/series/);
     await expect(page.locator('main')).not.toContainText('Loading');
   });
 

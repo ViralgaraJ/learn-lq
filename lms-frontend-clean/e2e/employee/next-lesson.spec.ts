@@ -17,7 +17,7 @@ const video = (page: Page) => page.locator('main video');
 
 async function signIn(page: Page, emp: NewEmployee) {
   await submitLogin(page, emp.email, emp.password);
-  await expect(page).toHaveURL(/\/dashboard\/employee\/courses\/[^/]+$/);
+  await expect(page).toHaveURL(/\/dashboard\/employee\/series\/[^/]+$/);
 }
 
 test.describe('Continue with the next lesson', () => {
@@ -43,7 +43,7 @@ test.describe('Continue with the next lesson', () => {
     const lesson1HasQuiz = quizzes.some((q) => q.sectionId === first.sections[0].id);
 
     await signIn(page, emp);
-    await expect(page).toHaveURL(new RegExp(`/courses/${first.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/series/${first.slug}$`));
     await expect(page.getByText(first.sections[0].title).first()).toBeVisible();
 
     await expect.poll(() => video(page).evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 20_000 }).toBeGreaterThan(0);
@@ -54,7 +54,7 @@ test.describe('Continue with the next lesson', () => {
     await expect(page).toHaveURL(/\/auth\/login/);
 
     await signIn(page, emp);
-    await expect(page).toHaveURL(new RegExp(`/courses/${first.slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/series/${first.slug}$`));
     if (lesson1HasQuiz) {
       // The video is done but its quiz isn't: that's the next step, so the quiz is open.
       await expect(page.getByText(first.sections[0].title).first()).toBeVisible();
