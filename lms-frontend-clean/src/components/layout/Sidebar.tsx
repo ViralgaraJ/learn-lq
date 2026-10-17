@@ -250,18 +250,6 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
         ))}
       </nav>
 
-      {/* Help & support: a footer row like Sign Out below, for employees and HR (admins set the details). */}
-      {role !== 'ADMIN' && (
-        <button
-          type="button"
-          onClick={() => { onNavigate?.(); openSupport(); }}
-          className="relative z-10 flex items-center gap-2 border-t border-border px-5 py-3 text-[12px] font-bold uppercase tracking-wider text-teal/70 transition-colors hover:bg-teal/[0.06] hover:text-teal"
-        >
-          <LifeBuoy size={15} />
-          Help &amp; Support
-        </button>
-      )}
-
       {/* User footer */}
       <Link
         href={PROFILE_HREF[role]}
@@ -276,6 +264,18 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
           {user.email && <div className="truncate text-[10.5px] text-text3">{user.email}</div>}
         </div>
       </Link>
+
+      {/* Help & support: a footer row between the profile and Sign Out, for employees and HR (admins set the details). */}
+      {role !== 'ADMIN' && (
+        <button
+          type="button"
+          onClick={() => { onNavigate?.(); openSupport(); }}
+          className="relative z-10 flex items-center gap-2 border-t border-border px-5 py-3 text-[12px] font-bold uppercase tracking-wider text-teal/70 transition-colors hover:bg-teal/[0.06] hover:text-teal"
+        >
+          <LifeBuoy size={15} />
+          Help &amp; Support
+        </button>
+      )}
 
       {/* Sign out */}
       <button
