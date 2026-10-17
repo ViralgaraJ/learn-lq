@@ -205,7 +205,8 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
 
       <Card padding="none" className="overflow-hidden">
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <div role="tablist" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
+          {/* Phones: one row that scrolls sideways instead of wrapping. */}
+          <div role="tablist" aria-label="Filter by status" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
             {tabs.map((t) => (
               <button
                 key={t.key}
@@ -213,7 +214,7 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
                 aria-selected={tab === t.key}
                 onClick={() => set({ status: t.key === 'ALL' ? undefined : t.key })}
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-colors',
+                  'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-colors',
                   tab === t.key ? 'border-border2 bg-cyan-dim text-cyan' : 'border-border text-text3 hover:border-border2 hover:text-text2',
                 )}
               >

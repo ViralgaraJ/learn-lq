@@ -52,7 +52,11 @@ export const openSupport = () => window.dispatchEvent(new Event(OPEN_SUPPORT_EVE
  * A mailto: link with the subject and the details support needs already filled in, so
  * the person only has to describe the problem.
  */
-export function supportMailto(email: string, who?: { name?: string | null; email?: string | null; role?: string }): string {
+export function supportMailto(
+  email: string,
+  who?: { name?: string | null; email?: string | null; role?: string },
+  subjectLine?: string,
+): string {
   const lines = [
     'Hello Spaize Trans support,',
     '',
@@ -69,6 +73,6 @@ export function supportMailto(email: string, who?: { name?: string | null; email
     typeof window !== 'undefined' ? `Page: ${window.location.href}` : null,
     `Sent: ${new Date().toLocaleString()}`,
   ].filter((l): l is string => l !== null);
-  const subject = `Support request${who?.name ? ` from ${who.name}` : ''}`;
+  const subject = subjectLine ?? `Support request${who?.name ? ` from ${who.name}` : ''}`;
   return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;
 }

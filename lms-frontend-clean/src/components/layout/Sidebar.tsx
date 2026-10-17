@@ -250,20 +250,15 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
         ))}
       </nav>
 
-      {/* Help & support: employees and HR reach the support team (admins set the details). */}
+      {/* Help & support: a footer row like Sign Out below, for employees and HR (admins set the details). */}
       {role !== 'ADMIN' && (
         <button
           type="button"
           onClick={() => { onNavigate?.(); openSupport(); }}
-          className="relative z-10 mx-2.5 mb-2.5 flex items-center gap-3 rounded-cin border border-teal/25 bg-teal/[0.06] px-3 py-2 text-left text-[13px] font-bold text-teal transition-colors hover:bg-teal/[0.12]"
+          className="relative z-10 flex items-center gap-2 border-t border-border px-5 py-3 text-[12px] font-bold uppercase tracking-wider text-teal/70 transition-colors hover:bg-teal/[0.06] hover:text-teal"
         >
-          <span className="flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-[9px] border border-teal/25 bg-teal/10">
-            <LifeBuoy size={14} strokeWidth={2.2} />
-          </span>
-          <span className="min-w-0">
-            <span className="block">Help &amp; support</span>
-            <span className="block truncate text-[10.5px] font-semibold text-text3">Hotline and email</span>
-          </span>
+          <LifeBuoy size={15} />
+          Help &amp; Support
         </button>
       )}
 

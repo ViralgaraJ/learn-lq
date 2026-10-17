@@ -32,7 +32,7 @@ test.describe('Support contact', () => {
     expect((await anon.get('/auth/support-contact')).status()).toBe(204);
 
     await login(page, USERS.sarah);
-    await page.getByRole('button', { name: /Help & support/ }).first().click();
+    await page.getByRole('button', { name: /Help & support/i }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Help & support' });
     await expect(dialog).toContainText('Please contact your HR team for help.');
   });
@@ -65,7 +65,7 @@ test.describe('Support contact', () => {
 
   test('SUP-03 an employee opens it from the sidebar, with call and email ready to go', async ({ page }) => {
     await login(page, USERS.sarah);
-    await page.getByRole('button', { name: /Help & support/ }).first().click();
+    await page.getByRole('button', { name: /Help & support/i }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Help & support' });
     await expect(dialog.getByRole('link', { name: 'Call now' })).toHaveAttribute('href', 'tel:+94112345678');
     await expect(dialog).toContainText('Mon–Fri, 8:30 AM – 5:30 PM');
@@ -89,9 +89,13 @@ test.describe('Support contact', () => {
 
   test('SUP-05 the sign-in page shows it only while the admin allows it', async ({ page }) => {
     await page.goto('/auth/login');
-    const help = page.getByRole('region', { name: 'Need help signing in?' });
-    await expect(help.getByRole('link', { name: PHONE })).toHaveAttribute('href', 'tel:+94112345678');
-    await expect(help.getByRole('link', { name: EMAIL })).toBeVisible();
+    const help = page.getByRole('button', { name: 'Contact support' });
+    await help.click();
+    const dialog = page.getByRole('dialog', { name: 'Help signing in' });
+    await expect(dialog.getByRole('link', { name: 'Call now' })).toHaveAttribute('href', 'tel:+94112345678');
+    const mail = await dialog.getByRole('link', { name: 'Send email' }).getAttribute('href');
+    expect(new URLSearchParams(mail!.split('?')[1]).get('subject')).toBe('Help signing in');
+    await page.keyboard.press('Escape');
 
     const current = await (await admin.api.get('/support/contact/settings')).json();
     const c = current.contact;

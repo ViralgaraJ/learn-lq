@@ -181,7 +181,8 @@ export function HRActivityClient({ initialSummary, initialPage, companies }: {
 
       <Card padding="none" className="overflow-hidden">
         <div className="space-y-3 border-b border-border px-5 py-4">
-          <div role="tablist" aria-label="Filter by type" className="flex flex-wrap gap-1.5">
+          {/* Phones: one row that scrolls sideways instead of a stack of wrapped chips. */}
+          <div role="tablist" aria-label="Filter by type" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
             <CategoryChip active={!filters.category} label="All" count={summary.last7d}
               onClick={() => set({ category: '', action: '' })} />
             {(Object.keys(CATEGORY) as AuditCategory[]).map((c) => (
@@ -316,7 +317,7 @@ function CategoryChip({ active, label, count, icon: Icon, onClick }: {
       aria-selected={active}
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-colors',
+        'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-[12.5px] font-bold transition-colors',
         active ? 'border-border2 bg-cyan-dim text-cyan' : 'border-border text-text3 hover:border-border2 hover:text-text2',
       )}
     >
@@ -377,9 +378,26 @@ function EntryRow({ entry: e, expanded, isNew, onToggle, onOnlyTarget, onOnlyAct
       </button>
 
       {expanded && (
-        <div id={detailsId} className="space-y-4 px-5 pb-5 pl-[70px]">
+        <div id={detailsId} className="space-y-4 px-4 pb-5 sm:px-5 sm:pl-[70px]">
           {e.changes.length > 0 && (
-            <div className="overflow-x-auto rounded-cin-lg border border-border">
+            <>
+            {/* Phones: each change stacked, so long values wrap instead of running off the card. */}
+            <ul className="divide-y divide-border rounded-cin-lg border border-border sm:hidden">
+              {e.changes.map((c, i) => (
+                <li key={i} className="space-y-1 px-3.5 py-2.5 text-[12.5px]">
+                  <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-text3">{c.field}</p>
+                  <p className="flex gap-2 [overflow-wrap:anywhere]">
+                    <span className="w-12 shrink-0 text-[11px] font-bold text-text3">Before</span>
+                    <span className="min-w-0 font-medium text-rose/90">{c.from ?? <span className="text-text3">—</span>}</span>
+                  </p>
+                  <p className="flex gap-2 [overflow-wrap:anywhere]">
+                    <span className="w-12 shrink-0 text-[11px] font-bold text-text3">After</span>
+                    <span className="min-w-0 font-semibold text-teal">{c.to ?? <span className="text-text3">—</span>}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto rounded-cin-lg border border-border sm:block">
               <table className="w-full min-w-[420px] border-collapse text-[12.5px]">
                 <thead>
                   <tr className="border-b border-border bg-cyan/[0.03] text-left text-[10.5px] font-extrabold uppercase tracking-wider text-text3">
@@ -397,6 +415,7 @@ function EntryRow({ entry: e, expanded, isNew, onToggle, onOnlyTarget, onOnlyAct
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {e.items.length > 0 && <Items items={e.items} />}

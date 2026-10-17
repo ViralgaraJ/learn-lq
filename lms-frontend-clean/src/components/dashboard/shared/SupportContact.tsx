@@ -64,9 +64,11 @@ function ChannelCard({ icon: Icon, tone, title, value, href, action, detail, cop
  * How to reach support: the hotline and the email, each with a one-tap action. Used in
  * the Help & support dialog and as the admin's live preview.
  */
-export function SupportContactDetails({ contact, who }: {
+export function SupportContactDetails({ contact, who, subject }: {
   contact: SupportContact;
   who?: { name?: string | null; email?: string | null; role?: UserRole };
+  /** The email's subject; defaults to "Support request from <name>". */
+  subject?: string;
 }) {
   return (
     <div className="space-y-3">
@@ -77,7 +79,7 @@ export function SupportContactDetails({ contact, who }: {
         )}
         {contact.supportEmail && (
           <ChannelCard icon={Mail} tone="bg-cyan/10 text-cyan" title="Email" value={contact.supportEmail}
-            href={supportMailto(contact.supportEmail, { name: who?.name, email: who?.email, role: who?.role ? ROLE_NAME[who.role] : undefined })}
+            href={supportMailto(contact.supportEmail, { name: who?.name, email: who?.email, role: who?.role ? ROLE_NAME[who.role] : undefined }, subject)}
             action="Send email" detail={contact.emailResponseTime} copyLabel="Copy the support email" />
         )}
       </div>
