@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -19,7 +20,8 @@ export interface ModalProps {
 /**
  * Centred dialog for short forms. Closes on Esc, the close button or a backdrop click,
  * locks page scrolling while open, names itself by its title for screen readers and
- * puts the cursor in the first field.
+ * puts the cursor in the first field. Rendered into <body>, so a parent with a transform or
+ * backdrop blur (the sign-in card) can't shrink it to its own size.
  */
 export function Modal({ title, subtitle, onClose, className, children }: ModalProps) {
   const titleId = useId();
@@ -39,7 +41,7 @@ export function Modal({ title, subtitle, onClose, className, children }: ModalPr
     };
   }, []);
 
-  return (
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
@@ -62,4 +64,5 @@ export function Modal({ title, subtitle, onClose, className, children }: ModalPr
       </div>
     </div>
   );
+  return typeof document === 'undefined' ? dialog : createPortal(dialog, document.body);
 }

@@ -15,14 +15,16 @@ export default async function LoginPage({ searchParams }: { searchParams: { reas
     <AuthShell title="Welcome back" subtitle="Sign in to your account to continue learning">
       <LoginForm reason={reason} errorCode={searchParams.error} oauth={OAUTH_PROVIDERS} />
 
-      <p className="text-center text-sm font-semibold text-text2">
-        Don&apos;t have an account?{' '}
-        <Link href="/auth/register" className="font-extrabold text-cyan hover:underline">
-          Create one
-        </Link>
-      </p>
+      <div className="space-y-2.5">
+        <p className="text-center text-sm font-semibold text-text2">
+          Don&apos;t have an account?{' '}
+          <Link href="/auth/register" className="font-extrabold text-cyan hover:underline">
+            Create one
+          </Link>
+        </p>
 
-      <SignInSupport contact={support} />
+        <SignInSupport contact={support} />
+      </div>
     </AuthShell>
   );
 }

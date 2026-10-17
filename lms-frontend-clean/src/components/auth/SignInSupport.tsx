@@ -1,8 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { LifeBuoy } from 'lucide-react';
-
 import { Modal } from '@/components/ui';
 import { SupportContactDetails } from '@/components/dashboard/shared/SupportContact';
 import { hasSupportContact, type SupportContact } from '@/lib/services/support';
@@ -17,11 +15,12 @@ export function SignInSupport({ contact }: { contact: SupportContact | null | un
   if (!hasSupportContact(contact)) return null;
   return (
     <>
-      <p className="text-center text-[12.5px] font-semibold text-text3">
+      {/* Same type as "Don't have an account? Create one" above it, on one line. */}
+      <p className="text-center text-sm font-semibold text-text2">
         Trouble signing in?{' '}
         <button type="button" onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1 font-extrabold text-cyan hover:underline focus-visible:underline focus-visible:outline-none">
-          <LifeBuoy size={13} /> Contact support
+          className="font-extrabold text-cyan hover:underline focus-visible:underline focus-visible:outline-none">
+          Contact support
         </button>
       </p>
       {open && (
