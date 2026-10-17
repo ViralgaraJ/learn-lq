@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { SessionGuard } from './SessionGuard';
+import { SupportDialogHost } from '@/components/dashboard/shared/SupportContact';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
   return (
     <div className="flex h-screen overflow-hidden text-text supports-[height:100dvh]:h-dvh">
       <SessionGuard />
+      <SupportDialogHost role={role} user={user} />
       {/* Desktop rail */}
       <div className="hidden lg:flex">
         <Sidebar role={role} user={user} />

@@ -40,6 +40,10 @@ export {
   sessionApi, type DeviceSession, type SessionEvent, type SessionLimitMode, type EffectivePolicy, type UserSessions,
   type PlatformSessionPolicy, type CompanySessionPolicy, type CompanySessionPolicyResponse,
 } from './sessions';
+export {
+  supportApi, hasSupportContact, telHref, supportMailto, openSupport, OPEN_SUPPORT_EVENT, SUPPORT_LIMITS,
+  type SupportContact, type SupportContactInput, type SupportContactSettings,
+} from './support';
 export { userApi, type UserApi, type NewUserInput, type UpdateUserInput } from './users';
 export { ApiError } from './http';
 export { USE_HTTP, API_BASE } from './client';

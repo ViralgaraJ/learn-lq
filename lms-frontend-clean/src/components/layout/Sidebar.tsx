@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOutUser } from '@/lib/beforeSignOut';
 import {
-  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LogOut,
+  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LifeBuoy, LogOut,
   Mail, MessageSquareText, Package, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -16,7 +16,7 @@ import { Avatar } from '@/components/ui';
 import { LMSLogo } from '@/components/ui/LMSLogo';
 import {
   AUDIT_BADGE_EVENT, FEEDBACK_BADGE_EVENT, SEATS_EVENT, accessRequestApi, auditApi, auditLastSeen, courseApi, feedbackApi,
-  seatApi,
+  openSupport, seatApi,
 } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -249,6 +249,23 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
           </div>
         ))}
       </nav>
+
+      {/* Help & support: employees and HR reach the support team (admins set the details). */}
+      {role !== 'ADMIN' && (
+        <button
+          type="button"
+          onClick={() => { onNavigate?.(); openSupport(); }}
+          className="relative z-10 mx-2.5 mb-2.5 flex items-center gap-3 rounded-cin border border-teal/25 bg-teal/[0.06] px-3 py-2 text-left text-[13px] font-bold text-teal transition-colors hover:bg-teal/[0.12]"
+        >
+          <span className="flex h-[30px] w-[30px] flex-shrink-0 items-center justify-center rounded-[9px] border border-teal/25 bg-teal/10">
+            <LifeBuoy size={14} strokeWidth={2.2} />
+          </span>
+          <span className="min-w-0">
+            <span className="block">Help &amp; support</span>
+            <span className="block truncate text-[10.5px] font-semibold text-text3">Hotline and email</span>
+          </span>
+        </button>
+      )}
 
       {/* User footer */}
       <Link

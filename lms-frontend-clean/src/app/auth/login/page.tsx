@@ -2,10 +2,15 @@ import Link from 'next/link';
 
 import { AuthShell } from '@/components/auth/AuthShell';
 import { LoginForm } from '@/components/auth/LoginForm';
+import { SignInSupport } from '@/components/auth/SignInSupport';
+import { serverGetOrNull } from '@/lib/server/api';
+import type { SupportContact } from '@/lib/services/support';
 import { OAUTH_PROVIDERS } from '@/lib/auth';
 
-export default function LoginPage({ searchParams }: { searchParams: { reason?: string; error?: string; expired?: string } }) {
+export default async function LoginPage({ searchParams }: { searchParams: { reason?: string; error?: string; expired?: string } }) {
   const reason = searchParams.reason ?? (searchParams.expired ? 'EXPIRED' : undefined);
+  // Nothing (204) unless an admin set a support contact and allowed it here.
+  const support = await serverGetOrNull<SupportContact>('/auth/support-contact');
   return (
     <AuthShell title="Welcome back" subtitle="Sign in to your account to continue learning">
       <LoginForm reason={reason} errorCode={searchParams.error} oauth={OAUTH_PROVIDERS} />
@@ -16,6 +21,8 @@ export default function LoginPage({ searchParams }: { searchParams: { reason?: s
           Create one
         </Link>
       </p>
+
+      <SignInSupport contact={support} />
     </AuthShell>
   );
 }

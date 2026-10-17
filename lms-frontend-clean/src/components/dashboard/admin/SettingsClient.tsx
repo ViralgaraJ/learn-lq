@@ -10,6 +10,7 @@ import {
 
 import { Button, Card, Field, Input, PageHeader, Select } from '@/components/ui';
 import { SessionPolicySettings } from '@/components/dashboard/admin/SessionPolicySettings';
+import { SupportContactSettingsCard } from '@/components/dashboard/admin/SupportContactSettings';
 import { ApiError, settingsApi, type PlatformSettings, type PlatformSettingsInput, type SystemStatus } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -299,6 +300,8 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
           </p>
         )}
       </SectionCard>
+
+      <SupportContactSettingsCard />
 
       <SessionPolicySettings />
 

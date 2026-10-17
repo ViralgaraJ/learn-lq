@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { LogOut, UserCircle2 } from 'lucide-react';
+import { LifeBuoy, LogOut, UserCircle2 } from 'lucide-react';
 import { signOutUser } from '@/lib/beforeSignOut';
 
 import { Avatar } from '@/components/ui';
+import { openSupport } from '@/lib/services';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -82,6 +83,18 @@ export function UserMenu({ name, email, image, role }: UserMenuProps) {
             <UserCircle2 size={16} className="text-cyan" />
             My Profile
           </Link>
+
+          {role !== 'ADMIN' && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setOpen(false); openSupport(); }}
+              className="flex w-full items-center gap-3 rounded-cin px-3 py-2.5 text-[13px] font-bold text-text2 transition-colors hover:bg-cyan-dimmer hover:text-text"
+            >
+              <LifeBuoy size={16} className="text-teal" />
+              Help &amp; support
+            </button>
+          )}
 
           <div className="my-1 h-px bg-border" />
 
