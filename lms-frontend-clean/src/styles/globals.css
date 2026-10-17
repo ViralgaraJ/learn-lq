@@ -164,37 +164,6 @@
     animation: grid-drift 28s linear infinite;
   }
 
-  .aurora-band {
-    position: fixed;
-    left: 0;
-    right: 0;
-    height: 1px;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.45;
-  }
-
-  .ab1 {
-    top: 16%;
-    background: linear-gradient(90deg, transparent 0%, rgba(56, 182, 255, 0.6) 30%, rgba(155, 108, 255, 0.7) 60%, transparent 100%);
-    animation: aurora1 13s ease-in-out infinite alternate;
-    filter: blur(1px);
-  }
-
-  .ab2 {
-    top: 42%;
-    background: linear-gradient(90deg, transparent 5%, rgba(0, 220, 160, 0.45) 40%, rgba(56, 182, 255, 0.55) 70%, transparent 100%);
-    animation: aurora1 19s ease-in-out infinite alternate-reverse;
-    filter: blur(2px);
-  }
-
-  .ab3 {
-    top: 72%;
-    background: linear-gradient(90deg, transparent 10%, rgba(220, 80, 220, 0.35) 45%, rgba(155, 108, 255, 0.5) 75%, transparent 100%);
-    animation: aurora1 22s ease-in-out infinite alternate;
-    filter: blur(2px);
-  }
-
   .stars {
     position: fixed;
     inset: 0;
@@ -264,17 +233,6 @@
 /* ─────────────────────────────────────────────────────────────────────────
    Keyframes
    ───────────────────────────────────────────────────────────────────────── */
-
-@keyframes aurora1 {
-  0% {
-    opacity: 0.28;
-    transform: scaleX(0.94);
-  }
-  100% {
-    opacity: 0.6;
-    transform: scaleX(1.03);
-  }
-}
 
 @keyframes star-pulse {
   0% { opacity: 0.55; }

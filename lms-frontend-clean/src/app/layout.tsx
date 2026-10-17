@@ -26,9 +26,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Cinematic Aurora background effects */}
         <div className="scene" />
         <div className="bg-grid" />
-        <div className="aurora-band ab1" />
-        <div className="aurora-band ab2" />
-        <div className="aurora-band ab3" />
         <div className="stars" />
 
         <SessionProvider>
