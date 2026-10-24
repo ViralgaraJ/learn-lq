@@ -6,7 +6,7 @@ Sign in to the AWS CLI with `aws login --profile learniq-client`; the scripts in
 
 | | |
 |---|---|
-| URL | https://staging.learniq.viralgaraj.com (Elastic IP `13.127.105.141`; temporary name until the client domain, see [Domain](#domain)) |
+| URL | https://staging.spaizetrans.com (Elastic IP `13.127.105.141`; see [Domain](#domain)) |
 | Server | EC2 `learniq-staging` (`i-090a7142e5c7bd2a8`), t3.small, Amazon Linux 2023, 30 GB gp3 (encrypted) |
 | Stack | `docker-compose.yml` in this folder: Postgres 16, backend, frontend, Caddy (HTTPS on 443, redirect on 80) |
 | Images | ECR `learniq-backend`, `learniq-frontend`, tagged with the full commit SHA |
@@ -82,7 +82,7 @@ the demo admin (`admin@company.com`) and HR accounts, or deactivate the accounts
 ### HTTPS
 
 Caddy gets the certificate for the host name in `PUBLIC_URL` (which must be
-`https://staging.learniq.viralgaraj.com`) and renews it by itself. The certificate lives in the
+`https://staging.spaizetrans.com`) and renews it by itself. The certificate lives in the
 `caddy_data` Docker volume. If it can't be issued, `sudo docker compose logs caddy` on the server
 says why; usually port 80 or 443 is closed in the security group, or the DNS A record is wrong.
 
@@ -100,9 +100,9 @@ sudo docker compose logs --tail 100 backend
 
 ## Domain
 
-`staging.learniq.viralgaraj.com` is a temporary name until the client's domain (`spaizetranse.com`) is bought.
-It's an A record → `13.127.105.141` in the `viralgaraj.com` zone at LankaHost (cPanel → **Zone Editor**; not the
-**Subdomains** page, which points the name at the LankaHost server).
+`staging.spaizetrans.com` is an A record → `13.127.105.141` in the Route 53 hosted zone `spaizetrans.com`
+(`Z0256757104MPIPER7OK3`, client account). The domain is registered through LankaHost; its nameservers there point
+at the zone's four `awsdns` servers, so all records (staging, production, email) are managed in Route 53, not LankaHost.
 
 The site's address is `PUBLIC_URL` in Parameter Store (used for NextAuth, CORS, links in emails and Caddy's
 certificate), so the site only works on that one name; opening the bare IP redirects to it. To move to another
@@ -125,7 +125,7 @@ When SES is ready, these parameters (`/learniq/staging/…`) turn it on, followe
 | `MAIL_PORT` | String | `587` |
 | `MAIL_USERNAME` | String | SES SMTP username |
 | `MAIL_PASSWORD` | SecureString | SES SMTP password |
-| `MAIL_FROM` | String | e.g. `LearnIQ <no-reply@spaizetranse.com>` |
+| `MAIL_FROM` | String | e.g. `LearnIQ <no-reply@spaizetrans.com>` |
 | `MAIL_SANDBOX_ALLOW` | String | only used in sandbox mode: comma-separated addresses or `@domains` |
 
 The seeded demo accounts are marked "never email". A `535 Authentication Credentials Invalid` error in
