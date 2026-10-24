@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# Runs ON the staging EC2 host (via SSM Run Command from the "Deploy staging"
-# workflow). Usage: IMAGE_TAG=<commit sha> bash /opt/learniq/deploy.sh
+# Runs ON a LearnIQ EC2 host (via SSM Run Command from the "Deploy staging" or
+# "Deploy production" workflow). Usage: IMAGE_TAG=<commit sha> bash /opt/learniq/deploy.sh
 set -euo pipefail
 cd /opt/learniq
+# staging or production, written by user-data.sh at first boot (older hosts: staging).
+ENVN=$(cat environment 2>/dev/null || echo staging)
 
 REGION=ap-south-1
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 ECR_REGISTRY="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
 : "${IMAGE_TAG:?IMAGE_TAG is required}"
 
-# Secrets and settings live in Parameter Store under /learniq/staging/.
+# Secrets and settings live in Parameter Store under /learniq/<environment>/.
 umask 077
 {
   echo "ECR_REGISTRY=$ECR_REGISTRY"
   echo "IMAGE_TAG=$IMAGE_TAG"
-  aws ssm get-parameters-by-path --region "$REGION" --path /learniq/staging/ --with-decryption \
+  aws ssm get-parameters-by-path --region "$REGION" --path "/learniq/$ENVN/" --with-decryption \
     --query 'Parameters[].[Name,Value]' --output text \
     | awk -F'\t' '{ sub(".*/", "", $1); print $1 "=" $2 }'
 } > .env.new
@@ -24,6 +26,15 @@ PUBLIC_URL=$(grep '^PUBLIC_URL=' .env.new | cut -d= -f2-)
   || { echo "PUBLIC_URL must look like https://learniq.example.com, got: $PUBLIC_URL" >&2; exit 1; }
 echo "SITE_DOMAIN=${BASH_REMATCH[1]}" >> .env.new
 mv .env.new .env
+
+# Extra host names (REDIRECT_FROM, comma-separated, e.g. www.example.com) that
+# Caddy also gets certificates for and redirects to the site.
+mkdir -p caddy
+: > caddy/redirects.caddy
+for h in $(grep '^REDIRECT_FROM=' .env | cut -d= -f2- | tr ',' ' '); do
+  [[ "$h" =~ ^[a-z0-9.-]+$ ]] || { echo "Bad host name in REDIRECT_FROM: $h" >&2; exit 1; }
+  printf '%s {\n\tredir https://{$SITE_DOMAIN}{uri} permanent\n}\n' "$h" >> caddy/redirects.caddy
+done
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY" >/dev/null
 docker compose pull --quiet

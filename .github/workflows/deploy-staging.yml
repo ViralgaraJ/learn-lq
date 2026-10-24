@@ -59,7 +59,7 @@ jobs:
           done
 
       - name: Upload deploy files
-        run: aws s3 cp deploy/staging/ "s3://$OPS_BUCKET/deploy/$IMAGE_TAG/" --recursive --exclude user-data.sh
+        run: aws s3 cp deploy/ec2/ "s3://$OPS_BUCKET/deploy/$IMAGE_TAG/" --recursive --exclude user-data.sh
 
       - name: Run deploy on the staging host
         run: |

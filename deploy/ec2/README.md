@@ -1,8 +1,15 @@
-# Staging runbook
+# Staging and production runbook
 
-Staging runs on one EC2 server in AWS Mumbai (`ap-south-1`), in the client's account
-`517973842310` (Spaize Trans). Every merge to `main` is deployed automatically.
+Staging and production each run on one EC2 server in AWS Mumbai (`ap-south-1`), in the client's account
+`517973842310` (Spaize Trans), from the same files in this folder. Every merge to `main` is deployed to
+staging automatically; production is only deployed by hand (see [Production](#production)).
 Sign in to the AWS CLI with `aws login --profile learniq-client`; the scripts in this folder use that profile.
+
+Each server knows which one it is from `/opt/learniq/environment` (`staging` or `production`, written at first
+boot by `user-data.sh`); `deploy.sh` and `apply-allowlist.sh` then read `/learniq/<environment>/*` from Parameter Store.
+Most of this runbook is written for staging; production works the same way with `production` in the names.
+
+## Staging
 
 | | |
 |---|---|
@@ -14,6 +21,28 @@ Sign in to the AWS CLI with `aws login --profile learniq-client`; the scripts in
 | Videos | S3 `learniq-staging-videos-517973842310` (private, streamed through the backend) |
 | Backups, deploy files | S3 `learniq-staging-ops-517973842310` |
 | GitHub → AWS | OIDC, no stored keys: roles `learniq-github-push` (main branch) and `learniq-github-deploy-staging` (`staging` environment), repo variables `AWS_PUSH_ROLE_ARN`, `AWS_DEPLOY_STAGING_ROLE_ARN` |
+
+## Production
+
+| | |
+|---|---|
+| URL | https://spaizetrans.com (`www.spaizetrans.com` redirects to it; Elastic IP `13.127.236.79`) |
+| Server | EC2 `learniq-production` (`i-063dd7dafb5f1a0b7`), t3.small, Amazon Linux 2023, 30 GB gp3 (encrypted), termination protection on |
+| Secrets, settings | SSM Parameter Store `/learniq/production/*`; also `SEED_ENABLED=false` (no demo data), `REDIRECT_FROM=www.spaizetrans.com`, `ALLOWED_IPS=everyone` |
+| Admin sign-in | `admin@spaizetrans.com`; password in SecureString `/learniq/production-logins/ADMIN_PASSWORD` (outside `/learniq/production/`, so it never goes into `.env`) |
+| Videos | S3 `learniq-production-videos-517973842310` |
+| Backups, deploy files | S3 `learniq-production-ops-517973842310` (nightly backup at 19:30 UTC, kept 14 days) |
+| Security group | `sg-0d96cb659578c0231` (80/443 open) |
+| GitHub → AWS | role `learniq-github-deploy-production`, trusted only for jobs in the `production` environment, which only allows the `main` branch; repo variable `AWS_DEPLOY_PRODUCTION_ROLE_ARN` |
+| Alarms | `learniq-production-site-down`, `-server-unresponsive`, `-host-failed` (same as staging, metric namespace `LearnIQ/Production`) |
+
+To deploy: check the commit on staging first, then GitHub → **Actions** → **Deploy production** → **Run workflow**
+on `main`. Leave **image_tag** empty to deploy the latest commit on `main`, or paste a full commit SHA (also how
+to roll back). The workflow runs `deploy.sh` on the server and then checks `https://spaizetrans.com/auth/login`
+from outside.
+
+Production started on 2026-10-24 from a copy of staging's content (series, lessons, videos, quizzes, presenters,
+settings) with all demo companies, users and progress removed; only the admin account was kept.
 
 ## How a deploy happens
 
@@ -179,8 +208,9 @@ paid plan with $100 of AWS credits, which are used first.
 ## Rebuilding the server from scratch
 
 The AWS setup is scripted in `D:\LearnIQ-CICD-scripts\client\` (kept outside the repo; an admin runs them):
-`01-foundation.sh` (CloudTrail, GitHub OIDC, ECR) and `02-staging.sh` (buckets, IAM roles, security group,
-Elastic IP, secrets, server, alarms). Both are safe to re-run. `02-staging.sh` launches a t3.small from the latest
+`01-foundation.sh` (CloudTrail, GitHub OIDC, ECR), `02-staging.sh` (buckets, IAM roles, security group,
+Elastic IP, secrets, server, alarms) and `03-production.sh` (the same for production, plus the Route 53 records and
+the GitHub `production` environment). All are safe to re-run. `02-staging.sh` launches a t3.small from the latest
 Amazon Linux 2023 AMI with `user-data.sh` (Docker, Compose, 2 GB swap, backup and site-check cron jobs), instance
 profile `learniq-staging-ec2`, IMDSv2 with hop limit 2, and tags `Name=learniq-staging`, `project=learniq`,
 `environment=staging`, then attaches the Elastic IP. After that, run **Deploy staging** by hand. A new server starts
