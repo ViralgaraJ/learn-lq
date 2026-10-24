@@ -1,4 +1,4 @@
-# Staging stack on the single EC2 host (ap-south-1, Mumbai). Same shape as the
+# LearnIQ stack on a single EC2 host (ap-south-1, Mumbai), for staging and production. Same shape as the
 # root docker-compose.yml, but images come from ECR (tagged with the commit SHA)
 # and secrets come from /opt/learniq/.env, which deploy.sh writes from SSM
 # Parameter Store. Only Caddy is reachable from outside (ports 80/443): it serves
@@ -37,7 +37,8 @@ services:
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
       FRONTEND_URL: ${PUBLIC_URL:?}
       CORS_ORIGINS: ${PUBLIC_URL}
-      SEED_ENABLED: "true"
+      # Demo data on an empty database: staging only (production sets SEED_ENABLED=false).
+      SEED_ENABLED: ${SEED_ENABLED:-true}
       # Email goes out through AWS SES over SMTP. The MAIL_* values come from
       # Parameter Store; without MAIL_ENABLED=true there, nothing is sent.
       # live = every real user is emailed (demo accounts never are). Set

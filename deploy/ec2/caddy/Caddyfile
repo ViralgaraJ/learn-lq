@@ -1,8 +1,11 @@
-# Staging front door. Caddy gets and renews the Let's Encrypt certificate for
-# SITE_DOMAIN by itself, which needs ports 80 and 443 open to everyone in the
-# security group. Access is limited here instead: only the IPs in
+# Front door for staging and production. Caddy gets and renews the Let's Encrypt
+# certificate for SITE_DOMAIN by itself, which needs ports 80 and 443 open to everyone
+# in the security group. Access is limited here instead: only the IPs in
 # allowlist.caddy (written by apply-allowlist.sh from Parameter Store) get the
-# site, everyone else gets a 403.
+# site, everyone else gets a 403. Production allows everyone (ALLOWED_IPS=everyone).
+
+# Extra names such as www that redirect to the site (written by deploy.sh; may be empty).
+import redirects.caddy
 
 {$SITE_DOMAIN} {
 	# Defines @allowed.
@@ -12,7 +15,7 @@
 		reverse_proxy 127.0.0.1:3000
 	}
 	handle {
-		respond "This staging site only accepts allow-listed IP addresses." 403
+		respond "This site only accepts allow-listed IP addresses." 403
 	}
 }
 
