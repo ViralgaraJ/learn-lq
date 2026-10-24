@@ -140,11 +140,25 @@ name: add its A record → `13.127.105.141`, set `/learniq/staging/PUBLIC_URL` t
 
 ## Email (AWS SES)
 
-Email is **off** (`MAIL_ENABLED=false`): SES isn't set up in this account yet. It needs a verified sending domain
-(the client domain) and SES production access, requested from AWS. Until then nothing is sent; the email log
-in Admin → Email alerts shows messages as not sent.
+Email goes out through Amazon SES in Mumbai as `Spaize Trans <no-reply@spaizetrans.com>`. The domain
+`spaizetrans.com` is a verified SES identity with DKIM (3 CNAMEs `*._domainkey`), a custom MAIL FROM domain
+`mail.spaizetrans.com` (MX + SPF TXT) and DMARC `p=none` (`_dmarc` TXT), all in the Route 53 zone. The SES
+account-level suppression list is on for bounces and complaints.
 
-When SES is ready, these parameters (`/learniq/staging/…`) turn it on, followed by a manual **Deploy staging**:
+| | Staging | Production |
+|---|---|---|
+| `MAIL_ENABLED` | `true` | `false` until AWS grants SES production access, then `true` |
+| `MAIL_MODE` | `sandbox`: only `MAIL_SANDBOX_ALLOW` (`viralgaraj@gmail.com,@spaizetrans.com`) is emailed | `live` |
+| SMTP user | IAM user `learniq-staging-ses-smtp` | IAM user `learniq-production-ses-smtp` |
+
+Each SMTP user may only call `ses:SendRawEmail` with a `@spaizetrans.com` sender. Its access key is turned into the
+SMTP password (`MAIL_PASSWORD`, SecureString); to rotate, create a new key for that user, store the new
+`MAIL_USERNAME`/`MAIL_PASSWORD`, redeploy, then delete the old key.
+
+While the account is in the SES sandbox (200 emails/day, 1/second), SES only delivers to verified addresses and
+domains. SES production access was requested on 2026-10-24 (contacts viralgaraj@gmail.com, gprstex@gmail.com).
+
+Any change to these parameters (`/learniq/<environment>/…`) needs a manual **Deploy staging** / **Deploy production**:
 
 | Parameter | Type | Value |
 |---|---|---|
