@@ -87,6 +87,10 @@ app:
     #           @domains) is emailed; everyone else is recorded as suppressed.
     mode: ${MAIL_MODE:live}
     sandbox-allow: ${MAIL_SANDBOX_ALLOW:}
+    # Write one-time links (invite, password reset, email change) to the log when their
+    # email isn't sent. Local development and e2e tests only: anyone who can read the
+    # log could use the link. Never turn this on in staging or production.
+    log-links: ${MAIL_LOG_LINKS:false}
     # Outbox delivery: rate limit (Gmail allows ~20/min, ~500/day on a normal account),
     # poll interval, and how long sent/suppressed emails are kept in the log.
     max-per-minute: ${MAIL_MAX_PER_MINUTE:30}

@@ -26,12 +26,15 @@ public class EmailService {
     private final EmailOutboxRepository outbox;
     private final UserRepository userRepository;
     private final String frontendUrl;
+    private final boolean logLinks;
 
     public EmailService(MailPolicy policy, EmailOutboxRepository outbox, UserRepository userRepository,
-                        @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl) {
+                        @Value("${app.frontend-url:http://localhost:3000}") String frontendUrl,
+                        @Value("${app.mail.log-links:false}") boolean logLinks) {
         this.policy = policy;
         this.outbox = outbox;
         this.userRepository = userRepository;
+        this.logLinks = logLinks;
         this.frontendUrl = frontendUrl.endsWith("/")
                 ? frontendUrl.substring(0, frontendUrl.length() - 1)
                 : frontendUrl;
@@ -179,7 +182,7 @@ public class EmailService {
      * Writes the email to the outbox, joining the caller's transaction when there is one:
      * if the change that caused the email rolls back, the email is never sent.
      * {@code link} marks a sensitive email (one-time link): its body is erased once
-     * final and the link is only ever logged outside production.
+     * final and the link is only logged when app.mail.log-links is on (local dev, e2e).
      */
     private Outcome enqueue(String to, String subject, String html, String kind, String link) {
         String recipient = to == null ? "" : to.trim();
@@ -214,8 +217,9 @@ public class EmailService {
             log.info("Queued {} email to {}", kind, recipient);
             return Outcome.QUEUED;
         }
-        // One-time links are only ever logged outside production, so local testing still works.
-        boolean logLink = link != null && mode != MailPolicy.Mode.LIVE;
+        // A logged one-time link works for whoever reads the log, so it's only logged when
+        // app.mail.log-links is on (local development and e2e tests).
+        boolean logLink = link != null && logLinks;
         log.info("[suppressed: {}] {} email to {}{}", reason, kind, recipient, logLink ? ". Link: " + link : "");
         return Outcome.SUPPRESSED;
     }
