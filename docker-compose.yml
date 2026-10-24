@@ -50,7 +50,7 @@ services:
       CORS_ORIGINS: http://localhost:3000
       SEED_ENABLED: "true"
       # Email (invite + password reset). Fill MAIL_* in custom/.env and set
-      # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged.
+      # MAIL_ENABLED=true to deliver over SMTP; otherwise links are logged (MAIL_LOG_LINKS).
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       # Shared secret for frontend-server-to-backend calls (single sign-on). Must match the frontend's.
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-docker-dev-internal-key-change-me}
@@ -59,6 +59,8 @@ services:
       # (comma-separated addresses or @domains) is emailed. Demo accounts never are.
       MAIL_MODE: ${MAIL_MODE:-live}
       MAIL_SANDBOX_ALLOW: ${MAIL_SANDBOX_ALLOW:-}
+      # Local development only: write invite / reset links to the backend log when not emailed.
+      MAIL_LOG_LINKS: ${MAIL_LOG_LINKS:-true}
       MAIL_MAX_PER_MINUTE: ${MAIL_MAX_PER_MINUTE:-30}
       # Daily overdue/reminder emails: switched on/off and timed in Admin → Email
       # alerts. This only applies until an admin sets it there.

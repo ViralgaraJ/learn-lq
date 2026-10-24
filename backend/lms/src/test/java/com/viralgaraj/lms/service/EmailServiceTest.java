@@ -8,8 +8,11 @@ import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.repository.EmailOutboxRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mail.javamail.JavaMailSender;
 
 import java.util.Optional;
@@ -23,6 +26,7 @@ import static org.mockito.Mockito.when;
 
 /** EmailService decides who may be emailed and queues to the outbox; it never talks to SMTP. */
 @SuppressWarnings("unchecked")
+@ExtendWith(OutputCaptureExtension.class)
 class EmailServiceTest {
 
     private final Company acme = Fixtures.company("Acme");
@@ -31,10 +35,15 @@ class EmailServiceTest {
     private final UserRepository users = mock(UserRepository.class);
 
     private EmailService service(boolean enabled, String mode, String allow, boolean smtp) {
+        return service(enabled, mode, allow, smtp, false);
+    }
+
+    private EmailService service(boolean enabled, String mode, String allow, boolean smtp, boolean logLinks) {
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(smtp ? mock(JavaMailSender.class) : null);
         when(users.findByEmailIgnoreCase(anyString())).thenReturn(Optional.empty());
-        return new EmailService(new MailPolicy(provider, enabled, mode, allow), outbox, users, "http://localhost:3000/");
+        return new EmailService(new MailPolicy(provider, enabled, mode, allow), outbox, users,
+                "http://localhost:3000/", logLinks);
     }
 
     private EmailOutbox saved() {
@@ -102,6 +111,21 @@ class EmailServiceTest {
         assertThat(o.getStatus()).isEqualTo(EmailOutbox.Status.QUEUED);
         assertThat(o.isSensitive()).isTrue();
         assertThat(o.getHtml()).contains("http://localhost:3000/auth/reset-password?token=tok");
+    }
+
+    @Test
+    void suppressedOneTimeLinksAreNotLoggedByDefault(CapturedOutput output) {
+        // Email off (production before SES) and sandbox (staging) both suppress these emails.
+        service(false, "live", "", true).sendPasswordReset(user, "secret-off");
+        service(true, "sandbox", "", true).sendInvite(user, "secret-sandbox");
+        assertThat(output).contains("password reset email to " + user.getEmail());
+        assertThat(output).doesNotContain("secret-off").doesNotContain("secret-sandbox").doesNotContain("Link:");
+    }
+
+    @Test
+    void suppressedOneTimeLinksAreLoggedWhenLogLinksIsOn(CapturedOutput output) {
+        service(false, "live", "", true, true).sendPasswordReset(user, "dev-token");
+        assertThat(output).contains("Link: http://localhost:3000/auth/reset-password?token=dev-token");
     }
 
     @Test

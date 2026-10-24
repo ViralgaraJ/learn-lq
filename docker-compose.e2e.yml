@@ -53,9 +53,10 @@ services:
       # Every test signs in from the same address; the per-address limit (50) would
       # otherwise pause all sign-ins part-way through the suite. Per-account limits stay.
       APP_LOGIN_MAXFAILURESPERCLIENT: "1000"
-      # sandbox: invite / reset links are written to the backend log, where tests read them.
+      # Invite / reset links are written to the backend log, where tests read them.
       MAIL_MODE: sandbox
       MAIL_ENABLED: "false"
+      MAIL_LOG_LINKS: "true"
       DEADLINE_EMAILS_ENABLED: "false"
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
       S3_ENDPOINT: http://minio:9000

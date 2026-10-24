@@ -29,7 +29,7 @@ Most of this runbook is written for staging; production works the same way with 
 | URL | https://spaizetrans.com (`www.spaizetrans.com` redirects to it; Elastic IP `13.127.236.79`) |
 | Server | EC2 `learniq-production` (`i-063dd7dafb5f1a0b7`), t3.small, Amazon Linux 2023, 30 GB gp3 (encrypted), termination protection on |
 | Secrets, settings | SSM Parameter Store `/learniq/production/*`; also `SEED_ENABLED=false` (no demo data), `REDIRECT_FROM=www.spaizetrans.com`, `ALLOWED_IPS=everyone` |
-| Admin sign-in | `admin@spaizetrans.com`; password in SecureString `/learniq/production-logins/ADMIN_PASSWORD` (outside `/learniq/production/`, so it never goes into `.env`) |
+| Admin sign-in | `admin@spaizetrans.com`; the password was changed in the app on 2026-10-24 and is kept by the owner (not stored in AWS) |
 | Videos | S3 `learniq-production-videos-517973842310` |
 | Backups, deploy files | S3 `learniq-production-ops-517973842310` (nightly backup at 19:30 UTC, kept 14 days) |
 | Security group | `sg-0d96cb659578c0231` (80/443 open) |
