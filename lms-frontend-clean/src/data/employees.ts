@@ -21,6 +21,11 @@ export interface EmployeeRecord {
   joinedAt: string; // ISO date
   /** HR-set start of the employee's release schedule (ISO date); falls back to joinedAt. */
   programStartDate?: string;
+  /**
+   * When each series open to the employee started (ISO date), by slug, from the server. A
+   * series missing from it opens once the one before it is finished.
+   */
+  seriesStarts?: Record<string, string>;
   /** Overall standing computed by the backend (present on roster responses). */
   summary?: { overallPercent: number; totalOverdue: number; status: EmployeeSummary['status'] };
   /** Section count completed per course slug. */
@@ -184,11 +189,17 @@ export interface EmployeeCourseProgress {
 }
 
 /**
- * When this employee's release schedule for {@code course} starts: their program start
- * (else join date) plus one week per phase after the first. The same anchor the backend
- * uses to unlock lessons and send overdue notifications and emails (DripCalculator).
+ * When this employee's release schedule for {@code course} starts: their program start for
+ * the first series, else the day they finished the series before it; null while that series
+ * is unfinished. The same anchor the backend uses to unlock lessons and send overdue
+ * notifications and emails (ProgressCalculationService.seriesStart). Without the server's
+ * dates (local demo data) it falls back to one week per phase after the program start.
  */
-export function employeeCourseStart(employee: Pick<EmployeeRecord, 'programStartDate' | 'joinedAt'>, course: Pick<Course, 'phase'>): string {
+export function employeeCourseStart(
+  employee: Pick<EmployeeRecord, 'programStartDate' | 'joinedAt' | 'seriesStarts'>,
+  course: Pick<Course, 'slug' | 'phase'>,
+): string | null {
+  if (employee.seriesStarts) return employee.seriesStarts[course.slug] ?? null;
   const base = employee.programStartDate ?? employee.joinedAt;
   const [y, m, d] = base.slice(0, 10).split('-').map(Number);
   const start = new Date(Date.UTC(y, m - 1, d + (course.phase - 1) * 7));
@@ -201,8 +212,16 @@ function deriveCourseProgress(employee: EmployeeRecord, course: Course, now: Dat
   const percent = total === 0 ? 0 : Math.round((completed / total) * 100);
   // Status is derived against the employee's own release schedule. A section counts
   // as overdue only when its deadline has passed AND the employee hasn't reached
-  // it yet — so keeping up with the releases reads as on-pace.
-  const views = buildSectionViews(course, now, { startDate: employeeCourseStart(employee, course) });
+  // it yet — so keeping up with the releases reads as on-pace. A series that hasn't
+  // opened yet (the one before it is unfinished) is locked, with nothing overdue.
+  const start = employeeCourseStart(employee, course);
+  if (start === null) {
+    return {
+      courseSlug: course.slug, courseTitle: course.title, completed, total, percent, overdueCount: 0,
+      pace: total > 0 && completed === total ? 'complete' : 'locked',
+    };
+  }
+  const views = buildSectionViews(course, now, { startDate: start });
   const overdueCount = views.filter((v, idx) => v.status === 'overdue' && idx >= completed).length;
   const reachedIdx = completed;
   const reachedStatus: SectionStatus | undefined = views[reachedIdx]?.status;

@@ -18,13 +18,6 @@ class DripCalculatorTests {
     private static final LocalDate START = LocalDate.of(2026, 3, 1);
 
     @Test
-    void effectiveStartShiftsBySevenDaysPerPhase() {
-        assertEquals(START, DripCalculator.effectiveStart(START, 1));
-        assertEquals(START.plusDays(7), DripCalculator.effectiveStart(START, 2));
-        assertEquals(START.plusDays(21), DripCalculator.effectiveStart(START, 4));
-    }
-
-    @Test
     void windowsUnlockAndDeadlineByReleaseInterval() {
         // videosPerRelease=2, interval=7: lessons 0,1 unlock at start; 2,3 a week later.
         assertEquals(START, DripCalculator.unlockAt(START, 0, 2, 7));

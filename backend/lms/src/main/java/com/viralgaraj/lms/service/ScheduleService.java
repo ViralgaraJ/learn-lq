@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,6 +28,7 @@ public class ScheduleService {
     private final EmployeeScheduleRepository scheduleRepository;
     private final UserRepository userRepository;
     private final AuditService auditService;
+    private final ProgressCalculationService progressCalculationService;
 
     @Transactional(readOnly = true)
     public List<EmployeeScheduleResponse> list() {
@@ -37,7 +39,7 @@ public class ScheduleService {
                         .stream().map(User::getId).collect(Collectors.toSet());
         return scheduleRepository.findAll().stream()
                 .filter(s -> allowedIds == null || allowedIds.contains(s.getUserId()))
-                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate()))
+                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate(), null))
                 .toList();
     }
 
@@ -45,7 +47,7 @@ public class ScheduleService {
     public EmployeeScheduleResponse getForEmployee(UUID employeeId) {
         assertEmployeeInScope(employeeId);
         return scheduleRepository.findById(employeeId)
-                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate()))
+                .map(this::toResponse)
                 .orElse(null);
     }
 
@@ -75,7 +77,14 @@ public class ScheduleService {
             userRepository.findById(setById).ifPresent(schedule::setSetBy);
         }
         EmployeeSchedule saved = scheduleRepository.save(schedule);
-        return new EmployeeScheduleResponse(saved.getUserId().toString(), saved.getProgramStartDate());
+        return toResponse(saved);
+    }
+
+    private EmployeeScheduleResponse toResponse(EmployeeSchedule schedule) {
+        Map<String, LocalDate> seriesStarts = userRepository.findById(schedule.getUserId())
+                .map(u -> progressCalculationService.prefetch(List.of(u)).openSeriesStarts(u))
+                .orElse(Map.of());
+        return new EmployeeScheduleResponse(schedule.getUserId().toString(), schedule.getProgramStartDate(), seriesStarts);
     }
 
     /** An employee may read only their own schedule; HR only schedules in their own company. */

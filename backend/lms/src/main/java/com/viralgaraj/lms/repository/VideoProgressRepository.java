@@ -21,6 +21,11 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, UU
             + "AND vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED")
     List<Object[]> findCompletedSectionIds(@Param("userIds") java.util.Collection<UUID> userIds);
 
+    /** (userId, sectionId, when) of every lesson video these users have finished; rows without a completion time fall back to their last update. */
+    @Query("SELECT vp.user.id, vp.section.id, COALESCE(vp.completedAt, vp.updatedAt) FROM VideoProgress vp WHERE vp.user.id IN :userIds "
+            + "AND vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED")
+    List<Object[]> findCompletedSectionTimes(@Param("userIds") java.util.Collection<UUID> userIds);
+
     /** (userId, completedAt) of lesson videos these users finished since {@code since}. */
     @Query("SELECT vp.user.id, vp.completedAt FROM VideoProgress vp WHERE vp.user.id IN :userIds "
             + "AND vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED AND vp.completedAt >= :since")

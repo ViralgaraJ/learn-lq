@@ -3,6 +3,7 @@ package com.viralgaraj.lms.dto;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
+import java.util.Map;
 
 /** Employee program-schedule payloads (mirror EmployeeSchedule). */
 public final class ScheduleDtos {
@@ -10,7 +11,12 @@ public final class ScheduleDtos {
     private ScheduleDtos() {
     }
 
-    public record EmployeeScheduleResponse(String employeeId, LocalDate programStartDate) {
+    /**
+     * {@code seriesStarts}: when each series open to the employee started, by slug. A series
+     * missing from it waits on the one before it being finished. Left out of list responses.
+     */
+    public record EmployeeScheduleResponse(String employeeId, LocalDate programStartDate,
+                                           Map<String, LocalDate> seriesStarts) {
     }
 
     public record SetScheduleRequest(@NotNull LocalDate programStartDate) {

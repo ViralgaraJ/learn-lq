@@ -38,7 +38,8 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
   const [progress, setProgress] = useState<CourseUserProgress | null>(null);
   const [quizzes, setQuizzes] = useState<QuizDef[]>([]);
   const [presenters, setPresenters] = useState<Presenter[]>([]);
-  const [scheduleStart, setScheduleStart] = useState<string | undefined>(startDateOverride);
+  /** When this series opens for the learner; null while the series before it is unfinished. */
+  const [scheduleStart, setScheduleStart] = useState<string | null | undefined>(startDateOverride);
   const [activeId, setActiveId] = useState<number | null>(null);
   /** Next lesson queued to start once the current one is finished. */
   const [upNextId, setUpNextId] = useState<number | null>(null);
@@ -66,7 +67,7 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
       setQuizzes(qs);
       const byId = new Map(allPresenters.map((pr) => [pr.id, pr]));
       setPresenters(course.presenterIds.map((id) => byId.get(id)).filter((pr): pr is Presenter => !!pr));
-      if (sched) setScheduleStart(courseStartFor(course, sched.programStartDate));
+      if (sched) setScheduleStart(courseStartFor(course, sched));
     });
     return () => { active = false; };
   }, [userId, course.slug, course.phase, course.presenterIds]);
@@ -201,7 +202,7 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
         {!finished && feedbackCard}
       </div>
 
-      <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={(id) => openLesson(id, false)} schedule={{ ...course.schedule, startDate: scheduleStart ?? course.schedule.startDate }} />
+      <SectionsRail sections={eviews} activeId={active?.id ?? null} onSelect={(id) => openLesson(id, false)} schedule={course.schedule} start={scheduleStart === undefined ? course.schedule.startDate : scheduleStart} />
     </div>
   );
 }
@@ -236,6 +237,7 @@ function PlayerArea({ section, courseSlug, autoPlay, onCompleted, onEnded }: {
   onEnded: () => void;
 }) {
   if (!section.accessible) {
+    if (section.blockedBySeries) return <SeriesLocked />;
     return section.blockedBySequence
       ? <SequenceLocked />
       : <DripLocked section={section} />;
@@ -289,6 +291,18 @@ function SequenceLocked() {
       <div className="space-y-1">
         <p className="font-display text-xl font-extrabold tracking-tight text-text">Finish the previous lesson first</p>
         <p className="max-w-md text-sm font-medium leading-relaxed text-text2">Complete the prior lesson&apos;s video and pass its quiz to unlock this one.</p>
+      </div>
+    </Card>
+  );
+}
+
+function SeriesLocked() {
+  return (
+    <Card padding="lg" className="flex flex-col items-center gap-4 p-10 text-center">
+      <div className="flex h-20 w-20 items-center justify-center rounded-cin border border-border bg-cyan-dimmer text-text3"><Lock size={28} /></div>
+      <div className="space-y-1">
+        <p className="font-display text-xl font-extrabold tracking-tight text-text">Finish the previous series first</p>
+        <p className="max-w-md text-sm font-medium leading-relaxed text-text2">This series opens as soon as you finish every lesson of the series before it.</p>
       </div>
     </Card>
   );
@@ -378,11 +392,13 @@ function PresenterStrip({ presenters, course }: { presenters: Presenter[]; cours
 
 // ─── Right rail ──────────────────────────────────────────────────────────────
 
-function SectionsRail({ sections, activeId, onSelect, schedule }: {
+function SectionsRail({ sections, activeId, onSelect, schedule, start }: {
   sections: EView[];
   activeId: number | null;
   onSelect: (id: number) => void;
   schedule: Course['schedule'];
+  /** When the series opens for this learner; null until the series before it is finished. */
+  start: string | null;
 }) {
   const lockedCount = sections.filter((v) => v.effective === 'locked').length;
   return (
@@ -403,7 +419,9 @@ function SectionsRail({ sections, activeId, onSelect, schedule }: {
           <CalendarClock size={13} className="flex-shrink-0 text-cyan" />
           <span>Releases {schedule.videosPerRelease} lesson{schedule.videosPerRelease !== 1 ? 's' : ''} every {schedule.releaseIntervalDays}d</span>
         </div>
-        <div className="text-text3">Starts on {formatLongDate(parseDate(schedule.startDate))}</div>
+        <div className="text-text3">
+          {start ? `Starts on ${formatLongDate(parseDate(start))}` : 'Opens when you finish the previous series'}
+        </div>
         {lockedCount > 0 && (
           <div className="flex items-center gap-2 text-text3"><Lock size={11} className="flex-shrink-0" /><span>{lockedCount} locked</span></div>
         )}

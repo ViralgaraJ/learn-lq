@@ -61,14 +61,29 @@ describe('summarizeEmployee', () => {
 });
 
 describe('employee schedule', () => {
-  it('starts each phase a week after the previous one, from the program start', () => {
+  it('uses the server’s series start dates, with a missing series not open yet', () => {
+    const emp = { joinedAt: '2026-01-01', programStartDate: '2026-03-02', seriesStarts: { a: '2026-03-02', b: '2026-03-20' } };
+    expect(employeeCourseStart(emp, { slug: 'a', phase: 1 })).toBe('2026-03-02');
+    expect(employeeCourseStart(emp, { slug: 'b', phase: 2 })).toBe('2026-03-20');
+    expect(employeeCourseStart(emp, { slug: 'c', phase: 3 })).toBeNull();
+  });
+
+  it('marks a series that has not opened as locked, with nothing overdue', () => {
+    const course = makeCourse({ sectionCount: 4, startDate: isoDaysFromNow(-90) });
+    const emp = makeEmployee({ programStartDate: isoDaysFromNow(-60), completedByCourseSlug: { [course.slug]: 0 } });
+    const summary = summarizeEmployee({ ...emp, seriesStarts: {} }, [course]);
+    expect(summary.perCourse[0].pace).toBe('locked');
+    expect(summary.totalOverdue).toBe(0);
+  });
+
+  it('without server dates starts each phase a week after the previous one, from the program start', () => {
     const emp = { joinedAt: '2026-01-01', programStartDate: '2026-03-02' };
-    expect(employeeCourseStart(emp, { phase: 1 })).toBe('2026-03-02');
-    expect(employeeCourseStart(emp, { phase: 3 })).toBe('2026-03-16');
+    expect(employeeCourseStart(emp, { slug: 'a', phase: 1 })).toBe('2026-03-02');
+    expect(employeeCourseStart(emp, { slug: 'c', phase: 3 })).toBe('2026-03-16');
   });
 
   it('falls back to the join date when HR has not set a program start', () => {
-    expect(employeeCourseStart({ joinedAt: '2026-01-01' }, { phase: 2 })).toBe('2026-01-08');
+    expect(employeeCourseStart({ joinedAt: '2026-01-01' }, { slug: 'b', phase: 2 })).toBe('2026-01-08');
   });
 
   it('ignores the course default schedule: a new starter is not overdue on an old course', () => {

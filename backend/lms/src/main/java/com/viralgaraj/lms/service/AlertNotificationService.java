@@ -217,7 +217,6 @@ public class AlertNotificationService {
     private List<AlertResponse> employeeAlerts(User employee, List<Course> courses, LocalDate today,
                                                boolean includeName, int dueSoonWindowDays,
                                                ProgressCalculationService.Batch batch) {
-        LocalDate programStart = batch.programStart(employee);
         Set<UUID> completed = batch.completedSections(employee);
 
         UUID companyId = employee.getCompany() != null ? employee.getCompany().getId() : null;
@@ -238,7 +237,10 @@ public class AlertNotificationService {
                 continue; // course fully complete
             }
             Section sec = sections.get(idx);
-            LocalDate effStart = DripCalculator.effectiveStart(programStart, course.getPhase());
+            LocalDate effStart = batch.seriesStart(employee, course);
+            if (effStart == null) {
+                continue; // the series before it isn't finished: nothing due here yet
+            }
             SectionStatus status = DripCalculator.status(effStart, idx,
                     course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
             if (status == SectionStatus.LOCKED) {

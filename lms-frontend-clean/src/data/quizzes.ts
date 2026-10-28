@@ -61,6 +61,11 @@ export interface CourseUserProgress {
 export interface EmployeeSchedule {
   employeeId: string;
   programStartDate: string;
+  /**
+   * When each series open to the employee started (ISO date), by slug. A series missing from
+   * it opens once the one before it is finished. Sent by the server for one employee.
+   */
+  seriesStarts?: Record<string, string>;
 }
 
 // ─── Seed quizzes (feed the localStorage adapter; ignored by the HTTP adapter) ──

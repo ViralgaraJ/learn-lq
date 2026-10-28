@@ -130,7 +130,7 @@ public class ProgressService {
                 user.getId().toString(), course.getSlug(), videoCompleted, quizPassed, attempts);
     }
 
-    /** Sequential gate: a lesson is accessible only if drip-unlocked and the previous one (in this company's curriculum order) is "done". */
+    /** Sequential gate: a lesson is accessible only if its series is open, drip-unlocked and the previous one (in this company's curriculum order) is "done". */
     private void assertAccessible(User user, Course course, Section section) {
         UUID companyId = user.getCompany() != null ? user.getCompany().getId() : null;
         int idx = companyCatalogService.effectiveIndex(course, section, companyId);
@@ -138,7 +138,10 @@ public class ProgressService {
             throw ResourceNotFoundException.of("Section", section.getPosition());
         }
         LocalDate today = LocalDate.now();
-        LocalDate effStart = DripCalculator.effectiveStart(progressCalculationService.programStartDate(user), course.getPhase());
+        LocalDate effStart = progressCalculationService.seriesStart(user, course);
+        if (effStart == null) {
+            throw new AccessDeniedException("Finish the previous series first.");
+        }
 
         SectionStatus status = DripCalculator.status(effStart, idx,
                 course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);

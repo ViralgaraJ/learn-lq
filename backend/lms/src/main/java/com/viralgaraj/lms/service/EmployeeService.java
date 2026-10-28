@@ -349,6 +349,7 @@ public class EmployeeService {
                 company != null ? company.getName() : null,
                 user.getJoinedAt(),
                 batch.programStart(user),
+                batch.openSeriesStarts(user),
                 completedByCourseSlug,
                 new EmployeeDtos.ProgressSummary(summary.overallPercent(), summary.totalOverdue(), summary.status()),
                 user.getStatus().name(),

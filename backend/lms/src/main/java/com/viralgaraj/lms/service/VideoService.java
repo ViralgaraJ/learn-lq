@@ -1,7 +1,6 @@
 package com.viralgaraj.lms.service;
 
 import com.viralgaraj.lms.domain.Course;
-import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.ReviewProgress;
 import com.viralgaraj.lms.domain.QuizAttempt;
@@ -18,7 +17,6 @@ import com.viralgaraj.lms.dto.VideoDtos.ProgressHeartbeat;
 import com.viralgaraj.lms.dto.VideoDtos.ProgressState;
 import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.CourseRepository;
-import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
 import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.ReviewProgressRepository;
@@ -65,7 +63,7 @@ public class VideoService {
     private final UserRepository userRepository;
     private final VideoAssetRepository videoAssetRepository;
     private final VideoProgressRepository videoProgressRepository;
-    private final EmployeeScheduleRepository scheduleRepository;
+    private final ProgressCalculationService progressCalculationService;
     private final QuizRepository quizRepository;
     private final QuizAttemptRepository quizAttemptRepository;
     private final VideoTranscodeService transcodeService;
@@ -272,7 +270,7 @@ public class VideoService {
         return "/videos/stream/" + streamTokenService.issue(asset.getId(), userId, length) + "/master.m3u8";
     }
 
-    /** Drip-window unlocked AND the previous lesson (in this company's curriculum order) already completed. */
+    /** Series open, drip-window unlocked AND the previous lesson (in this company's curriculum order) already completed. */
     private void assertUnlocked(User user, Course course, Section section) {
         UUID companyId = user.getCompany() != null ? user.getCompany().getId() : null;
         int idx = companyCatalogService.effectiveIndex(course, section, companyId);
@@ -281,11 +279,10 @@ public class VideoService {
         }
 
         LocalDate today = LocalDate.now();
-        // Same anchor as ProgressCalculationService.programStartDate: the HR-set start, else the join date.
-        LocalDate programStart = scheduleRepository.findById(user.getId())
-                .map(EmployeeSchedule::getProgramStartDate)
-                .orElse(user.getJoinedAt());
-        LocalDate effStart = DripCalculator.effectiveStart(programStart, course.getPhase());
+        LocalDate effStart = progressCalculationService.seriesStart(user, course);
+        if (effStart == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Finish the previous series first");
+        }
 
         SectionStatus st = DripCalculator.status(effStart, idx,
                 course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);

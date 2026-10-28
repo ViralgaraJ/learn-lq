@@ -3,7 +3,9 @@ import { describe, it, expect } from 'vitest';
 import type { SectionView } from '@/data/courses';
 import type { QuizDef } from '@/data/quizzes';
 
-import { lessonStates, nextLesson, nextStepAfterLesson, resumeAt } from './lessonFlow';
+import { makeCourse } from '@/test/fixtures';
+
+import { courseStartFor, lessonStates, nextLesson, nextStepAfterLesson, resumeAt, timedSections } from './lessonFlow';
 
 const sections = [
   { id: 1, status: 'done' as const },
@@ -83,6 +85,27 @@ describe('nextLesson', () => {
 
   it('has nothing to continue when every released lesson is done', () => {
     const lessons = lessonStates(timed, quizBySection, { videoCompleted: { 1: true, 2: true, 3: true }, quizPassed: { q2: true } });
+    expect(nextLesson(lessons)).toBeUndefined();
+  });
+});
+
+describe('series opening in order', () => {
+  const schedule = { programStartDate: '2026-03-02', seriesStarts: { first: '2026-03-02', second: '2026-04-10' } };
+
+  it('takes each series’ start from the server, null for one not open yet', () => {
+    expect(courseStartFor({ slug: 'second', phase: 2 }, schedule)).toBe('2026-04-10');
+    expect(courseStartFor({ slug: 'third', phase: 3 }, schedule)).toBeNull();
+  });
+
+  it('falls back to a week per phase without the server’s dates', () => {
+    expect(courseStartFor({ slug: 'third', phase: 3 }, { programStartDate: '2026-03-02' })).toBe('2026-03-16');
+    expect(courseStartFor({ slug: 'third', phase: 3 }, null)).toBeUndefined();
+  });
+
+  it('locks every lesson of a series that has not opened, as blocked by the series', () => {
+    const course = makeCourse({ sectionCount: 3, startDate: '2026-01-01' });
+    const lessons = lessonStates(timedSections(course, new Date(), null), {}, { videoCompleted: {}, quizPassed: {} });
+    expect(lessons.every((l) => !l.accessible && l.blockedBySeries)).toBe(true);
     expect(nextLesson(lessons)).toBeUndefined();
   });
 });

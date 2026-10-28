@@ -15,8 +15,9 @@ interface EmployeeScheduleClientProps {
 }
 
 /**
- * HR control: set the employee's program start date. All 7 courses then unlock
- * on the drip cascade from this date. Persists via scheduleApi.
+ * HR control: set the employee's program start date. The first series starts on this
+ * date; each later one opens when the employee finishes the series before it. Persists
+ * via scheduleApi.
  */
 export function EmployeeScheduleClient({ employeeId, joinedAt, onSaved }: EmployeeScheduleClientProps) {
   const [date, setDate] = useState(joinedAt.slice(0, 10));
@@ -65,7 +66,7 @@ export function EmployeeScheduleClient({ employeeId, joinedAt, onSaved }: Employ
         <div>
           <h2 className="font-display text-base font-extrabold text-text">Program schedule</h2>
           <p className="text-[12px] font-medium text-text3">
-            {hasOverride ? 'HR-set start date.' : 'Not set — defaulting to join date.'} Lessons unlock on the drip cascade from this date.
+            {hasOverride ? 'HR-set start date.' : 'Not set — defaulting to join date.'} The first series starts on this date; each later series opens when the one before it is finished.
           </p>
         </div>
       </div>

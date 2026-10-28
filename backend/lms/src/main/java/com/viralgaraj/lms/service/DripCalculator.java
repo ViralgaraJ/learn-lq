@@ -7,7 +7,7 @@ import java.time.LocalDate;
  * and src/data/employees.ts getEmployeeCourseStartDate).
  *
  * <pre>
- *   effectiveStart = programStartDate + (phase - 1) * 7 days
+ *   effectiveStart = when the series opens for the employee (ProgressCalculationService.seriesStart)
  *   windowIdx      = floor(sectionIndex / videosPerRelease)        // 0-based index
  *   unlockAt       = effectiveStart + windowIdx       * releaseIntervalDays
  *   deadlineAt     = effectiveStart + (windowIdx + 1) * releaseIntervalDays
@@ -16,10 +16,6 @@ import java.time.LocalDate;
 public final class DripCalculator {
 
     private DripCalculator() {
-    }
-
-    public static LocalDate effectiveStart(LocalDate programStartDate, int phase) {
-        return programStartDate.plusDays((long) (phase - 1) * 7);
     }
 
     public static LocalDate unlockAt(LocalDate effectiveStart, int sectionIndex, int videosPerRelease, int releaseIntervalDays) {

@@ -75,7 +75,7 @@ export default async function HRCourseDetailPage({ params }: PageProps) {
           <p className="mt-1 text-sm font-medium text-text2">
             Releases <strong className="text-cyan">{course.schedule.videosPerRelease}</strong> lessons every{' '}
             <strong className="text-cyan">{course.schedule.releaseIntervalDays} days</strong>, starting{' '}
-            {course.phase === 1 ? 'on each employee’s program start date' : `${course.phase - 1} week${course.phase === 2 ? '' : 's'} after each employee’s program start`}.
+            {course.phase === 1 ? 'on each employee’s program start date' : 'on the day each employee finishes the previous series'}.
           </p>
         </div>
         <div className="text-right">

@@ -22,6 +22,11 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
     @Query("SELECT DISTINCT a.user.id, a.quiz.section.id FROM QuizAttempt a WHERE a.passed = true AND a.user.id IN :userIds")
     List<Object[]> findPassedSectionIds(@org.springframework.data.repository.query.Param("userIds") java.util.Collection<UUID> userIds);
 
+    /** (userId, sectionId, when) of the first pass of each lesson quiz these users have passed. */
+    @Query("SELECT a.user.id, a.quiz.section.id, MIN(COALESCE(a.completedAt, a.startedAt)) FROM QuizAttempt a "
+            + "WHERE a.passed = true AND a.user.id IN :userIds GROUP BY a.user.id, a.quiz.section.id")
+    List<Object[]> findPassedSectionTimes(@org.springframework.data.repository.query.Param("userIds") java.util.Collection<UUID> userIds);
+
     List<QuizAttempt> findByQuiz(Quiz quiz);
 
     boolean existsByQuiz_Course_Id(UUID courseId);

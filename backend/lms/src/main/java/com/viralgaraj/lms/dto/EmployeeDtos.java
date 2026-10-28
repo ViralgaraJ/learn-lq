@@ -26,6 +26,8 @@ public final class EmployeeDtos {
             LocalDate joinedAt,
             /** HR-set start of the employee's release schedule (falls back to joinedAt). */
             LocalDate programStartDate,
+            /** When each series open to the employee started, by slug; a missing series waits on the one before it. */
+            Map<String, LocalDate> seriesStarts,
             Map<String, Integer> completedByCourseSlug,
             /** Overall standing, computed on the server so large rosters need no work in the browser. */
             ProgressSummary summary,

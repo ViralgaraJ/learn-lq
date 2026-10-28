@@ -4,7 +4,6 @@ import com.viralgaraj.lms.CatalogStubs;
 import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Course;
-import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.Quiz;
 import com.viralgaraj.lms.domain.ReviewProgress;
 import com.viralgaraj.lms.domain.Section;
@@ -17,7 +16,6 @@ import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.dto.VideoDtos.PlaybackGrant;
 import com.viralgaraj.lms.dto.VideoDtos.ReviewGrant;
 import com.viralgaraj.lms.repository.CourseRepository;
-import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.QuizAttemptRepository;
 import com.viralgaraj.lms.repository.QuizRepository;
 import com.viralgaraj.lms.repository.ReviewProgressRepository;
@@ -57,7 +55,7 @@ class VideoServiceTest {
     @Mock UserRepository userRepository;
     @Mock VideoAssetRepository videoAssetRepository;
     @Mock VideoProgressRepository videoProgressRepository;
-    @Mock EmployeeScheduleRepository scheduleRepository;
+    @Mock ProgressCalculationService progressCalculationService;
     @Mock QuizRepository quizRepository;
     @Mock QuizAttemptRepository quizAttemptRepository;
     @Mock VideoTranscodeService transcodeService;
@@ -84,9 +82,8 @@ class VideoServiceTest {
         when(courseRepository.findBySlug("c")).thenReturn(Optional.of(course));
         when(sectionRepository.findByCourseAndPosition(course, position)).thenReturn(Optional.of(section));
         when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-        // The employee's program starts on the date the test's course was built with.
-        lenient().when(scheduleRepository.findById(user.getId())).thenReturn(Optional.of(EmployeeSchedule.builder()
-                .userId(user.getId()).programStartDate(course.getDefaultStartDate()).build()));
+        // The employee's series opens on the date the test's course was built with.
+        lenient().when(progressCalculationService.seriesStart(user, course)).thenReturn(course.getDefaultStartDate());
     }
 
     private VideoAsset readyAsset(Section section) {
@@ -109,6 +106,17 @@ class VideoServiceTest {
         assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 1))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("not unlocked");
+    }
+
+    @Test
+    void lessonInASeriesThatHasNotOpenedIsForbidden() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        baseStubs(course, 1, s1);
+        when(progressCalculationService.seriesStart(user, course)).thenReturn(null); // previous series unfinished
+        assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("previous series");
     }
 
     @Test
@@ -381,7 +389,7 @@ class VideoServiceTest {
         assertThat(grant.canSeek()).isTrue();
         assertThat(grant.tracksProgress()).isFalse();
         assertThat(grant.manifestUrl()).contains("/master.m3u8");
-        verifyNoInteractions(videoProgressRepository, scheduleRepository, quizAttemptRepository, reviewProgressRepository);
+        verifyNoInteractions(videoProgressRepository, progressCalculationService, quizAttemptRepository, reviewProgressRepository);
     }
 
     @Test
@@ -395,7 +403,7 @@ class VideoServiceTest {
 
         assertThat(grant.canSeek()).isFalse();
         assertThat(grant.tracksProgress()).isTrue();
-        verifyNoInteractions(videoProgressRepository, scheduleRepository, quizAttemptRepository);
+        verifyNoInteractions(videoProgressRepository, progressCalculationService, quizAttemptRepository);
     }
 
     private ReviewProgress reviewed(Section section) {

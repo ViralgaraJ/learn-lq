@@ -407,10 +407,14 @@ public class AnalyticsService {
                 overdue = new int[sections.size()];
                 notReleased = new int[sections.size()];
             }
-            LocalDate effStart = DripCalculator.effectiveStart(cs.batch().programStart(u), course.getPhase());
+            LocalDate effStart = cs.batch().seriesStart(u, course);
             for (int i = 0; i < Math.min(sections.size(), lessons.size()); i++) {
                 if (i < p.completed()) {
                     done[i]++;
+                    continue;
+                }
+                if (effStart == null) {
+                    notReleased[i]++; // the series before it isn't finished yet
                     continue;
                 }
                 SectionStatus st = DripCalculator.status(effStart, i, course.getVideosPerRelease(),

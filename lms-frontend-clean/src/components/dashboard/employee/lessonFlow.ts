@@ -1,5 +1,5 @@
 import { buildSectionViews, type Course, type SectionView } from '@/data/courses';
-import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
+import type { CourseUserProgress, EmployeeSchedule, QuizDef } from '@/data/quizzes';
 import { addDaysToDate } from '@/lib/utils';
 
 export type Effective = 'locked' | 'active' | 'overdue' | 'quiz-required' | 'done';
@@ -14,20 +14,41 @@ export interface LessonState extends SectionView {
   effective: Effective;
   /** Locked because a prior lesson isn't finished (vs. drip date not reached). */
   blockedBySequence: boolean;
+  /** Locked because the series before this one isn't finished yet. */
+  blockedBySeries: boolean;
 }
 
-/** The course's first day for this learner: their HR-set program start, shifted by the course's phase. */
-export function courseStartFor(course: Pick<Course, 'phase'>, programStartDate?: string | null): string | undefined {
-  return programStartDate ? addDaysToDate(programStartDate, (course.phase - 1) * 7) : undefined;
+/** A drip-timed lesson; `seriesLocked` when its whole series hasn't opened for this learner. */
+export interface TimedSection extends SectionView {
+  seriesLocked?: boolean;
 }
 
-/** Drip timing for the course, ignoring the static `completed` flags (done is per learner). */
-export function timedSections(course: Course, now: Date, startDate?: string): SectionView[] {
-  return buildSectionViews(
+/**
+ * The course's first day for this learner, from the server: their program start for the
+ * first series, else the day they finished the series before it. Null while that series is
+ * unfinished. Without the server's dates (local mode) it falls back to one week per phase.
+ */
+export function courseStartFor(
+  course: Pick<Course, 'slug' | 'phase'>,
+  schedule?: Pick<EmployeeSchedule, 'programStartDate' | 'seriesStarts'> | null,
+): string | null | undefined {
+  if (!schedule) return undefined;
+  if (schedule.seriesStarts) return schedule.seriesStarts[course.slug] ?? null;
+  return schedule.programStartDate ? addDaysToDate(schedule.programStartDate, (course.phase - 1) * 7) : undefined;
+}
+
+/**
+ * Drip timing for the course, ignoring the static `completed` flags (done is per learner).
+ * A null start means the series hasn't opened yet: every lesson is locked.
+ */
+export function timedSections(course: Course, now: Date, startDate?: string | null): TimedSection[] {
+  const views = buildSectionViews(
     { ...course, sections: course.sections.map((s) => ({ ...s, completed: false })) },
     now,
     startDate ? { startDate } : undefined,
   );
+  if (startDate !== null) return views;
+  return views.map((v) => ({ ...v, status: 'locked', daysUntilUnlock: undefined, seriesLocked: true }));
 }
 
 /**
@@ -35,7 +56,7 @@ export function timedSections(course: Course, now: Date, startDate?: string): Se
  * lesson before it is done (video watched and quiz, if any, passed).
  */
 export function lessonStates(
-  timed: SectionView[],
+  timed: TimedSection[],
   quizBySection: Record<number, QuizDef | undefined>,
   progress: Pick<CourseUserProgress, 'videoCompleted' | 'quizPassed'> | null,
 ): LessonState[] {
@@ -53,7 +74,11 @@ export function lessonStates(
     else if (done) effective = 'done';
     else if (videoDone && quiz && !quizPassed) effective = 'quiz-required';
     else effective = v.status === 'overdue' ? 'overdue' : 'active';
-    out.push({ ...v, quiz, videoDone, quizPassed, accessible, done, effective, blockedBySequence: dripUnlocked && !prevDone });
+    out.push({
+      ...v, quiz, videoDone, quizPassed, accessible, done, effective,
+      blockedBySequence: dripUnlocked && !prevDone,
+      blockedBySeries: !!v.seriesLocked,
+    });
     prevDone = done;
   }
   return out;

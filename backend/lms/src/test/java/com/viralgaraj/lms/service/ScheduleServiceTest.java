@@ -4,6 +4,7 @@ import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.TestSecurity;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
+import com.viralgaraj.lms.domain.Course;
 import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
@@ -34,6 +35,7 @@ class ScheduleServiceTest {
     @Mock EmployeeScheduleRepository scheduleRepository;
     @Mock UserRepository userRepository;
     @Mock AuditService auditService;
+    @Mock ProgressCalculationService progressCalculationService;
     @InjectMocks ScheduleService scheduleService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -101,8 +103,12 @@ class ScheduleServiceTest {
         });
 
         LocalDate start = LocalDate.of(2026, 3, 1);
+        Course first = Fixtures.course("first", 1, start, 2);
+        when(progressCalculationService.prefetch(List.of(emp))).thenReturn(ProgressCalculationService.Batch.withFinishTimes(
+                u -> start, u -> java.util.Map.of(), (c, companyId) -> c.getSections(), () -> List.of(first)));
         EmployeeScheduleResponse out = scheduleService.setStartDate(emp.getId(), start, null);
         assertThat(out.programStartDate()).isEqualTo(start);
+        assertThat(out.seriesStarts()).containsExactly(java.util.Map.entry("first", start));
         verify(scheduleRepository).save(any(EmployeeSchedule.class));
     }
 

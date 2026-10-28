@@ -22,7 +22,7 @@ async function continueCourse(userId: string, courses: Course[], now: Date): Pro
       serverGetOrNull<QuizDef[]>(`/quizzes?courseSlug=${encodeURIComponent(course.slug)}`),
     ]);
     const quizBySection = Object.fromEntries((quizzes ?? []).map((q) => [q.sectionId, q]));
-    const timed = timedSections(course, now, courseStartFor(course, schedule?.programStartDate));
+    const timed = timedSections(course, now, courseStartFor(course, schedule));
     return lessonStates(timed, quizBySection, progress);
   }));
   const i = states.findIndex((lessons) => nextLesson(lessons));

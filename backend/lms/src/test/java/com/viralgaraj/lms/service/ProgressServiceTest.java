@@ -78,7 +78,7 @@ class ProgressServiceTest {
         Section s1 = course.getSections().get(0);
         stubUserAndCourse(course);
         when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
-        when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().plusDays(10)); // not unlocked
+        when(progressCalculationService.seriesStart(org.mockito.ArgumentMatchers.eq(user), any())).thenReturn(LocalDate.now().plusDays(10)); // not unlocked
 
         assertThatThrownBy(() -> progressService.markVideoComplete(user.getId(), "c", 1))
                 .isInstanceOf(AccessDeniedException.class);
@@ -92,7 +92,7 @@ class ProgressServiceTest {
         Section s2 = course.getSections().get(1);
         stubUserAndCourse(course);
         when(sectionRepository.findByCourseAndPosition(course, 2)).thenReturn(Optional.of(s2));
-        when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().minusDays(30)); // unlocked
+        when(progressCalculationService.seriesStart(org.mockito.ArgumentMatchers.eq(user), any())).thenReturn(LocalDate.now().minusDays(30)); // unlocked
         when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.empty()); // prev not watched
 
         assertThatThrownBy(() -> progressService.markVideoComplete(user.getId(), "c", 2))
@@ -106,7 +106,7 @@ class ProgressServiceTest {
         stubUserAndCourse(course);
         stubEmptyProgress(course);
         when(sectionRepository.findByCourseAndPosition(course, 1)).thenReturn(Optional.of(s1));
-        when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().minusDays(30));
+        when(progressCalculationService.seriesStart(org.mockito.ArgumentMatchers.eq(user), any())).thenReturn(LocalDate.now().minusDays(30));
         when(videoProgressRepository.findByUserAndSection(user, s1)).thenReturn(Optional.empty());
 
         var out = progressService.markVideoComplete(user.getId(), "c", 1);
@@ -134,7 +134,7 @@ class ProgressServiceTest {
                 com.viralgaraj.lms.domain.enums.QuizQuestionType.single, List.of(Fixtures.option("A", true)));
         stubUserAndCourse(course);
         when(quizRepository.findById(quiz.getId())).thenReturn(Optional.of(quiz));
-        when(progressCalculationService.programStartDate(user)).thenReturn(LocalDate.now().minusDays(30));
+        when(progressCalculationService.seriesStart(org.mockito.ArgumentMatchers.eq(user), any())).thenReturn(LocalDate.now().minusDays(30));
         when(videoProgressRepository.findByUserAndSection(user, course.getSections().get(0))).thenReturn(Optional.of(
                 VideoProgress.builder().user(user).section(course.getSections().get(0))
                         .status(videoWatched ? ContentStatus.COMPLETED : ContentStatus.IN_PROGRESS).build()));

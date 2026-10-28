@@ -113,7 +113,7 @@ class AlertNotificationServiceTest {
         TestSecurity.asEmployee(me.getId(), acme.getId());
         when(userRepository.findById(me.getId())).thenReturn(Optional.of(me));
         Course course = Fixtures.course("c", 1, null, 2);
-        when(progressCalculationService.programStartDate(me)).thenReturn(LocalDate.now().minusDays(30));
+        lenient().when(progressCalculationService.programStartDate(me)).thenReturn(LocalDate.now().minusDays(30));
         when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(course));
         when(videoProgressRepository.findByUser(me)).thenReturn(
                 course.getSections().stream().map(s -> Fixtures.completedVideo(me, s, null)).toList());

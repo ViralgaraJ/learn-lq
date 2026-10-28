@@ -30,7 +30,9 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** The one line HR needs per course: what's overdue, what's due next, or when it opens. */
 function nextStep(employee: EmployeeRecord, course: Course, slot: EmployeeCourseProgress): string {
   if (slot.pace === 'complete') return `All ${slot.total} lessons finished`;
-  const views = buildSectionViews(course, new Date(), { startDate: employeeCourseStart(employee, course) });
+  const start = employeeCourseStart(employee, course);
+  if (start === null) return 'Opens when the previous series is finished';
+  const views = buildSectionViews(course, new Date(), { startDate: start });
   const current = views[slot.completed];
   if (!current) return '';
   if (current.status === 'locked') return `Opens ${shortDate(current.unlockAt)}`;
