@@ -39,16 +39,24 @@ public class ScheduleService {
                         .stream().map(User::getId).collect(Collectors.toSet());
         return scheduleRepository.findAll().stream()
                 .filter(s -> allowedIds == null || allowedIds.contains(s.getUserId()))
-                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate(), null))
+                .map(s -> new EmployeeScheduleResponse(s.getUserId().toString(), s.getProgramStartDate(), null, true))
                 .toList();
     }
 
+    /**
+     * The employee's schedule. Without one set, their join date stands in (as it does for
+     * the lesson gates), so the learner's pages always agree with what the server allows.
+     */
     @Transactional(readOnly = true)
     public EmployeeScheduleResponse getForEmployee(UUID employeeId) {
         assertEmployeeInScope(employeeId);
         return scheduleRepository.findById(employeeId)
                 .map(this::toResponse)
-                .orElse(null);
+                .orElseGet(() -> userRepository.findById(employeeId)
+                        .filter(u -> u.getRole() == Role.EMPLOYEE)
+                        .map(u -> new EmployeeScheduleResponse(u.getId().toString(), u.getJoinedAt(),
+                                progressCalculationService.prefetch(List.of(u)).openSeriesStarts(u), false))
+                        .orElse(null));
     }
 
     @Transactional
@@ -87,7 +95,7 @@ public class ScheduleService {
         Map<String, LocalDate> seriesStarts = userRepository.findById(schedule.getUserId())
                 .map(u -> progressCalculationService.prefetch(List.of(u)).openSeriesStarts(u))
                 .orElse(Map.of());
-        return new EmployeeScheduleResponse(schedule.getUserId().toString(), schedule.getProgramStartDate(), seriesStarts);
+        return new EmployeeScheduleResponse(schedule.getUserId().toString(), schedule.getProgramStartDate(), seriesStarts, true);
     }
 
     /** An employee may read only their own schedule; HR only schedules in their own company. */

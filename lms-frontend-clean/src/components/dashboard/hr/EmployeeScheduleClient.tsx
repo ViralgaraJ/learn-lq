@@ -32,7 +32,7 @@ export function EmployeeScheduleClient({ employeeId, joinedAt, onSaved }: Employ
       if (active && s) {
         setDate(s.programStartDate.slice(0, 10));
         setSaved(s.programStartDate.slice(0, 10));
-        setHasOverride(true);
+        setHasOverride(s.hrSet ?? true);
       }
     });
     return () => {

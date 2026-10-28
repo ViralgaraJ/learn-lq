@@ -66,6 +66,8 @@ export interface EmployeeSchedule {
    * it opens once the one before it is finished. Sent by the server for one employee.
    */
   seriesStarts?: Record<string, string>;
+  /** False when HR hasn't set a start and the join date stands in for it. */
+  hrSet?: boolean;
 }
 
 // ─── Seed quizzes (feed the localStorage adapter; ignored by the HTTP adapter) ──

@@ -113,6 +113,23 @@ class ScheduleServiceTest {
     }
 
     @Test
+    void withoutASetScheduleTheJoinDateStandsIn() {
+        // The lesson gates fall back to the join date; the learner's page must get the same.
+        User emp = Fixtures.employee(acme, "Emp");
+        TestSecurity.asEmployee(emp.getId(), acme.getId());
+        Course first = Fixtures.course("first", 1, emp.getJoinedAt(), 2);
+        when(scheduleRepository.findById(emp.getId())).thenReturn(Optional.empty());
+        when(userRepository.findById(emp.getId())).thenReturn(Optional.of(emp));
+        when(progressCalculationService.prefetch(List.of(emp))).thenReturn(ProgressCalculationService.Batch.withFinishTimes(
+                u -> u.getJoinedAt(), u -> java.util.Map.of(), (c, companyId) -> c.getSections(), () -> List.of(first)));
+
+        EmployeeScheduleResponse out = scheduleService.getForEmployee(emp.getId());
+        assertThat(out.programStartDate()).isEqualTo(emp.getJoinedAt());
+        assertThat(out.hrSet()).isFalse();
+        assertThat(out.seriesStarts()).containsEntry("first", emp.getJoinedAt());
+    }
+
+    @Test
     void adminCannotChangeAProgramStart() {
         User emp = Fixtures.employee(acme, "Emp");
         TestSecurity.asAdmin();
