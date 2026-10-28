@@ -56,7 +56,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px">This link expires in 7 days. If the button doesn't work, paste this URL into your browser:</p>
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
-                """.formatted(name, link, link);
+                """.formatted(EmailTemplates.escapeHtml(name), link, link);
         enqueue(user.getEmail(), "You're invited to Spaize Trans — set your password", html, "invite", link);
     }
 
@@ -118,7 +118,7 @@ public class EmailService {
                   <p style="color:#697786;font-size:13px">This link expires in 1 hour. If you didn't request this, you can safely ignore this email.</p>
                   <p style="color:#697786;font-size:13px;word-break:break-all">%s</p>
                 </div>
-                """.formatted(name, link, link);
+                """.formatted(EmailTemplates.escapeHtml(name), link, link);
         enqueue(user.getEmail(), "Reset your Spaize Trans password", html, "password reset", link);
     }
 

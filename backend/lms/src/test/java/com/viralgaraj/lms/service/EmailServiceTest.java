@@ -104,6 +104,23 @@ class EmailServiceTest {
     }
 
     @Test
+    void aNameIsShownAsTextNotMarkupInInviteAndResetEmails() {
+        // A name like this would otherwise put a working link into the email.
+        User sneaky = Fixtures.user(acme, Role.EMPLOYEE, "<a/href='https://evil.example'>Click</a> X");
+        EmailService s = service(true, "live", "", true);
+
+        s.sendInvite(sneaky, "tok");
+        s.sendPasswordReset(sneaky, "tok");
+
+        ArgumentCaptor<EmailOutbox> c = ArgumentCaptor.forClass(EmailOutbox.class);
+        verify(outbox, org.mockito.Mockito.times(2)).save(c.capture());
+        assertThat(c.getAllValues()).allSatisfy(o -> {
+            assertThat(o.getHtml()).doesNotContain("<a/href");
+            assertThat(o.getHtml()).contains("&lt;a/href");
+        });
+    }
+
+    @Test
     void oneTimeLinkEmailsAreMarkedSensitive() {
         EmailService s = service(true, "live", "", true);
         s.sendPasswordReset(user, "tok");

@@ -5,6 +5,7 @@ import com.viralgaraj.lms.dto.AuthDtos.*;
 import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.service.AuthService;
 import com.viralgaraj.lms.service.LoginThrottle;
+import com.viralgaraj.lms.service.PasswordResetRateLimiter;
 import com.viralgaraj.lms.service.RegisterRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -20,6 +21,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final RegisterRateLimiter registerRateLimiter;
+    private final PasswordResetRateLimiter passwordResetRateLimiter;
     private final InternalCallGuard internalCallGuard;
     private final LoginThrottle loginThrottle;
     private final com.viralgaraj.lms.service.PlatformSettingsService platformSettingsService;
@@ -115,9 +117,16 @@ public class AuthController {
         return authService.acceptInvite(req);
     }
 
+    /**
+     * "Forgot password". Limited per client (429 when over) and per email address (over
+     * that, nothing is sent but the answer is the same, so it never reveals an account).
+     */
     @PostMapping("/password/reset-request")
-    public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody PasswordResetRequest req) {
-        authService.requestPasswordReset(req);
+    public ResponseEntity<Void> requestPasswordReset(@Valid @RequestBody PasswordResetRequest req, HttpServletRequest http) {
+        passwordResetRateLimiter.checkClient(clientKey(http));
+        if (passwordResetRateLimiter.allowEmail(req.email())) {
+            authService.requestPasswordReset(req);
+        }
         return ResponseEntity.noContent().build();
     }
 
