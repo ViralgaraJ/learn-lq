@@ -477,8 +477,9 @@ export function CourseFormClient({ mode, initial, scheduleDefaults, children, cr
           <div>
             <SectionHeading>Release schedule</SectionHeading>
             <p className="mt-1 text-[12.5px] font-medium text-text2">
-              Lessons unlock in batches. Each batch is due when the next one unlocks. Employees start from the
-              date they joined, so this is the schedule for someone starting on the start date.
+              Lessons unlock in batches, counted from the day the series opens for each employee: their start date
+              for the first series, otherwise the day they finish the series before it. Each batch is due when the next
+              one unlocks. The start date here is only an example of that schedule.
             </p>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -229,15 +229,16 @@ export function SettingsClient({ initial, system }: { initial: PlatformSettings;
             <Input type="number" min={1} max={10} invalid={!!errors.defaultVideosPerRelease}
               value={Number.isNaN(v) ? '' : v} onChange={num('defaultVideosPerRelease')} />
           </Field>
-          <Field label="Release interval (days)" hint="Time between releases" error={errors.defaultReleaseIntervalDays}>
+          <Field label="Release interval (days)" hint="Days between releases inside a series" error={errors.defaultReleaseIntervalDays}>
             <Input type="number" min={1} max={60} invalid={!!errors.defaultReleaseIntervalDays}
               value={Number.isNaN(d) ? '' : d} onChange={num('defaultReleaseIntervalDays')} />
           </Field>
         </div>
         {!errors.defaultVideosPerRelease && !errors.defaultReleaseIntervalDays && (
           <div className="rounded-cin border border-border bg-cyan-dimmer p-4 text-[12.5px] font-semibold leading-relaxed text-text2">
-            New series release <strong className="text-cyan">{plural(v, 'lesson')}</strong> every <strong className="text-cyan">{plural(d, 'day')}</strong>.
-            The deadline of each batch is the unlock date of the next one. Each employee’s start date is set by HR.
+            New series release <strong className="text-cyan">{plural(v, 'lesson')}</strong> every <strong className="text-cyan">{plural(d, 'day')}</strong>,
+            counted from the day the series opens for each employee. The deadline of each batch is the unlock date of the next one.
+            An employee’s first series opens on their start date (set by HR); each later series opens as soon as they finish the one before it.
           </div>
         )}
       </SectionCard>
