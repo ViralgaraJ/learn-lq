@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
-  AlertCircle, ArrowUpDown, Briefcase, Building2, Calendar, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download,
+  AlertCircle, ArrowUpDown, Briefcase, Building2, Calendar, CalendarClock, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock, Download,
   Mail, Plus, Power, Search, Send, ShieldCheck, Trash2, Upload, User as UserIcon, UserPlus, Users, X,
 } from 'lucide-react';
 
@@ -50,11 +50,12 @@ function lastSeen(iso?: string): string {
 
 function exportCsv(rows: LMSUser[]) {
   const esc = csvCell;
-  const head = ['Name', 'Email', 'Company', 'Role', 'Department', 'Status', 'Joined', 'Account created', 'Last login'];
+  const head = ['Name', 'Email', 'Company', 'Role', 'Department', 'Status', 'Joined', 'Program start', 'Account created', 'Last login'];
   const lines = rows.map((u) => [
     u.fullName, u.email, u.companyName ?? '', ROLE_LABEL[u.role], u.department ?? '',
     u.awaitingApproval ? 'Awaiting approval' : STATUS_LABEL[u.status],
     u.joinedAt ?? '',
+    u.programStartDate ?? '',
     u.createdAt ? localDateString(new Date(u.createdAt)) : '',
     u.lastLogin ? new Date(u.lastLogin).toISOString() : '',
   ].map(esc).join(','));
@@ -421,13 +422,20 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
 
 // ─── User drawer (details + edit + actions) ─────────────────────────────────
 
-function InfoItem({ icon: Icon, label, children }: { icon: typeof Mail; label: string; children: React.ReactNode }) {
+function InfoItem({ icon: Icon, label, hint, children }: {
+  icon: typeof Mail;
+  label: string;
+  /** A short note under the value, e.g. who sets it. */
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="rounded-cin border border-border bg-cyan-dimmer px-3.5 py-3">
       <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-text3">
         <Icon size={12} />{label}
       </div>
       <div className="truncate text-[13px] font-bold text-text">{children}</div>
+      {hint && <div className="mt-0.5 truncate text-[11px] font-semibold text-text3">{hint}</div>}
     </div>
   );
 }
@@ -596,9 +604,17 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
         <div className="grid grid-cols-2 gap-3">
           <InfoItem icon={Building2} label="Company">{user.companyName ?? '—'}</InfoItem>
           <InfoItem icon={Briefcase} label="Department">{user.department ?? '—'}</InfoItem>
-          <InfoItem icon={Calendar} label={request ? 'Requested' : 'Joined'}>
-            {formatDate(!request && user.joinedAt ? user.joinedAt : user.createdAt)}
-          </InfoItem>
+          {request ? (
+            <InfoItem icon={Calendar} label="Requested">{formatDate(user.createdAt)}</InfoItem>
+          ) : (
+            <InfoItem icon={Calendar} label="Joined" hint="Joined the company">{user.joinedAt ? formatDate(user.joinedAt) : '—'}</InfoItem>
+          )}
+          {!request && user.role === 'EMPLOYEE' && (
+            <InfoItem icon={CalendarClock} label="Program start" hint="Set by HR">
+              {user.programStartDate ? formatDate(user.programStartDate) : '—'}
+            </InfoItem>
+          )}
+          {!request && <InfoItem icon={UserPlus} label="Account created">{formatDate(user.createdAt)}</InfoItem>}
           <InfoItem icon={Clock} label="Last active">{lastSeen(user.lastLogin)}</InfoItem>
         </div>
 
@@ -904,7 +920,7 @@ function AdminImportCsvModal({ onClose, onImported }: { onClose: () => void; onI
                 </Select>
               </Field>
               <p className="text-[12.5px] font-medium text-text2">
-                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today). Header names like “Name” or “Date joined” work too, and dates
+                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today). Everyone’s program starts today; their HR can move it. Header names like “Name” or “Date joined” work too, and dates
                 can be 2025-09-15, 15/09/2025 or 15-Sep-2025.{' '}
                 <button type="button" onClick={downloadCsvTemplate} className="font-bold text-cyan hover:underline">Download template</button>
               </p>

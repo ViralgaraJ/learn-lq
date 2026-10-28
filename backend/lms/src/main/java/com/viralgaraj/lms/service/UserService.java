@@ -5,6 +5,7 @@ import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
@@ -13,6 +14,7 @@ import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
 import com.viralgaraj.lms.repository.DepartmentRepository;
+import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +25,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -35,16 +39,36 @@ public class UserService {
     private final AuthService authService;
     private final RefreshTokenRepository refreshTokenRepository;
     private final SessionService sessionService;
+    private final EmployeeScheduleRepository scheduleRepository;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID companyId) {
         // Admin-only endpoint: null companyId => all companies, else filter.
-        return userRepository.findAll().stream()
+        List<User> users = userRepository.findAll().stream()
                 .filter(u -> companyId == null
                         || (u.getCompany() != null && companyId.equals(u.getCompany().getId())))
                 .sorted(Comparator.comparing(User::getFullName, Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .map(UserResponse::from)
                 .toList();
+        // Program starts for every employee in one query.
+        Map<UUID, LocalDate> starts = scheduleRepository.findAllById(users.stream()
+                        .filter(u -> u.getRole() == Role.EMPLOYEE).map(User::getId).toList()).stream()
+                .collect(Collectors.toMap(EmployeeSchedule::getUserId, EmployeeSchedule::getProgramStartDate));
+        return users.stream().map(u -> UserResponse.from(u, programStart(u, starts.get(u.getId())))).toList();
+    }
+
+    /** An employee's program start (their HR-set schedule, else the join date it falls back to); null for other roles. */
+    private static LocalDate programStart(User user, LocalDate scheduled) {
+        if (user.getRole() != Role.EMPLOYEE) {
+            return null;
+        }
+        return scheduled != null ? scheduled : user.getJoinedAt();
+    }
+
+    private UserResponse toResponse(User user) {
+        LocalDate scheduled = user.getRole() == Role.EMPLOYEE
+                ? scheduleRepository.findById(user.getId()).map(EmployeeSchedule::getProgramStartDate).orElse(null)
+                : null;
+        return UserResponse.from(user, programStart(user, scheduled));
     }
 
     @Transactional
@@ -66,9 +90,13 @@ public class UserService {
                 .joinedAt(LocalDate.now())
                 .build();
         User saved = userRepository.save(user);
+        if (saved.getRole() == Role.EMPLOYEE) {
+            // Their first series opens today; HR can move it on the employee's schedule.
+            scheduleRepository.save(EmployeeSchedule.builder().user(saved).programStartDate(LocalDate.now()).build());
+        }
         // New account is PENDING with no password — email an invite to set one.
         authService.sendInvite(saved);
-        return UserResponse.from(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -164,7 +192,7 @@ public class UserService {
             // Access tokens carry the company and role; force a fresh sign-in on every device.
             sessionService.revokeAllForUser(user, SessionRevokeReason.ACCOUNT_CHANGED, actorId, null);
         }
-        return UserResponse.from(user);
+        return toResponse(user);
     }
 
     @Transactional

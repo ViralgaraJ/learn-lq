@@ -112,7 +112,16 @@ public class EmployeeService {
                         + company.getName() + ". Pick one from the list, or ask an admin to add it."));
         String dateProblem = StartDates.problem(req.joinedAt(), LocalDate.now());
         if (dateProblem != null) {
-            throw new BadRequestException("The start date " + dateProblem + ".");
+            throw new BadRequestException("The joined date " + dateProblem + ".");
+        }
+        LocalDate programStart = LocalDate.now();
+        if (req.programStartDate() != null) {
+            requireHr("set a program start date");
+            String startProblem = StartDates.problem(req.programStartDate(), LocalDate.now());
+            if (startProblem != null) {
+                throw new BadRequestException("The program start date " + startProblem + ".");
+            }
+            programStart = req.programStartDate();
         }
 
         User user = User.builder()
@@ -125,11 +134,11 @@ public class EmployeeService {
                 .joinedAt(req.joinedAt())
                 .build();
         User saved = userRepository.save(user);
-        // New hires start their video drip from their join date: lesson 1 is
-        // available immediately, later lessons unlock on the release schedule.
+        // The first series opens on the program start date HR chose, else today: never the
+        // join date, which can be years back and would make every lesson overdue at once.
         scheduleRepository.save(EmployeeSchedule.builder()
                 .user(saved)
-                .programStartDate(saved.getJoinedAt())
+                .programStartDate(programStart)
                 .build());
         // New hire is PENDING with no password — email an invite to set one.
         authService.sendInvite(saved);
@@ -144,8 +153,9 @@ public class EmployeeService {
     }
 
     /**
-     * Bulk-onboard employees from a CSV ({@code fullName,email,department,joinedAt}
-     * — joinedAt is optional and defaults to today). Every row is validated
+     * Bulk-onboard employees from a CSV ({@code fullName,email,department,joinedAt,programStartDate}
+     * — the dates are optional and default to today; only HR may send programStartDate).
+     * Every row is validated
      * before anything is persisted, so one bad row can't roll back the rest:
      * this is a batch report, not an all-or-nothing transaction.
      *
@@ -178,13 +188,18 @@ public class EmployeeService {
         if (!columns.keySet().containsAll(REQUIRED_HEADERS)) {
             throw new BadRequestException("CSV must have fullName, email, and department columns (joinedAt is optional).");
         }
+        if (columns.containsKey("programstartdate")) {
+            requireHr("set program start dates; remove the programStartDate column and the employees start today");
+        }
 
         // Day/month order is decided once for the whole file, from its unambiguous dates.
-        ImportDates.Order dateOrder = ImportDates.detectOrder(
-                records.stream().map(r -> cell(r, columns, "joinedat")).toList());
+        ImportDates.Order dateOrder = ImportDates.detectOrder(records.stream()
+                .flatMap(r -> java.util.stream.Stream.of(cell(r, columns, "joinedat"), cell(r, columns, "programstartdate")))
+                .toList());
 
         List<BulkImportRowResult> results = new ArrayList<>();
         List<User> toCreate = new ArrayList<>();
+        Map<User, LocalDate> programStarts = new HashMap<>();
         Set<String> seenInBatch = new HashSet<>();
         Map<String, Department> departments = new HashMap<>();
 
@@ -194,7 +209,8 @@ public class EmployeeService {
             String rawEmail = cell(record, columns, "email");
             String department = cell(record, columns, "department");
             String joinedAtRaw = cell(record, columns, "joinedat");
-            if (fullName == null && rawEmail == null && department == null && joinedAtRaw == null) {
+            String programStartRaw = cell(record, columns, "programstartdate");
+            if (fullName == null && rawEmail == null && department == null && joinedAtRaw == null && programStartRaw == null) {
                 continue; // a blank spreadsheet row
             }
 
@@ -224,6 +240,18 @@ public class EmployeeService {
                     joinedAt = parsed.date();
                 }
             }
+            LocalDate programStart = LocalDate.now();
+            if (reason == null && programStartRaw != null) {
+                ImportDates.Result parsed = ImportDates.parse(programStartRaw, dateOrder);
+                String dateProblem = parsed.error() == null ? StartDates.problem(parsed.date(), LocalDate.now()) : null;
+                if (parsed.error() != null) {
+                    reason = "Program start date: " + parsed.error();
+                } else if (dateProblem != null) {
+                    reason = "Program start date " + dateProblem;
+                } else {
+                    programStart = parsed.date();
+                }
+            }
 
             if (reason != null) {
                 results.add(new BulkImportRowResult(row, rawEmail, false, reason));
@@ -234,7 +262,7 @@ public class EmployeeService {
                     departmentRepository.findByCompanyAndNameIgnoreCase(company, department)
                             // New names link to the department catalogue when they match a standard one.
                             .orElseGet(() -> departmentProvisioner.addByName(company, department)));
-            toCreate.add(User.builder()
+            User hire = User.builder()
                     .company(company)
                     .email(email)
                     .fullName(fullName)
@@ -242,7 +270,9 @@ public class EmployeeService {
                     .status(UserStatus.PENDING)
                     .department(dept)
                     .joinedAt(joinedAt)
-                    .build());
+                    .build();
+            toCreate.add(hire);
+            programStarts.put(hire, programStart);
             results.add(new BulkImportRowResult(row, email, true, null));
         }
 
@@ -250,10 +280,11 @@ public class EmployeeService {
         seatService.reserve(company.getId(), toCreate.size(),
                 "import " + (toCreate.size() == 1 ? "this employee" : "these " + toCreate.size() + " employees"));
         List<User> saved = userRepository.saveAll(toCreate);
-        for (User user : saved) {
+        for (int i = 0; i < saved.size(); i++) {
+            User user = saved.get(i);
             scheduleRepository.save(EmployeeSchedule.builder()
                     .user(user)
-                    .programStartDate(user.getJoinedAt())
+                    .programStartDate(programStarts.get(toCreate.get(i)))
                     .build());
             try {
                 authService.sendInvite(user);
@@ -290,7 +321,9 @@ public class EmployeeService {
             Map.entry("joinedat", "joinedat"), Map.entry("joined", "joinedat"), Map.entry("joindate", "joinedat"),
             Map.entry("joiningdate", "joinedat"), Map.entry("datejoined", "joinedat"),
             Map.entry("dateofjoining", "joinedat"), Map.entry("startdate", "joinedat"), Map.entry("hiredate", "joinedat"),
-            Map.entry("joinedon", "joinedat"));
+            Map.entry("joinedon", "joinedat"),
+            Map.entry("programstartdate", "programstartdate"), Map.entry("programstart", "programstartdate"),
+            Map.entry("programstartson", "programstartdate"), Map.entry("learningstartdate", "programstartdate"));
 
     private static Map<String, Integer> mapColumns(CSVRecord header) {
         Map<String, Integer> out = new HashMap<>();
@@ -394,7 +427,8 @@ public class EmployeeService {
 
     /**
      * HR/Admin: rename an employee or move them to another department of their own
-     * company. HR may only edit employees of their own company (see requireEmployee).
+     * company. Only HR may change the joined date. HR may only edit employees of their
+     * own company (see requireEmployee).
      */
     @Transactional
     public EmployeeResponse update(UUID id, EmployeeDtos.UpdateEmployeeRequest req) {
@@ -404,6 +438,15 @@ public class EmployeeService {
         }
         String nameBefore = user.getFullName();
         String departmentBefore = user.getDepartment() != null ? user.getDepartment().getName() : null;
+        LocalDate joinedBefore = user.getJoinedAt();
+        if (req.joinedAt() != null && !req.joinedAt().equals(joinedBefore)) {
+            requireHr("change the joined date");
+            String dateProblem = StartDates.problem(req.joinedAt(), LocalDate.now());
+            if (dateProblem != null) {
+                throw new BadRequestException("The joined date " + dateProblem + ".");
+            }
+            user.setJoinedAt(req.joinedAt());
+        }
         if (req.fullName() != null) {
             String name = req.fullName().strip();
             if (name.length() < 2 || name.length() > 100) {
@@ -421,7 +464,8 @@ public class EmployeeService {
         }
         AuditService.Details changes = AuditService.Details.create()
                 .change("Name", nameBefore, user.getFullName())
-                .change("Department", departmentBefore, user.getDepartment() != null ? user.getDepartment().getName() : null);
+                .change("Department", departmentBefore, user.getDepartment() != null ? user.getDepartment().getName() : null)
+                .change("Joined date", joinedBefore, user.getJoinedAt());
         if (!changes.isEmpty()) {
             auditService.record(AuditAction.EMPLOYEE_UPDATED, AuditService.Target.employee(user),
                     "Edited " + user.getFullName() + "'s " + changes.changes().stream()
@@ -429,6 +473,13 @@ public class EmployeeService {
                     changes);
         }
         return toResponse(user, Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()), LocalDate.now());
+    }
+
+    /** Employee records (joined and program start dates) belong to HR: an admin can see them but not set them. */
+    private static void requireHr(String action) {
+        if (SecurityUtils.currentPrincipal().role() != Role.HR) {
+            throw new org.springframework.security.access.AccessDeniedException("Only HR can " + action + ".");
+        }
     }
 
     /** Re-sends the set-password invitation to an employee who never accepted the first one. */

@@ -31,8 +31,9 @@ public class ScheduleController {
         return scheduleService.getForEmployee(employeeId);
     }
 
+    /** Only HR sets an employee's program start: it's part of their employee record. */
     @PutMapping("/{employeeId}")
-    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    @PreAuthorize("hasRole('HR')")
     public EmployeeScheduleResponse set(@PathVariable UUID employeeId,
                                         @Valid @RequestBody SetScheduleRequest req,
                                         @AuthenticationPrincipal AuthPrincipal principal) {

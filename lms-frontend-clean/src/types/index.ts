@@ -23,6 +23,8 @@ export interface User {
   emailEnabled?: boolean;
   /** When the person joined the company (YYYY-MM-DD); not the account creation date. */
   joinedAt?: string;
+  /** Employees only: when their first series opens (YYYY-MM-DD). Set by HR. */
+  programStartDate?: string;
   lastLogin?: string;
   createdAt: string;
   updatedAt: string;

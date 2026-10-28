@@ -42,6 +42,7 @@ class UserServiceTest {
     @Mock AuthService authService;
     @Mock com.viralgaraj.lms.repository.RefreshTokenRepository refreshTokenRepository;
     @Mock SessionService sessionService;
+    @Mock com.viralgaraj.lms.repository.EmployeeScheduleRepository scheduleRepository;
     @InjectMocks UserService userService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -56,6 +57,24 @@ class UserServiceTest {
 
         List<UserResponse> scoped = userService.list(acme.getId());
         assertThat(scoped).extracting(UserResponse::fullName).containsExactly("Alice", "Zoe");
+    }
+
+    @Test
+    void listShowsEachEmployeesProgramStartApartFromTheirJoinedDate() {
+        User emp = Fixtures.user(acme, Role.EMPLOYEE, "Zoe");
+        User hr = Fixtures.user(acme, Role.HR, "Alice");
+        java.time.LocalDate start = emp.getJoinedAt().plusDays(10);
+        when(userRepository.findAll()).thenReturn(List.of(emp, hr));
+        when(scheduleRepository.findAllById(List.of(emp.getId()))).thenReturn(List.of(Fixtures.schedule(emp, start)));
+
+        List<UserResponse> out = userService.list(null);
+        assertThat(out).filteredOn(u -> u.fullName().equals("Zoe")).singleElement()
+                .satisfies(u -> {
+                    assertThat(u.programStartDate()).isEqualTo(start);
+                    assertThat(u.joinedAt()).isEqualTo(emp.getJoinedAt());
+                });
+        assertThat(out).filteredOn(u -> u.fullName().equals("Alice")).singleElement()
+                .satisfies(u -> assertThat(u.programStartDate()).isNull());
     }
 
     @Test

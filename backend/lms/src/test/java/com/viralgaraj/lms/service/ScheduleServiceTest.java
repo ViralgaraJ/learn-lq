@@ -113,9 +113,18 @@ class ScheduleServiceTest {
     }
 
     @Test
-    void setStartDateThrowsWhenEmployeeMissing() {
+    void adminCannotChangeAProgramStart() {
         User emp = Fixtures.employee(acme, "Emp");
         TestSecurity.asAdmin();
+        assertThatThrownBy(() -> scheduleService.setStartDate(emp.getId(), LocalDate.now(), null))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(scheduleRepository, org.mockito.Mockito.never()).save(any());
+    }
+
+    @Test
+    void setStartDateThrowsWhenEmployeeMissing() {
+        User emp = Fixtures.employee(acme, "Emp");
+        TestSecurity.asHr(acme.getId());
         when(userRepository.findById(emp.getId())).thenReturn(Optional.empty());
         assertThatThrownBy(() -> scheduleService.setStartDate(emp.getId(), LocalDate.now(), null))
                 .isInstanceOf(ResourceNotFoundException.class);

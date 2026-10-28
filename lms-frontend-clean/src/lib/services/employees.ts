@@ -14,8 +14,18 @@ export interface NewEmployeeInput {
   fullName: string;
   email: string;
   department: string;
-  /** ISO yyyy-mm-dd. */
+  /** When they joined the company, ISO yyyy-mm-dd. */
   joinedAt: string;
+  /** When their first series opens, ISO yyyy-mm-dd (HR only; the server defaults it to today). */
+  programStartDate?: string;
+}
+
+/** What HR can edit on an employee. */
+export interface EmployeeChanges {
+  fullName?: string;
+  department?: string;
+  /** When they joined the company, ISO yyyy-mm-dd. Doesn't move their learning schedule. */
+  joinedAt?: string;
 }
 
 export interface BulkImportRowResult {
@@ -35,10 +45,10 @@ export interface EmployeeApi {
   list(companyId?: string): Promise<EmployeeRecord[]>;
   get(id: string): Promise<EmployeeRecord | null>;
   create(input: NewEmployeeInput): Promise<EmployeeRecord>;
-  /** CSV columns: fullName,email,department,joinedAt (joinedAt optional, defaults to today). */
+  /** CSV columns: fullName,email,department,joinedAt,programStartDate (dates optional, default to today). */
   bulkImport(file: File, companyId?: string): Promise<BulkImportResult>;
   /** HR/Admin: change the name and/or department (the email stays the employee's own). */
-  update(id: string, changes: { fullName?: string; department?: string }): Promise<EmployeeRecord>;
+  update(id: string, changes: EmployeeChanges): Promise<EmployeeRecord>;
   /** Activate or deactivate an employee's account. */
   setStatus(id: string, status: 'ACTIVE' | 'INACTIVE'): Promise<EmployeeRecord>;
   /** Re-sends the set-password invitation to an employee stuck in PENDING. */
@@ -61,6 +71,7 @@ const local: EmployeeApi = {
       email: input.email.trim().toLowerCase(),
       department: input.department,
       joinedAt: input.joinedAt,
+      programStartDate: input.programStartDate ?? localDateString(),
       completedByCourseSlug: {},
     };
     writeJSON(KEY, [emp, ...all()]);
@@ -101,6 +112,7 @@ const local: EmployeeApi = {
     if (!emp) throw new Error('Employee not found');
     if (changes.fullName !== undefined) emp.fullName = changes.fullName.trim();
     if (changes.department !== undefined) emp.department = changes.department;
+    if (changes.joinedAt !== undefined) emp.joinedAt = changes.joinedAt;
     writeJSON(KEY, list);
     return emp;
   },

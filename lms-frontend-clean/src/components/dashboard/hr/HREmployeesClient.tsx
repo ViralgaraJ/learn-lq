@@ -44,11 +44,11 @@ const ACCOUNT_TONE: Record<AccountStatus, BadgeTone> = { ACTIVE: 'teal', PENDING
 
 function exportCsv(rows: EmployeeSummary[]) {
   const esc = csvCell;
-  const head = ['Name', 'Email', 'Department', 'Account status', 'Overall progress %', 'Overdue lessons', 'Joined'];
+  const head = ['Name', 'Email', 'Department', 'Account status', 'Overall progress %', 'Overdue lessons', 'Joined', 'Program start'];
   const lines = rows.map((s) => [
     s.employee.fullName, s.employee.email, s.employee.department,
     ACCOUNT_LABEL[(s.employee.status ?? 'ACTIVE') as AccountStatus], s.overallPercent, s.totalOverdue,
-    s.employee.joinedAt,
+    s.employee.joinedAt, s.employee.programStartDate ?? s.employee.joinedAt,
   ].map(esc).join(','));
   const blob = new Blob([[head.map(esc).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -401,6 +401,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('');
   const [joinedAt, setJoinedAt] = useState(localDateString());
+  const [programStartDate, setProgramStartDate] = useState(localDateString());
   const [departments, setDepartments] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -416,7 +417,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
     setError(null);
     setSaving(true);
     try {
-      await employeeApi.create({ fullName, email, department, joinedAt });
+      await employeeApi.create({ fullName, email, department, joinedAt, programStartDate });
       onCreated(email);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Could not add the employee. Please try again.');
@@ -431,15 +432,18 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
           <Field label="Full name"><Input placeholder="Jane Smith" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
           <Field label="Email"><Input type="email" placeholder="jane@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Department">
+            <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
+              {departments.length === 0 && <option value="">No departments</option>}
+              {departments.map((d) => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label="Department">
-              <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
-                {departments.length === 0 && <option value="">No departments</option>}
-                {departments.map((d) => <option key={d} value={d}>{d}</option>)}
-              </Select>
-            </Field>
-            <Field label="Program start / join date">
+            <Field label="Joined date" hint="When they joined the company">
               <Input type="date" value={joinedAt} onChange={(e) => setJoinedAt(e.target.value)} />
+            </Field>
+            <Field label="Program start date" hint="Their first series opens on this date">
+              <Input type="date" value={programStartDate} onChange={(e) => setProgramStartDate(e.target.value)} />
             </Field>
           </div>
           <div className="flex gap-2.5 pt-1">
@@ -453,7 +457,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   );
 }
 
-const CSV_TEMPLATE = 'fullName,email,department,joinedAt\nJane Smith,jane@example.com,Engineering,2026-01-15\n';
+const CSV_TEMPLATE = 'fullName,email,department,joinedAt,programStartDate\nJane Smith,jane@example.com,Engineering,2024-01-15,2026-11-02\n';
 
 function downloadCsvTemplate() {
   const blob = new Blob([CSV_TEMPLATE], { type: 'text/csv' });
@@ -496,7 +500,7 @@ function ImportCsvModal({ onClose, onImported }: { onClose: () => void; onImport
           {!result && (
             <>
               <p className="text-[12.5px] font-medium text-text2">
-                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt</code> (joinedAt is optional — defaults to today). Header names like “Name” or “Date joined” work too, and dates
+                Columns: <code className="rounded bg-cyan-dimmer px-1.5 py-0.5 text-[11.5px]">fullName, email, department, joinedAt, programStartDate</code> (both dates are optional and default to today; the first series opens on programStartDate). Header names like “Name” or “Date joined” work too, and dates
                 can be 2025-09-15, 15/09/2025 or 15-Sep-2025.{' '}
                 <button type="button" onClick={downloadCsvTemplate} className="font-bold text-cyan hover:underline">Download template</button>
               </p>

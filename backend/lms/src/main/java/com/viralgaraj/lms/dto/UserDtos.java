@@ -30,10 +30,16 @@ public final class UserDtos {
             boolean awaitingApproval,
             /** False for accounts that must never be emailed (demo / test). */
             boolean emailEnabled,
-            /** When the person joined the company (drives their learning schedule); not the account creation date. */
-            java.time.LocalDate joinedAt) {
+            /** When the person joined the company (an HR record); not the account creation date. */
+            java.time.LocalDate joinedAt,
+            /** Employees only: when their first series opens. Set by HR. */
+            java.time.LocalDate programStartDate) {
 
         public static UserResponse from(User u) {
+            return from(u, null);
+        }
+
+        public static UserResponse from(User u, java.time.LocalDate programStartDate) {
             return new UserResponse(
                     u.getId().toString(),
                     u.getCompany() != null ? u.getCompany().getId().toString() : null,
@@ -49,7 +55,8 @@ public final class UserDtos {
                     u.getUpdatedAt(),
                     u.isAwaitingApproval(),
                     !u.isEmailSuppressed(),
-                    u.getJoinedAt());
+                    u.getJoinedAt(),
+                    programStartDate);
         }
     }
 

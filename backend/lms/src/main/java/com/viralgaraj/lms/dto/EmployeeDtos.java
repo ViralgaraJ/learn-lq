@@ -50,9 +50,19 @@ public final class EmployeeDtos {
             @NotBlank String fullName,
             @Email @NotBlank String email,
             @NotBlank String department,
+            /** When the person joined the company: an HR record, not the learning schedule. */
             @NotNull LocalDate joinedAt,
             /** Admin only: the company to place the hire in. HR ignores this (uses their own). */
-            UUID companyId) {
+            UUID companyId,
+            /**
+             * HR only: when the employee's first series opens. Defaults to today; only HR may
+             * set it, here or later on the employee's schedule.
+             */
+            LocalDate programStartDate) {
+
+        public CreateEmployeeRequest(String fullName, String email, String department, LocalDate joinedAt, UUID companyId) {
+            this(fullName, email, department, joinedAt, companyId, null);
+        }
     }
 
     /**
@@ -62,7 +72,13 @@ public final class EmployeeDtos {
      */
     public record UpdateEmployeeRequest(
             @jakarta.validation.constraints.Size(min = 2, max = 100) String fullName,
-            @jakarta.validation.constraints.Size(min = 1, max = 100) String department) {
+            @jakarta.validation.constraints.Size(min = 1, max = 100) String department,
+            /** HR only: when the person joined the company. Doesn't move their learning schedule. */
+            LocalDate joinedAt) {
+
+        public UpdateEmployeeRequest(String fullName, String department) {
+            this(fullName, department, null);
+        }
     }
 
     /** One row's outcome from a CSV bulk import. {@code row} is 1-based, counting the header as row 1. */

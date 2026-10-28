@@ -10,7 +10,7 @@ import { EmployeeScheduleClient } from '@/components/dashboard/hr/EmployeeSchedu
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
 import { employeeCourseStart, summarizeEmployee, type EmployeeCourseProgress, type EmployeeRecord } from '@/data/employees';
 import { buildSectionViews, type Course } from '@/data/courses';
-import { ApiError, courseApi, departmentApi, employeeApi } from '@/lib/services';
+import { ApiError, courseApi, departmentApi, employeeApi, type EmployeeChanges } from '@/lib/services';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 import { parseDate } from '@/lib/utils';
 
@@ -25,6 +25,7 @@ const PACE: Record<EmployeeCourseProgress['pace'], { label: string; tone: BadgeT
   'complete': { label: 'Complete', tone: 'amber' },
 };
 const shortDate = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const shortDay = (iso: string) => shortDate(parseDate(iso));
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** The one line HR needs per course: what's overdue, what's due next, or when it opens. */
@@ -134,7 +135,7 @@ export default function HREmployeeDetailPage() {
     });
   };
 
-  const saveDetails = (changes: { fullName?: string; department?: string }) => act('edit', async () => {
+  const saveDetails = (changes: EmployeeChanges) => act('edit', async () => {
     await employeeApi.update(employee.id, changes);
     setEditing(false);
     return `${changes.fullName ?? employee.fullName}'s details were saved.`;
@@ -173,7 +174,8 @@ export default function HREmployeeDetailPage() {
           <div className="mt-1 flex flex-wrap items-center justify-center gap-3 text-sm font-semibold text-text2 sm:justify-start">
             <span>{employee.department}</span>
             <span className="inline-flex items-center gap-1.5"><Mail size={12} /> {employee.email}</span>
-            <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Joined {parseDate(employee.joinedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Joined {shortDay(employee.joinedAt)}</span>
+            <span className="inline-flex items-center gap-1.5"><CalendarClock size={12} /> Program started {shortDay(employee.programStartDate ?? employee.joinedAt)}</span>
           </div>
         </div>
         {!editing && !employee.awaitingApproval && (
@@ -299,15 +301,19 @@ export default function HREmployeeDetailPage() {
   );
 }
 
-/** HR edits the name and department. The email is the sign-in identity, so it isn't editable here. */
+/**
+ * HR edits the name, department and joined date. The email is the sign-in identity, so it
+ * isn't editable here; the program start has its own card, as moving it moves the schedule.
+ */
 function EditDetailsCard({ employee, saving, onSave, onCancel }: {
   employee: EmployeeRecord;
   saving: boolean;
-  onSave: (changes: { fullName?: string; department?: string }) => void;
+  onSave: (changes: EmployeeChanges) => void;
   onCancel: () => void;
 }) {
   const [fullName, setFullName] = useState(employee.fullName);
   const [department, setDepartment] = useState(employee.department ?? '');
+  const [joinedAt, setJoinedAt] = useState(employee.joinedAt.slice(0, 10));
   const [departments, setDepartments] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -316,9 +322,10 @@ function EditDetailsCard({ employee, saving, onSave, onCancel }: {
   }, []);
 
   const name = fullName.trim();
-  const changes: { fullName?: string; department?: string } = {};
+  const changes: EmployeeChanges = {};
   if (name !== employee.fullName) changes.fullName = name;
   if (department && department !== employee.department) changes.department = department;
+  if (joinedAt && joinedAt !== employee.joinedAt.slice(0, 10)) changes.joinedAt = joinedAt;
   const changed = Object.keys(changes).length > 0;
 
   const submit = (e: React.FormEvent) => {
@@ -342,6 +349,9 @@ function EditDetailsCard({ employee, saving, onSave, onCancel }: {
               {departments === null && <option value={department}>{department || 'Loading…'}</option>}
               {departments?.map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
+          </Field>
+          <Field label="Joined date" hint="When they joined the company. Their program start is set below.">
+            <Input type="date" value={joinedAt} onChange={(e) => setJoinedAt(e.target.value)} />
           </Field>
         </div>
         <p className="text-[12px] font-medium text-text3">

@@ -7,6 +7,7 @@ import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.ResourceNotFoundException;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.Department;
+import com.viralgaraj.lms.domain.EmployeeSchedule;
 import com.viralgaraj.lms.domain.User;
 import com.viralgaraj.lms.domain.enums.Role;
 import com.viralgaraj.lms.domain.enums.UserStatus;
@@ -159,6 +160,59 @@ class EmployeeServiceTest {
         assertThat(out.companyName()).isEqualTo("Acme");
         verify(scheduleRepository).save(any());
         verify(authService).sendInvite(any(User.class));
+    }
+
+    private EmployeeSchedule createAndCaptureSchedule(Company company, CreateEmployeeRequest req) {
+        stubSummarize();
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(companyService.requireById(company.getId())).thenReturn(company);
+        when(departmentRepository.findByCompanyAndNameIgnoreCase(company, "Eng"))
+                .thenReturn(Optional.of(Fixtures.department(company, "Eng")));
+        when(userRepository.save(any())).thenAnswer(inv -> { User u = inv.getArgument(0); u.setId(UUID.randomUUID()); return u; });
+        employeeService.create(req);
+        org.mockito.ArgumentCaptor<EmployeeSchedule> saved = org.mockito.ArgumentCaptor.forClass(EmployeeSchedule.class);
+        verify(scheduleRepository).save(saved.capture());
+        return saved.getValue();
+    }
+
+    @Test
+    void anOldJoinedDateDoesNotBackdateTheProgramStart() {
+        // Joined years ago: their first series still opens today, so nothing is overdue on day one.
+        TestSecurity.asHr(acme.getId());
+        EmployeeSchedule schedule = createAndCaptureSchedule(acme,
+                new CreateEmployeeRequest("New Hire", "nh@x.com", "Eng", LocalDate.of(2019, 5, 1), null));
+        assertThat(schedule.getProgramStartDate()).isEqualTo(LocalDate.now());
+    }
+
+    @Test
+    void hrSetsTheProgramStartSeparatelyFromTheJoinedDate() {
+        TestSecurity.asHr(acme.getId());
+        LocalDate start = LocalDate.now().plusDays(7);
+        EmployeeSchedule schedule = createAndCaptureSchedule(acme,
+                new CreateEmployeeRequest("New Hire", "nh@x.com", "Eng", LocalDate.of(2019, 5, 1), null, start));
+        assertThat(schedule.getProgramStartDate()).isEqualTo(start);
+        assertThat(schedule.getUser().getJoinedAt()).isEqualTo(LocalDate.of(2019, 5, 1));
+    }
+
+    @Test
+    void adminCannotSetAProgramStart() {
+        TestSecurity.asAdmin();
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(companyService.requireById(beta.getId())).thenReturn(beta);
+        lenient().when(departmentRepository.findByCompanyAndNameIgnoreCase(beta, "Eng"))
+                .thenReturn(Optional.of(Fixtures.department(beta, "Eng")));
+        assertThatThrownBy(() -> employeeService.create(new CreateEmployeeRequest(
+                "A", "a@x.com", "Eng", LocalDate.now(), beta.getId(), LocalDate.now().plusDays(3))))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void adminCreatedEmployeesStartToday() {
+        TestSecurity.asAdmin();
+        EmployeeSchedule schedule = createAndCaptureSchedule(beta,
+                new CreateEmployeeRequest("A", "a@x.com", "Eng", LocalDate.of(2024, 2, 1), beta.getId()));
+        assertThat(schedule.getProgramStartDate()).isEqualTo(LocalDate.now());
     }
 
     @Test
@@ -358,6 +412,32 @@ class EmployeeServiceTest {
 
         assertThat(alice.getFullName()).isEqualTo("Alice Perera");
         assertThat(alice.getDepartment()).isSameAs(finance);
+    }
+
+    @Test
+    void hrCanCorrectTheJoinedDate() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User alice = Fixtures.employee(acme, "Alice");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        employeeService.update(alice.getId(), new EmployeeDtos.UpdateEmployeeRequest(null, null, LocalDate.of(2021, 3, 4)));
+
+        assertThat(alice.getJoinedAt()).isEqualTo(LocalDate.of(2021, 3, 4));
+        verify(scheduleRepository, never()).save(any()); // the learning schedule doesn't move
+    }
+
+    @Test
+    void adminCannotChangeTheJoinedDate() {
+        TestSecurity.asAdmin();
+        User alice = Fixtures.employee(acme, "Alice");
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+        LocalDate before = alice.getJoinedAt();
+
+        assertThatThrownBy(() -> employeeService.update(alice.getId(),
+                new EmployeeDtos.UpdateEmployeeRequest(null, null, before.minusYears(1))))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(alice.getJoinedAt()).isEqualTo(before);
     }
 
     @Test

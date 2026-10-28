@@ -53,6 +53,9 @@ public class ScheduleService {
 
     @Transactional
     public EmployeeScheduleResponse setStartDate(UUID employeeId, LocalDate programStartDate, UUID setById) {
+        if (SecurityUtils.currentPrincipal().role() != Role.HR) {
+            throw new org.springframework.security.access.AccessDeniedException("Only HR can change a program start date.");
+        }
         User employee = userRepository.findById(employeeId)
                 .orElseThrow(() -> ResourceNotFoundException.of("Employee", employeeId));
         // HR may only touch employees in their own company.
