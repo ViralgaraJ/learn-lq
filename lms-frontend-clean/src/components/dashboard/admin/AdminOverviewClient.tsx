@@ -229,32 +229,49 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
           {companies.length === 0 ? (
             <p className="px-5 py-8 text-center text-[13px] font-semibold text-text2">No companies yet.</p>
           ) : (
-            <ul>
-              {[...companies].sort((a, b) => b.employees - a.employees).map((c, i, arr) => (
-                <li key={c.id} className={cn('flex items-center gap-4 px-5 py-3.5', i < arr.length - 1 && 'border-b border-border')}>
-                  <Avatar name={c.name} size="sm" tone="violet" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-[13.5px] font-bold text-text">{c.name}</span>
-                      {!c.active && <Badge tone="neutral">Inactive</Badge>}
+            <>
+              {/* Column labels once, so every row lines up under them. */}
+              <div className="flex items-center gap-4 border-b border-border px-5 py-2 text-[10.5px] font-extrabold uppercase tracking-wider text-text3">
+                <span className="flex-1">Company</span>
+                <span className="hidden w-48 sm:block">Avg. progress</span>
+                <span className="w-24 text-right">Status</span>
+              </div>
+              <ul>
+                {[...companies].sort((a, b) => b.employees - a.employees).map((c, i, arr) => (
+                  <li key={c.id} className={cn('flex items-center gap-4 px-5 py-3.5', i < arr.length - 1 && 'border-b border-border')}>
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <Avatar name={c.name} size="sm" tone="violet" />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-[13.5px] font-bold text-text">{c.name}</span>
+                          {!c.active && <Badge tone="neutral">Inactive</Badge>}
+                        </div>
+                        <div className="truncate text-[11.5px] font-semibold text-text3">
+                          {plural(c.employees, 'employee')}{c.domain ? ` · ${c.domain}` : ''}
+                          {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue section')}` : ''}
+                        </div>
+                      </div>
                     </div>
-                    <div className="truncate text-[11.5px] font-semibold text-text3">
-                      {plural(c.employees, 'employee')}{c.domain ? ` · ${c.domain}` : ''}
-                      {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue section')}` : ''}
+                    <div className="hidden w-48 items-center gap-3 sm:flex">
+                      {c.employees === 0 ? (
+                        <span className="text-[12px] font-semibold text-text3">No learners yet</span>
+                      ) : (
+                        <>
+                          {/* A tiny non-zero value still shows as a visible dot, not a sliver. */}
+                          <ProgressBar value={c.avgProgress > 0 ? Math.max(c.avgProgress, 4) : 0} className="flex-1" />
+                          <span className="w-9 text-right text-[12px] font-extrabold tabular-nums text-text2">{c.avgProgress}%</span>
+                        </>
+                      )}
                     </div>
-                  </div>
-                  <div className="hidden w-40 sm:block">
-                    <div className="mb-1 flex justify-between text-[11px] font-bold text-text3">
-                      <span>Progress</span><span className="text-text2">{c.avgProgress}%</span>
+                    <div className="flex w-24 justify-end">
+                      {c.employees === 0 ? <Badge tone="neutral">Empty</Badge>
+                        : c.atRisk > 0 ? <Badge tone="rose">{c.atRisk} at risk</Badge>
+                          : <Badge tone="teal">On track</Badge>}
                     </div>
-                    <ProgressBar value={c.avgProgress} />
-                  </div>
-                  {c.employees === 0 ? <Badge tone="neutral">No employees</Badge>
-                    : c.atRisk > 0 ? <Badge tone="rose">{c.atRisk} at risk</Badge>
-                      : <Badge tone="teal">On track</Badge>}
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </Card>
 
