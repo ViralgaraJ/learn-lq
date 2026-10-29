@@ -72,6 +72,8 @@ jobs:
             --filters "Name=tag:Name,Values=$INSTANCE_TAG" Name=instance-state-name,Values=running \
             --query 'Reservations[0].Instances[0].InstanceId' --output text)
           [ "$INSTANCE_ID" != "None" ] || { echo "::error::No running instance tagged $INSTANCE_TAG"; exit 1; }
+          # GITHUB_ENV only reaches later steps; ssm.sh below needs it in this one too.
+          export INSTANCE_ID
           echo "INSTANCE_ID=$INSTANCE_ID" >> "$GITHUB_ENV"
           echo "BASE_URL=$(aws ssm get-parameter --name /learniq/$TARGET/PUBLIC_URL --query Parameter.Value --output text)" >> "$GITHUB_ENV"
           aws s3 cp loadtest/sample-host.sh "s3://$OPS_BUCKET/$PREFIX/sample-host.sh"
