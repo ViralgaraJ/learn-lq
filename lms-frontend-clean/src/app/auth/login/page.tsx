@@ -7,7 +7,8 @@ import { serverGetOrNull } from '@/lib/server/api';
 import type { SupportContact } from '@/lib/services/support';
 import { OAUTH_PROVIDERS } from '@/lib/auth';
 
-export default async function LoginPage({ searchParams }: { searchParams: { reason?: string; error?: string; expired?: string } }) {
+export default async function LoginPage(props: { searchParams: Promise<{ reason?: string; error?: string; expired?: string }> }) {
+  const searchParams = await props.searchParams;
   const reason = searchParams.reason ?? (searchParams.expired ? 'EXPIRED' : undefined);
   // Nothing (204) unless an admin set a support contact and allowed it here.
   const support = await serverGetOrNull<SupportContact>('/auth/support-contact');

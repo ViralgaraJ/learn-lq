@@ -5,11 +5,10 @@ import { ConfirmEmailChangeForm } from '@/components/auth/ConfirmEmailChangeForm
 
 export const metadata: Metadata = { title: 'Confirm new email' };
 
-export default function ConfirmEmailChangePage({
-  searchParams,
-}: {
-  searchParams: { token?: string };
+export default async function ConfirmEmailChangePage(props: {
+  searchParams: Promise<{ token?: string }>;
 }) {
+  const searchParams = await props.searchParams;
   return (
     <AuthShell title="Confirm new email" subtitle="Confirming the email change you requested from your Profile.">
       <ConfirmEmailChangeForm token={searchParams.token ?? null} />

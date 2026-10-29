@@ -20,7 +20,8 @@ interface CompanyApiRow {
   createdAt: string;
 }
 
-export default async function CompaniesPage({ searchParams }: { searchParams: { filter?: string } }) {
+export default async function CompaniesPage(props: { searchParams: Promise<{ filter?: string }> }) {
+  const searchParams = await props.searchParams;
   const [companies, users] = await Promise.all([
     serverGet<CompanyApiRow[]>('/companies'),
     serverGet<PersonRow[]>('/users'),

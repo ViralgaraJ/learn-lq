@@ -5,7 +5,8 @@ export const metadata: Metadata = { title: 'User Management' };
 
 const FILTERS = { requests: 'REQUESTS', invited: 'PENDING' } as const;
 
-export default function UserManagementPage({ searchParams }: { searchParams: { filter?: string } }) {
+export default async function UserManagementPage(props: { searchParams: Promise<{ filter?: string }> }) {
+  const searchParams = await props.searchParams;
   const filter = searchParams.filter as keyof typeof FILTERS | undefined;
   return <UserManagementClient initialFilter={filter && FILTERS[filter]} />;
 }

@@ -1,3 +1,6 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 const dev = process.env.NODE_ENV !== 'production';
 
 /**
@@ -35,6 +38,9 @@ const securityHeaders = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  // This folder is the app, even with another lockfile at the repository root: keeps
+  // server.js at the top of .next/standalone, where the Dockerfile runs it.
+  outputFileTracingRoot: path.dirname(fileURLToPath(import.meta.url)),
   // Don't advertise the framework (and its version range) to every visitor.
   poweredByHeader: false,
   async headers() {
@@ -51,9 +57,7 @@ const nextConfig = {
       { protocol: 'https', hostname: '*.amazonaws.com' },
     ],
   },
-  experimental: {
-    serverComponentsExternalPackages: ['@prisma/client'],
-  },
+  serverExternalPackages: ['@prisma/client'],
   // Courses are called "series" now; old bookmarks and emailed links still land.
   async redirects() {
     return [

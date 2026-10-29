@@ -15,10 +15,11 @@ import { serverGetOrNull } from '@/lib/server/api';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const course = await serverGetOrNull<Course>(`/courses/${params.slug}`);
   return { title: course ? `HR · ${course.title}` : 'Series' };
 }
@@ -34,7 +35,8 @@ const PACE: Record<string, { label: string; tone: BadgeTone }> = {
   'locked': { label: 'Locked', tone: 'neutral' },
 };
 
-export default async function HRCourseDetailPage({ params }: PageProps) {
+export default async function HRCourseDetailPage(props: PageProps) {
+  const params = await props.params;
   const [course, detail, allPresenters] = await Promise.all([
     serverGetOrNull<Course>(`/courses/${params.slug}`),
     serverGetOrNull<CourseTeamDetail>(`/analytics/courses/${params.slug}?teamLimit=${TEAM_LIMIT}`),

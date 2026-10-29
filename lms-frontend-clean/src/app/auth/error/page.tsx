@@ -18,7 +18,8 @@ const MESSAGES: Record<string, string> = {
   Default: 'An unexpected authentication error occurred.',
 };
 
-export default function AuthErrorPage({ searchParams }: { searchParams: { error?: string } }) {
+export default async function AuthErrorPage(props: { searchParams: Promise<{ error?: string }> }) {
+  const searchParams = await props.searchParams;
   const message = MESSAGES[searchParams.error ?? 'Default'] ?? MESSAGES.Default;
 
   return (

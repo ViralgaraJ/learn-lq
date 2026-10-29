@@ -101,7 +101,8 @@ function clientHeaders(req: NextRequest): Record<string, string> {
   const out: Record<string, string> = {};
   const ua = req.headers.get('user-agent');
   if (ua) out['X-Client-User-Agent'] = ua;
-  const ip = req.headers.get('x-forwarded-for') ?? req.ip;
+  // Caddy, in front of this server, always sets X-Forwarded-For to the real client.
+  const ip = req.headers.get('x-forwarded-for');
   if (ip) out['X-Forwarded-For'] = ip;
   return out;
 }

@@ -13,7 +13,7 @@ import { serverGet, serverGetOrNull } from '@/lib/server/api';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 const SOCIAL_ICON: Record<PresenterSocial['kind'], LucideIcon> = {
@@ -23,12 +23,14 @@ const SOCIAL_ICON: Record<PresenterSocial['kind'], LucideIcon> = {
   email: AtSign,
 };
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const presenter = await serverGetOrNull<Presenter>(`/presenters/${params.id}`);
   return { title: presenter ? presenter.name : 'Presenter' };
 }
 
-export default async function PresenterRoute({ params }: PageProps) {
+export default async function PresenterRoute(props: PageProps) {
+  const params = await props.params;
   const presenter = await serverGetOrNull<Presenter>(`/presenters/${params.id}`);
   if (!presenter) notFound();
 

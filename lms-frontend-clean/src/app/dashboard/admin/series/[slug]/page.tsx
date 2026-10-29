@@ -9,16 +9,19 @@ import { serverGetOrNull } from '@/lib/server/api';
 import { BreadcrumbLabel } from '@/components/layout/BreadcrumbLabel';
 
 interface PageProps {
-  params: { slug: string };
-  searchParams?: { created?: string };
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ created?: string }>;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata(props: PageProps): Promise<Metadata> {
+  const params = await props.params;
   const course = await serverGetOrNull<Course>(`/courses/${params.slug}`);
   return { title: course ? `Edit · ${course.title}` : 'Edit series' };
 }
 
-export default async function AdminEditCoursePage({ params, searchParams }: PageProps) {
+export default async function AdminEditCoursePage(props: PageProps) {
+  const params = await props.params;
+  const searchParams = await props.searchParams;
   const course = await serverGetOrNull<Course>(`/courses/${params.slug}`);
   if (!course) notFound();
   return (

@@ -23,18 +23,18 @@ const BACKEND_URL =
  * browser: its device id (the `lms_did` cookie), User-Agent and IP. The backend
  * uses them to name the device and to apply the device limit.
  */
-function clientContext(): { deviceId: string | undefined; headers: Record<string, string> } {
+async function clientContext(): Promise<{ deviceId: string | undefined; headers: Record<string, string> }> {
   const out: Record<string, string> = { 'Content-Type': 'application/json' };
   // Proves to the backend that single sign-on calls come from this server.
   if (process.env.INTERNAL_API_KEY) out['X-Internal-Key'] = process.env.INTERNAL_API_KEY;
   let deviceId: string | undefined;
   try {
-    const h = headers();
+    const h = await headers();
     const ua = h.get('user-agent');
     if (ua) out['X-Client-User-Agent'] = ua;
     const ip = h.get('x-forwarded-for') ?? h.get('x-real-ip');
     if (ip) out['X-Forwarded-For'] = ip;
-    deviceId = cookies().get(DEVICE_ID_COOKIE)?.value;
+    deviceId = (await cookies()).get(DEVICE_ID_COOKIE)?.value;
   } catch {
     /* Outside a request scope (shouldn't happen for auth routes): send what we have. */
   }
@@ -53,7 +53,7 @@ async function refreshBackendToken(token: JWT): Promise<JWT> {
   try {
     const res = await fetch(`${BACKEND_URL}/auth/refresh`, {
       method: 'POST',
-      headers: clientContext().headers,
+      headers: (await clientContext()).headers,
       body: JSON.stringify({ refreshToken: token.refreshToken }),
     });
     if (!res.ok) {
@@ -117,7 +117,7 @@ export const authOptions: NextAuthOptions = {
         const password = credentials?.password;
         if (!email || !password) return null;
 
-        const { deviceId, headers: h } = clientContext();
+        const { deviceId, headers: h } = await clientContext();
         const evictSessionIds = (credentials?.evictSessionIds ?? '').split(',').map((s) => s.trim()).filter(Boolean);
         const rememberMe = credentials?.rememberMe !== 'false';
 
@@ -210,7 +210,7 @@ export const authOptions: NextAuthOptions = {
       // Gate only (checkOnly): registration, approval and the device limit are
       // checked here; the session itself is opened once, in jwt() below.
       try {
-        const { deviceId, headers: h } = clientContext();
+        const { deviceId, headers: h } = await clientContext();
         const res = await fetch(
           `${BACKEND_URL}/auth/oauth-callback`,
           {
@@ -268,7 +268,7 @@ export const authOptions: NextAuthOptions = {
       // session (JWT) so the BFF proxy can authorize OAuth users too.
       if (account && user) {
         try {
-          const { deviceId, headers: h } = clientContext();
+          const { deviceId, headers: h } = await clientContext();
           const res = await fetch(`${BACKEND_URL}/auth/oauth-callback`, {
             method: 'POST',
             headers: h,

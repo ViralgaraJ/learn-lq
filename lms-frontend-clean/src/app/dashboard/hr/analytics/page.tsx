@@ -6,7 +6,8 @@ import { serverGet } from '@/lib/server/api';
 
 export const metadata: Metadata = { title: 'Analytics' };
 
-export default async function HRAnalyticsPage({ searchParams }: { searchParams: { department?: string; focus?: string } }) {
+export default async function HRAnalyticsPage(props: { searchParams: Promise<{ department?: string; focus?: string }> }) {
+  const searchParams = await props.searchParams;
   // Every figure is computed by the backend, scoped to the HR user's company by
   // their token. The filter options are the company's departments (not the roster).
   // ?department= opens on that team (a dashboard link); unknown names fall back to everyone.

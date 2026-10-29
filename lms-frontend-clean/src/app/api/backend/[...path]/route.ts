@@ -14,10 +14,10 @@ export const dynamic = 'force-dynamic';
 const BACKEND_URL =
   process.env.BACKEND_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8081';
 
-async function handler(req: NextRequest, ctx: { params: { path?: string[] } }) {
+async function handler(req: NextRequest, ctx: { params: Promise<{ path?: string[] }> }) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
-  const segments = ctx.params.path ?? [];
+  const segments = (await ctx.params).path ?? [];
   const target = `${BACKEND_URL}/${segments.join('/')}${req.nextUrl.search}`;
 
   const headers: Record<string, string> = {};

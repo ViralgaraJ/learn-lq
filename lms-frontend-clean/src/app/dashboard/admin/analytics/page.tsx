@@ -7,7 +7,8 @@ import { serverGet } from '@/lib/server/api';
 export const metadata: Metadata = { title: 'Analytics' };
 export const dynamic = 'force-dynamic';
 
-export default async function AdminAnalyticsPage({ searchParams }: { searchParams: { department?: string; focus?: string } }) {
+export default async function AdminAnalyticsPage(props: { searchParams: Promise<{ department?: string; focus?: string }> }) {
+  const searchParams = await props.searchParams;
   // Platform-wide analytics computed by the backend (all companies); the client
   // can narrow to one company/department. Admin has no per-employee route, so
   // at-risk rows render without drill-down links (no employeeBasePath).
