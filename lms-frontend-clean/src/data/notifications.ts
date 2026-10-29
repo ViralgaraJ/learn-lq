@@ -166,11 +166,38 @@ export interface Broadcast {
   companyId?: string | null;
   companyName?: string | null;
   sentByName?: string | null;
-  /** Active accounts reached (admin view only). */
+  /** Active accounts reached (HR / admin views). */
   recipients?: number;
   emailRequested?: boolean;
   emailSent?: number;
   emailFailed?: number;
+  /** ISO timestamp of the last edit; null when never edited. */
+  editedAt?: string | null;
+  editedByName?: string | null;
+  /** Withdrawn announcements only show in HR / admin views. */
+  withdrawnAt?: string | null;
+  withdrawnByName?: string | null;
+  /** People who have opened it (HR / admin views). */
+  seenCount?: number;
+  /** Earlier versions kept (HR / admin views). */
+  revisionCount?: number;
+  /** When the current user last opened it; null when they haven't. */
+  readAt?: string | null;
+  /** Whether the current user may edit or withdraw it. */
+  canManage?: boolean;
+}
+
+/** An earlier version of an announcement, replaced by an edit at {@code replacedAt}. */
+export interface BroadcastRevision {
+  title: string;
+  message: string;
+  replacedAt: string;
+  replacedByName?: string | null;
+}
+
+/** Edited since this reader last opened it: worth pointing out. */
+export function updatedSinceRead(b: Pick<Broadcast, 'editedAt' | 'readAt'>): boolean {
+  return !!b.editedAt && !!b.readAt && new Date(b.editedAt).getTime() > new Date(b.readAt).getTime();
 }
 
 export interface BroadcastInput {

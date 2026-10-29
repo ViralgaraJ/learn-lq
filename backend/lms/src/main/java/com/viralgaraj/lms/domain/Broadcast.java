@@ -55,6 +55,26 @@ public class Broadcast {
     @Column(name = "sent_at", nullable = false, updatable = false)
     private Instant sentAt;
 
+    /** Last edit of the title or message; null when never edited. Earlier versions are in broadcast_revisions. */
+    @Column(name = "updated_at")
+    private Instant updatedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "updated_by")
+    private User updatedBy;
+
+    /** Withdrawn: hidden from its readers but kept, with its history. */
+    @Column(name = "withdrawn_at")
+    private Instant withdrawnAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "withdrawn_by")
+    private User withdrawnBy;
+
+    public boolean isWithdrawn() {
+        return withdrawnAt != null;
+    }
+
     @PrePersist
     void onCreate() {
         if (sentAt == null) {

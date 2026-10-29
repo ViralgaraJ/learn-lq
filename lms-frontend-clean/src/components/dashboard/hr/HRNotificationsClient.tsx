@@ -10,11 +10,12 @@ import type { LucideIcon } from 'lucide-react';
 
 import { Badge, Button, Card, Drawer, Field, Input, PageHeader, Select, Textarea } from '@/components/ui';
 import { AnnouncementsFeed } from '@/components/dashboard/shared/AnnouncementsFeed';
+import { SentAnnouncements } from '@/components/dashboard/shared/SentAnnouncements';
 import { summaryOf } from '@/data/employees';
 import {
   ALERT_META, AUDIENCE_LABEL, buildHrNotifications, deadlineToAlert, notifReadStorageKey, readNotifReadSet,
   relativeFromHours, writeNotifReadSet,
-  type AlertNotification, type AlertType, type Audience,
+  type AlertNotification, type AlertType, type Audience, type Broadcast,
 } from '@/data/notifications';
 import { ApiError, courseApi, employeeApi, notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
@@ -87,6 +88,13 @@ export function HRNotificationsClient() {
   const [composeOpen, setComposeOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  // Every announcement sent to this company (by HR or an admin), whoever it's for.
+  const [sent, setSent] = useState<Broadcast[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    notificationApi.listSent().then((b) => { if (active) setSent(b); }).catch(() => { if (active) setSent([]); });
+    return () => { active = false; };
+  }, [refreshKey]);
 
   const unreadCount = notifications.filter((n) => !read.has(n.id)).length;
   const readCount = notifications.length - unreadCount;
@@ -134,6 +142,21 @@ export function HRNotificationsClient() {
       )}
 
       <AnnouncementsFeed refreshKey={refreshKey} />
+
+      {sent && sent.length > 0 && (
+        <section aria-label="Sent announcements" className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Send size={15} className="text-cyan" />
+            <h2 className="font-display text-[15px] font-extrabold text-text">Sent to your company</h2>
+            <Badge tone="neutral">{sent.length}</Badge>
+          </div>
+          <SentAnnouncements
+            items={sent}
+            onCompose={() => setComposeOpen(true)}
+            onChanged={(msg) => { setNotice(msg); setRefreshKey((k) => k + 1); }}
+          />
+        </section>
+      )}
 
       {alertTotals && (
         <p className="rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-3 text-[12.5px] font-semibold text-text2">

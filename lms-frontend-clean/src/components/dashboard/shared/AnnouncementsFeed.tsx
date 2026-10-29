@@ -4,12 +4,15 @@ import { useEffect, useState } from 'react';
 import { Megaphone } from 'lucide-react';
 
 import { Badge, Card } from '@/components/ui';
-import { relativeFromDate, type Broadcast } from '@/data/notifications';
+import { relativeFromDate, updatedSinceRead, type Broadcast } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
 
+/** Announcements shown at once. */
+const SHOWN = 5;
+
 /**
- * Announcements the admin (or platform) has broadcast to this user's role.
- * The backend already filters by company and audience, so this just renders them.
+ * Announcements sent to this user's role. The backend already filters by company and
+ * audience, so this renders them, marks edited ones, and records that they were seen.
  */
 export function AnnouncementsFeed({ refreshKey }: { refreshKey?: number } = {}) {
   const [items, setItems] = useState<Broadcast[] | null>(null);
@@ -17,7 +20,15 @@ export function AnnouncementsFeed({ refreshKey }: { refreshKey?: number } = {}) 
   useEffect(() => {
     let active = true;
     notificationApi.listBroadcasts()
-      .then((b) => { if (active) setItems(b); })
+      .then((b) => {
+        if (!active) return;
+        setItems(b);
+        // Shown here means seen. Labels below use what was loaded, so "Updated" still shows this time.
+        const unseen = b.slice(0, SHOWN)
+          .filter((x) => !x.id.startsWith('welcome-') && (!x.readAt || updatedSinceRead(x)))
+          .map((x) => x.id);
+        if (unseen.length > 0) notificationApi.markRead(unseen).catch(() => { /* retried next visit */ });
+      })
       .catch(() => { if (active) setItems([]); });
     return () => { active = false; };
   }, [refreshKey]);
@@ -32,12 +43,22 @@ export function AnnouncementsFeed({ refreshKey }: { refreshKey?: number } = {}) 
         <Badge tone="neutral">{items.length}</Badge>
       </div>
       <ul className="space-y-3">
-        {items.slice(0, 5).map((b) => (
+        {items.slice(0, SHOWN).map((b) => (
           <li key={b.id}>
             <Card padding="md" className="space-y-1.5">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="min-w-0 flex-1 font-display text-[14.5px] font-extrabold text-text">{b.title}</h3>
-                <span className="shrink-0 text-[11.5px] font-semibold text-text3">{relativeFromDate(b.sentAt)}</span>
+                <h3 className="min-w-0 flex-1 font-display text-[14.5px] font-extrabold text-text">
+                  {b.title}
+                  {updatedSinceRead(b) && <Badge tone="amber" className="ml-2 align-middle">Updated</Badge>}
+                </h3>
+                <span className="shrink-0 text-right text-[11.5px] font-semibold text-text3">
+                  {relativeFromDate(b.sentAt)}
+                  {b.editedAt && (
+                    <span className="block" title={new Date(b.editedAt).toLocaleString()}>
+                      Edited {relativeFromDate(b.editedAt)}
+                    </span>
+                  )}
+                </span>
               </div>
               <p className="whitespace-pre-line text-[12.5px] font-medium leading-relaxed text-text2">{b.message}</p>
             </Card>

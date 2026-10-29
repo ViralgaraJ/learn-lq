@@ -21,6 +21,22 @@ public interface BroadcastRepository extends JpaRepository<Broadcast, UUID> {
 
     List<Broadcast> findAllByOrderBySentAtDesc();
 
+    /** Records that {@code userId} has opened the announcement now (again, when they already had). */
+    @Modifying
+    @Query(value = """
+            INSERT INTO broadcast_reads (broadcast_id, user_id, read_at) VALUES (:broadcastId, :userId, now())
+            ON CONFLICT (broadcast_id, user_id) DO UPDATE SET read_at = now()""", nativeQuery = true)
+    void markRead(@Param("broadcastId") UUID broadcastId, @Param("userId") UUID userId);
+
+    /** (broadcastId, readAt) of every announcement {@code userId} has opened. */
+    @Query(value = "SELECT broadcast_id, read_at FROM broadcast_reads WHERE user_id = :userId", nativeQuery = true)
+    List<Object[]> readTimes(@Param("userId") UUID userId);
+
+    /** (broadcastId, number of people who have opened it) for these announcements. */
+    @Query(value = "SELECT broadcast_id, COUNT(*) FROM broadcast_reads WHERE broadcast_id IN (:ids) GROUP BY broadcast_id",
+            nativeQuery = true)
+    List<Object[]> seenCounts(@Param("ids") java.util.Collection<UUID> ids);
+
     /** Records the outcome of the (asynchronous) email delivery for a broadcast. */
     @Modifying
     @Transactional

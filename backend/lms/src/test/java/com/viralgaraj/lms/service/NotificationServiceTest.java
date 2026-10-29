@@ -6,7 +6,11 @@ import com.viralgaraj.lms.domain.Broadcast;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.enums.Audience;
 import com.viralgaraj.lms.dto.BroadcastDtos.BroadcastResponse;
+import com.viralgaraj.lms.domain.BroadcastRevision;
+import com.viralgaraj.lms.domain.enums.AuditAction;
+import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.repository.BroadcastRepository;
+import com.viralgaraj.lms.repository.BroadcastRevisionRepository;
 import com.viralgaraj.lms.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +25,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -30,6 +37,7 @@ import static org.mockito.Mockito.when;
 class NotificationServiceTest {
 
     @Mock BroadcastRepository broadcastRepository;
+    @Mock BroadcastRevisionRepository revisionRepository;
     @Mock UserRepository userRepository;
     @Mock CompanyService companyService;
     @Mock EmailService emailService;
@@ -112,33 +120,109 @@ class NotificationServiceTest {
     }
 
     @Test
-    void adminSeesEverythingWithRecipientCounts() {
+    void sentListShowsReachAndHowManyHaveSeenIt() {
         TestSecurity.asAdmin();
         Broadcast hr = saved(Broadcast.builder().company(acme).title("HR").message("m").audience(Audience.hr).build());
         when(broadcastRepository.findAllByOrderBySentAtDesc()).thenReturn(List.of(hr));
         when(userRepository.countByCompany_IdAndRoleAndStatus(acme.getId(),
                 com.viralgaraj.lms.domain.enums.Role.HR, com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE)).thenReturn(2L);
+        when(broadcastRepository.seenCounts(List.of(hr.getId()))).thenReturn(List.<Object[]>of(new Object[]{hr.getId(), 1L}));
 
-        List<BroadcastResponse> out = notificationService.listBroadcasts(null);
+        List<BroadcastResponse> out = notificationService.listSent(null);
 
         assertThat(out).singleElement().satisfies(b -> {
             assertThat(b.recipients()).isEqualTo(2);
+            assertThat(b.seenCount()).isEqualTo(1);
             assertThat(b.companyName()).isEqualTo(acme.getName());
+            assertThat(b.canManage()).isTrue();
         });
     }
 
     @Test
-    void updateAndDeleteBroadcast() {
+    void hrSeesEveryAnnouncementSentToTheirCompanyWhoeverItIsFor() {
+        // An HR announcement to employees used to vanish from HR's own view.
+        TestSecurity.asHr(acme.getId());
+        Broadcast toEmployees = saved(Broadcast.builder().company(acme).title("For staff").message("m")
+                .audience(Audience.employees).build());
+        Broadcast global = saved(Broadcast.builder().title("Platform").message("m").audience(Audience.all).build());
+        when(broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(acme.getId()))
+                .thenReturn(List.of(toEmployees, global));
+
+        assertThat(notificationService.listSent(null)).extracting(BroadcastResponse::title).containsExactly("For staff");
+    }
+
+    @Test
+    void anEditKeepsTheOldWordingMarksItEditedAndIsLogged() {
+        TestSecurity.asHr(acme.getId());
+        Broadcast b = saved(Broadcast.builder().company(acme).title("Old").message("old body").audience(Audience.employees).build());
+        when(broadcastRepository.findById(b.getId())).thenReturn(java.util.Optional.of(b));
+
+        BroadcastResponse out = notificationService.updateBroadcast(b.getId(), " New ", " body ", null);
+
+        assertThat(out.title()).isEqualTo("New");
+        assertThat(out.editedAt()).isNotNull();
+        ArgumentCaptor<BroadcastRevision> rev = ArgumentCaptor.forClass(BroadcastRevision.class);
+        verify(revisionRepository).save(rev.capture());
+        assertThat(rev.getValue().getTitle()).isEqualTo("Old");
+        assertThat(rev.getValue().getMessage()).isEqualTo("old body");
+        verify(auditService).record(eq(AuditAction.BROADCAST_EDITED), any(), any(), any());
+    }
+
+    @Test
+    void whoAnAnnouncementIsForCannotChangeAfterItIsSent() {
         TestSecurity.asAdmin();
         Broadcast b = saved(Broadcast.builder().title("Old").message("m").audience(Audience.all).build());
         when(broadcastRepository.findById(b.getId())).thenReturn(java.util.Optional.of(b));
 
-        BroadcastResponse out = notificationService.updateBroadcast(b.getId(), " New ", " body ", Audience.hr);
-        assertThat(out.title()).isEqualTo("New");
-        assertThat(b.getAudience()).isEqualTo(Audience.hr);
+        assertThatThrownBy(() -> notificationService.updateBroadcast(b.getId(), "New", "m", Audience.hr))
+                .isInstanceOf(BadRequestException.class);
+        assertThat(b.getAudience()).isEqualTo(Audience.all);
+        verify(revisionRepository, never()).save(any());
+    }
 
-        notificationService.deleteBroadcast(b.getId());
-        verify(broadcastRepository).delete(b);
+    @Test
+    void hrCannotChangeAnotherCompanysOrAGlobalAnnouncement() {
+        TestSecurity.asHr(acme.getId());
+        Broadcast other = saved(Broadcast.builder().company(Fixtures.company("Beta")).title("B").message("m").audience(Audience.all).build());
+        Broadcast global = saved(Broadcast.builder().title("G").message("m").audience(Audience.all).build());
+        when(broadcastRepository.findById(other.getId())).thenReturn(java.util.Optional.of(other));
+        when(broadcastRepository.findById(global.getId())).thenReturn(java.util.Optional.of(global));
+
+        assertThatThrownBy(() -> notificationService.updateBroadcast(other.getId(), "X", "m", null))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        assertThatThrownBy(() -> notificationService.withdrawBroadcast(global.getId()))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
+    @Test
+    void withdrawingHidesItFromReadersButKeepsIt() {
+        TestSecurity.asHr(acme.getId());
+        Broadcast b = saved(Broadcast.builder().company(acme).title("Oops").message("m").audience(Audience.all).build());
+        when(broadcastRepository.findById(b.getId())).thenReturn(java.util.Optional.of(b));
+
+        notificationService.withdrawBroadcast(b.getId());
+
+        assertThat(b.isWithdrawn()).isTrue();
+        verify(broadcastRepository, never()).delete(any());
+        verify(auditService).record(eq(AuditAction.BROADCAST_WITHDRAWN), any(), any(), any());
+
+        TestSecurity.asAdmin();
+        when(broadcastRepository.findAllByOrderBySentAtDesc()).thenReturn(List.of(b));
+        assertThat(notificationService.listBroadcasts(null)).isEmpty();
+    }
+
+    @Test
+    void readsAreOnlyRecordedForAnnouncementsTheReaderCanSee() {
+        UUID me = UUID.randomUUID();
+        TestSecurity.asEmployee(me, acme.getId());
+        Broadcast forStaff = saved(Broadcast.builder().company(acme).title("S").message("m").audience(Audience.employees).build());
+        Broadcast forHr = saved(Broadcast.builder().company(acme).title("H").message("m").audience(Audience.hr).build());
+        when(broadcastRepository.findAllById(List.of(forStaff.getId(), forHr.getId()))).thenReturn(List.of(forStaff, forHr));
+
+        notificationService.markRead(List.of(forStaff.getId().toString(), forHr.getId().toString(), "welcome-x"));
+
+        verify(broadcastRepository).markRead(forStaff.getId(), me);
+        verify(broadcastRepository, never()).markRead(forHr.getId(), me);
     }
 
     @Test

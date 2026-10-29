@@ -18,6 +18,8 @@ public enum AuditAction {
     ALL_DEVICES_SIGNED_OUT(AuditCategory.DEVICES, "Signed out all of an employee's devices"),
 
     BROADCAST_SENT(AuditCategory.BROADCASTS, "Sent an announcement"),
+    BROADCAST_EDITED(AuditCategory.BROADCASTS, "Edited an announcement"),
+    BROADCAST_WITHDRAWN(AuditCategory.BROADCASTS, "Withdrew an announcement"),
 
     SEATS_REQUESTED(AuditCategory.SEATS, "Requested more employee seats"),
     SEAT_REQUEST_CANCELLED(AuditCategory.SEATS, "Cancelled a seat request"),

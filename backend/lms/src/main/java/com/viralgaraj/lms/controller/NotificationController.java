@@ -6,6 +6,9 @@ import com.viralgaraj.lms.dto.AlertDtos.AlertResponse;
 import com.viralgaraj.lms.dto.AlertDtos.AlertSummary;
 import com.viralgaraj.lms.dto.BroadcastDtos.BroadcastResponse;
 import com.viralgaraj.lms.dto.BroadcastDtos.CreateBroadcastRequest;
+import com.viralgaraj.lms.dto.BroadcastDtos.MarkReadRequest;
+import com.viralgaraj.lms.dto.BroadcastDtos.RevisionResponse;
+import com.viralgaraj.lms.dto.BroadcastDtos.UpdateBroadcastRequest;
 import com.viralgaraj.lms.security.AuthPrincipal;
 import com.viralgaraj.lms.service.AlertNotificationService;
 import com.viralgaraj.lms.service.NotificationService;
@@ -27,9 +30,31 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final AlertNotificationService alertNotificationService;
 
+    /** The caller's announcement feed. */
     @GetMapping("/broadcasts")
     public List<BroadcastResponse> listBroadcasts(@RequestParam(required = false) UUID companyId) {
         return notificationService.listBroadcasts(companyId);
+    }
+
+    /** HR: every announcement sent to their company; admin: all (or one company's). With reach and seen counts. */
+    @GetMapping("/broadcasts/sent")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public List<BroadcastResponse> listSent(@RequestParam(required = false) UUID companyId) {
+        return notificationService.listSent(companyId);
+    }
+
+    /** Earlier versions of an announcement. */
+    @GetMapping("/broadcasts/{id}/revisions")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public List<RevisionResponse> revisions(@PathVariable UUID id) {
+        return notificationService.revisions(id);
+    }
+
+    /** The caller has opened these announcements. */
+    @PostMapping("/broadcasts/read")
+    public ResponseEntity<Void> markRead(@Valid @RequestBody MarkReadRequest req) {
+        notificationService.markRead(req.ids());
+        return ResponseEntity.noContent().build();
     }
 
     /**
@@ -67,9 +92,10 @@ public class NotificationController {
         return notificationService.reach(audience, companyId);
     }
 
+    /** HR (their company's) or admin: reword an announcement. */
     @PutMapping("/broadcasts/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public BroadcastResponse update(@PathVariable UUID id, @Valid @RequestBody CreateBroadcastRequest req) {
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public BroadcastResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateBroadcastRequest req) {
         return notificationService.updateBroadcast(id, req.title(), req.message(), req.audience());
     }
 
@@ -80,10 +106,11 @@ public class NotificationController {
         return notificationService.emailEnabled();
     }
 
+    /** HR (their company's) or admin: withdraw an announcement. It's hidden from readers, never deleted. */
     @DeleteMapping("/broadcasts/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        notificationService.deleteBroadcast(id);
+        notificationService.withdrawBroadcast(id);
         return ResponseEntity.noContent().build();
     }
 

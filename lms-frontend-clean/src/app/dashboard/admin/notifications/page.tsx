@@ -11,7 +11,8 @@ interface CompanyLite { id: string; name: string; active: boolean }
 
 export default async function AdminNotificationsPage() {
   const [broadcasts, alerts, companies] = await Promise.all([
-    serverGet<Broadcast[]>('/notifications/broadcasts'),
+    // Every announcement with its reach and seen count, withdrawn ones too.
+    serverGet<Broadcast[]>('/notifications/broadcasts/sent'),
     serverGet<DeadlineAlert[]>('/notifications/alerts'),
     serverGet<CompanyLite[]>('/companies'),
   ]);

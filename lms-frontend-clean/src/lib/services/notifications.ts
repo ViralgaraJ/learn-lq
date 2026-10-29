@@ -1,5 +1,7 @@
 import { backgroundRequest } from '@/lib/deviceSession';
-import { SEED_BROADCASTS, type Audience, type Broadcast, type BroadcastInput, type DeadlineAlert } from '@/data/notifications';
+import {
+  SEED_BROADCASTS, type Audience, type Broadcast, type BroadcastInput, type BroadcastRevision, type DeadlineAlert,
+} from '@/data/notifications';
 import { USE_HTTP } from './client';
 import { http } from './http';
 import { genId, readJSON, writeJSON } from './local';
@@ -14,8 +16,16 @@ export interface NotificationApi {
   /** {@code background}: a poll, not a user action (see BACKGROUND_REQUEST_HEADER). */
   listBroadcasts(opts?: { background?: boolean }): Promise<Broadcast[]>;
   createBroadcast(input: BroadcastInput): Promise<Broadcast>;
-  updateBroadcast(id: string, input: Pick<BroadcastInput, 'title' | 'message' | 'audience'>): Promise<Broadcast>;
-  removeBroadcast(id: string): Promise<void>;
+  /** HR / admin: announcements they manage, with reach and how many have seen each (withdrawn ones too). */
+  listSent(companyId?: string): Promise<Broadcast[]>;
+  /** Rewords an announcement; who it's for can't change once sent. */
+  updateBroadcast(id: string, input: Pick<BroadcastInput, 'title' | 'message'>): Promise<Broadcast>;
+  /** Hides it from its readers; it's kept with its history. */
+  withdrawBroadcast(id: string): Promise<void>;
+  /** Earlier versions of an announcement, the most recently replaced first. */
+  revisions(id: string): Promise<BroadcastRevision[]>;
+  /** The current user has opened these announcements. */
+  markRead(ids: string[]): Promise<void>;
   /** Admin: whether the server can send email. */
   emailEnabled(): Promise<boolean>;
   /** Admin: how many active accounts this audience/company would reach. */
@@ -83,14 +93,21 @@ const local: NotificationApi = {
     writeJSON(KEY, [broadcast, ...all()]);
     return broadcast;
   },
+  async listSent() {
+    return [...all()].sort((a, b) => b.sentAt.localeCompare(a.sentAt)).map((b) => ({ ...b, canManage: true }));
+  },
   async updateBroadcast(id, input) {
-    const next = all().map((b) => (b.id === id ? { ...b, ...input } : b));
+    const next = all().map((b) => (b.id === id ? { ...b, ...input, editedAt: new Date().toISOString() } : b));
     writeJSON(KEY, next);
     return next.find((b) => b.id === id)!;
   },
-  async removeBroadcast(id) {
-    writeJSON(KEY, all().filter((b) => b.id !== id));
+  async withdrawBroadcast(id) {
+    writeJSON(KEY, all().map((b) => (b.id === id ? { ...b, withdrawnAt: new Date().toISOString() } : b)));
   },
+  async revisions() {
+    return [];
+  },
+  async markRead() {},
   async reach() {
     return 0;
   },
@@ -118,9 +135,14 @@ const remote: NotificationApi = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  listSent: (companyId) =>
+    http<Broadcast[]>(`/notifications/broadcasts/sent${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
   updateBroadcast: (id, input) =>
     http<Broadcast>(`/notifications/broadcasts/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
-  removeBroadcast: (id) => http<void>(`/notifications/broadcasts/${id}`, { method: 'DELETE' }),
+  withdrawBroadcast: (id) => http<void>(`/notifications/broadcasts/${id}`, { method: 'DELETE' }),
+  revisions: (id) => http<BroadcastRevision[]>(`/notifications/broadcasts/${id}/revisions`),
+  markRead: (ids) =>
+    http<void>('/notifications/broadcasts/read', { method: 'POST', body: JSON.stringify({ ids }), ...backgroundRequest() }),
   emailEnabled: () => http<boolean>('/notifications/broadcasts/email-enabled'),
   reach: (audience, companyId) =>
     http<number>(`/notifications/broadcasts/reach?audience=${audience}${companyId ? `&companyId=${encodeURIComponent(companyId)}` : ''}`),

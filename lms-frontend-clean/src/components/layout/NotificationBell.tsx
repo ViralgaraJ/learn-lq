@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AlarmClock, Bell, Check, CheckCheck, Clock, Megaphone, RefreshCw } from 'lucide-react';
 
 import {
-  NOTIF_READ_CHANGED_EVENT, notifReadStorageKey, readNotifReadSet, relativeFromDate, writeNotifReadSet,
+  NOTIF_READ_CHANGED_EVENT, notifReadStorageKey, readNotifReadSet, relativeFromDate, updatedSinceRead, writeNotifReadSet,
   type Broadcast, type DeadlineAlert,
 } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
@@ -27,6 +27,10 @@ interface FeedItem {
   href: string;
   /** Sort weight: overdue first, then due soon, then announcements (newest first). */
   weight: number;
+  /** Announcements: the id the server records reads under. */
+  broadcastId?: string;
+  /** Announcements: already opened (on any device) since its last edit. */
+  serverRead?: boolean;
 }
 
 const REFRESH_MS = 120_000;
@@ -111,14 +115,18 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
     }
     if (broadcasts.status === 'fulfilled') {
       (broadcasts.value as Broadcast[]).slice(0, 5).forEach((b) => {
+        const updated = updatedSinceRead(b);
         feed.push({
-          id: `bc-${b.id}`,
+          // An edit makes it a new item, so it shows as unread again.
+          id: `bc-${b.id}${b.editedAt ? `@${b.editedAt}` : ''}`,
           kind: 'announcement',
-          title: b.title,
+          title: updated ? `Updated: ${b.title}` : b.title,
           body: b.message,
-          meta: relativeFromDate(b.sentAt),
+          meta: b.editedAt ? `${relativeFromDate(b.sentAt)} · edited` : relativeFromDate(b.sentAt),
           href: `${base}/notifications`,
           weight: 2_000_000 - new Date(b.sentAt).getTime() / 1e9,
+          broadcastId: b.id.startsWith('welcome-') ? undefined : b.id,
+          serverRead: !!b.readAt && !updated,
         });
       });
     }
@@ -161,7 +169,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   useEffect(() => {
     if (!onNotificationsPage || !items) return;
     const current = readNotifReadSet(storageKey);
-    const unseen = items.filter((i) => !current.has(i.id));
+    const unseen = items.filter((i) => !current.has(i.id) && !i.serverRead);
     if (unseen.length === 0) return;
     unseen.forEach((i) => current.add(i.id));
     setRead(current);
@@ -169,7 +177,8 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   }, [onNotificationsPage, items, storageKey]);
 
   const visible = useMemo(() => (items ?? []).slice(0, MAX_ITEMS), [items]);
-  const unread = useMemo(() => (items ?? []).filter((i) => !read.has(i.id)).length, [items, read]);
+  const isRead = useCallback((i: FeedItem) => read.has(i.id) || !!i.serverRead, [read]);
+  const unread = useMemo(() => (items ?? []).filter((i) => !isRead(i)).length, [items, isRead]);
   const total = items?.length ?? 0;
 
   const markRead = (ids: string[]) => {
@@ -177,6 +186,12 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
     ids.forEach((id) => next.add(id));
     setRead(next);
     writeNotifReadSet(storageKey, next);
+    // Announcements are also recorded on the server: HR sees who has read them, and they
+    // stay read on the reader's other devices.
+    const announcements = (items ?? [])
+      .filter((i) => ids.includes(i.id) && i.broadcastId && !i.serverRead)
+      .map((i) => i.broadcastId as string);
+    if (announcements.length > 0) notificationApi.markRead(announcements).catch(() => { /* kept locally */ });
   };
 
   const openItem = (item: FeedItem) => {
@@ -257,7 +272,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
               <ul>
                 {visible.map((item) => {
                   const { Icon, cls } = KIND_STYLE[item.kind];
-                  const isRead = read.has(item.id);
+                  const seen = isRead(item);
                   return (
                     <li key={item.id} className="border-b border-border last:border-0">
                       <button
@@ -265,19 +280,19 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
                         onClick={() => openItem(item)}
                         className={cn(
                           'flex w-full items-start gap-3 border-l-2 px-[14px] py-3 text-left transition-colors hover:bg-cyan-dimmer focus-visible:bg-cyan-dimmer focus-visible:outline-none',
-                          isRead ? 'border-l-transparent' : 'border-l-cyan bg-cyan/[0.07]',
+                          seen ? 'border-l-transparent' : 'border-l-cyan bg-cyan/[0.07]',
                         )}
                       >
-                        <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-cin', isRead ? 'bg-white/[0.03] text-text3 opacity-70' : cls)}><Icon size={15} /></span>
+                        <span className={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-cin', seen ? 'bg-white/[0.03] text-text3 opacity-70' : cls)}><Icon size={15} /></span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-start gap-2">
-                            <span className={cn('min-w-0 flex-1 truncate text-[13px]', isRead ? 'font-semibold text-text3' : 'font-extrabold text-text')}>{item.title}</span>
-                            {isRead
+                            <span className={cn('min-w-0 flex-1 truncate text-[13px]', seen ? 'font-semibold text-text3' : 'font-extrabold text-text')}>{item.title}</span>
+                            {seen
                               ? <Check size={12} className="mt-0.5 shrink-0 text-text3" aria-label="Read" />
                               : <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cyan" aria-label="Unread" />}
                           </span>
-                          <span className={cn('mt-0.5 line-clamp-1 block text-[12px] font-medium', isRead ? 'text-text3' : 'text-text2')}>{item.body}</span>
-                          <span className={cn('mt-1 block text-[11px] font-bold', isRead ? 'text-text3' : item.kind === 'overdue' ? 'text-rose' : item.kind === 'due-soon' ? 'text-amber' : 'text-text3')}>{item.meta}</span>
+                          <span className={cn('mt-0.5 line-clamp-1 block text-[12px] font-medium', seen ? 'text-text3' : 'text-text2')}>{item.body}</span>
+                          <span className={cn('mt-1 block text-[11px] font-bold', seen ? 'text-text3' : item.kind === 'overdue' ? 'text-rose' : item.kind === 'due-soon' ? 'text-amber' : 'text-text3')}>{item.meta}</span>
                         </span>
                       </button>
                     </li>
