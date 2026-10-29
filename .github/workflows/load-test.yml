@@ -1,13 +1,24 @@
-# Load test staging: adds employees step by step until the site gets slow or fails,
-# and records the staging host's CPU and memory meanwhile, so the result says both how
-# many users it held and what ran out first. Run by hand only; never against production.
-# Needs the secrets LOADTEST_EMAILS (comma-separated EMPLOYEE accounts on staging) and
-# LOADTEST_PASSWORD. See loadtest/README.md.
+# Load test: adds employees step by step until the site gets slow or fails, and records
+# the host's CPU and memory meanwhile, so the result says both how many users it held and
+# what ran out first. Run by hand only.
+#
+# The users are a temporary "Load Test (temporary)" company with throwaway accounts, made
+# straight in the database before the test and deleted after it (even when the test fails
+# or is cancelled). On production the database is backed up to the ops bucket first.
+# See loadtest/README.md.
 name: Load test
 
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: Which site
+        type: choice
+        options: [staging, production]
+        default: staging
+      confirm:
+        description: For production, type "production" (the site may slow down or stop for real users)
+        required: false
       max_users:
         description: Most users at once (the test stops earlier if the site can't keep up)
         default: '300'
@@ -23,76 +34,105 @@ concurrency:
 
 permissions:
   contents: read
-  id-token: write  # OIDC sign-in to AWS (only to read the host's CPU and memory)
+  id-token: write  # OIDC sign-in to AWS
 
 env:
   AWS_REGION: ap-south-1
-  OPS_BUCKET: learniq-staging-ops-517973842310
-  INSTANCE_TAG: learniq-staging
+  TARGET: ${{ inputs.target }}
+  OPS_BUCKET: learniq-${{ inputs.target }}-ops-517973842310
+  INSTANCE_TAG: learniq-${{ inputs.target }}
+  PREFIX: deploy/loadtest-${{ github.run_id }}
+  ACCOUNTS: '20'
   K6_IMAGE: grafana/k6:0.54.0
 
 jobs:
   load-test:
-    name: Load test staging
+    name: Load test ${{ inputs.target }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment: staging
+    timeout-minutes: 60
+    # The production environment's protection rules (required reviewers) apply here too.
+    environment: ${{ inputs.target }}
     steps:
+      - name: Confirm production
+        if: inputs.target == 'production' && inputs.confirm != 'production'
+        run: |
+          echo "::error::To load test production, type production in the confirm box."
+          exit 1
+
       - uses: actions/checkout@v5
 
       - uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_STAGING_ROLE_ARN }}
+          role-to-assume: ${{ inputs.target == 'production' && vars.AWS_DEPLOY_PRODUCTION_ROLE_ARN || vars.AWS_DEPLOY_STAGING_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Start recording the host's CPU and memory
+      - name: Find the host
         run: |
           INSTANCE_ID=$(aws ec2 describe-instances \
             --filters "Name=tag:Name,Values=$INSTANCE_TAG" Name=instance-state-name,Values=running \
             --query 'Reservations[0].Instances[0].InstanceId' --output text)
           [ "$INSTANCE_ID" != "None" ] || { echo "::error::No running instance tagged $INSTANCE_TAG"; exit 1; }
           echo "INSTANCE_ID=$INSTANCE_ID" >> "$GITHUB_ENV"
-          KEY="deploy/loadtest-${{ github.run_id }}/sample-host.sh"
-          aws s3 cp loadtest/sample-host.sh "s3://$OPS_BUCKET/$KEY"
-          aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --comment "Load test: record CPU and memory" \
-            --parameters "{\"commands\":[
-              \"aws s3 cp s3://$OPS_BUCKET/$KEY /tmp/sample-host.sh --region $AWS_REGION\",
-              \"nohup bash /tmp/sample-host.sh >/dev/null 2>&1 &\"]}" >/dev/null
+          echo "BASE_URL=$(aws ssm get-parameter --name /learniq/$TARGET/PUBLIC_URL --query Parameter.Value --output text)" >> "$GITHUB_ENV"
+          aws s3 cp loadtest/sample-host.sh "s3://$OPS_BUCKET/$PREFIX/sample-host.sh"
+          aws s3 cp loadtest/accounts.sh "s3://$OPS_BUCKET/$PREFIX/accounts.sh"
+          bash loadtest/ssm.sh "Load test: fetch scripts" \
+            "aws s3 cp s3://$OPS_BUCKET/$PREFIX/ /opt/learniq/loadtest/ --recursive --region $AWS_REGION"
+
+      - name: Back up the database
+        if: inputs.target == 'production'
+        run: |
+          bash loadtest/ssm.sh "Load test: back up the database" \
+            "bash /opt/learniq/loadtest/accounts.sh backup s3://$OPS_BUCKET/backups/lms-before-loadtest-${{ github.run_id }}.sql.gz"
+
+      - name: Create the load-test accounts
+        run: |
+          # A new random password every run; only its bcrypt hash leaves this runner.
+          PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$PASSWORD"
+          echo "LT_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          pip install --quiet bcrypt
+          HASH=$(LT_PASSWORD="$PASSWORD" python3 -c 'import bcrypt, os; print(bcrypt.hashpw(os.environ["LT_PASSWORD"].encode(), bcrypt.gensalt(10)).decode())')
+          echo "LT_EMAILS=$(seq -f 'lt-%02g@loadtest.invalid' 1 "$ACCOUNTS" | paste -sd, -)" >> "$GITHUB_ENV"
+          echo "ACCOUNTS_CREATED=1" >> "$GITHUB_ENV"
+          bash loadtest/ssm.sh "Load test: create accounts" "bash /opt/learniq/loadtest/accounts.sh create $ACCOUNTS '$HASH'"
+
+      - name: Start recording the host's CPU and memory
+        run: |
+          bash loadtest/ssm.sh "Load test: record CPU and memory" \
+            "nohup bash /opt/learniq/loadtest/sample-host.sh >/dev/null 2>&1 &"
 
       - name: Run k6
-        env:
-          LT_EMAILS: ${{ secrets.LOADTEST_EMAILS }}
-          LT_PASSWORD: ${{ secrets.LOADTEST_PASSWORD }}
         run: |
           mkdir -p loadtest/results
-          URL=$(aws ssm get-parameter --name /learniq/staging/PUBLIC_URL --query Parameter.Value --output text)
           # A crossed threshold (the limit was found) exits non-zero; that is a result, not an error.
           docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work \
-            -e BASE_URL="$URL" -e LT_EMAILS -e LT_PASSWORD \
+            -e BASE_URL -e LT_EMAILS -e LT_PASSWORD \
+            -e ALLOW_PRODUCTION=${{ inputs.target == 'production' && 'yes' || 'no' }} \
             -e MAX_USERS="${{ inputs.max_users }}" -e SCENARIO="${{ inputs.scenario }}" \
             "$K6_IMAGE" run --quiet loadtest/lms.js | tee loadtest/results/k6.txt || true
 
       - name: Host CPU and memory during the test
         if: always() && env.INSTANCE_ID != ''
+        continue-on-error: true
         run: |
-          CMD=$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
-            --comment "Load test: stop recording" \
-            --parameters '{"commands":["touch /tmp/lt-stop","sleep 16","cat /tmp/lt-stats.log"]}' \
-            --query Command.CommandId --output text)
-          for _ in $(seq 1 20); do
-            sleep 3
-            S=$(aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" \
-              --query Status --output text 2>/dev/null || echo Pending)
-            case "$S" in Pending|InProgress|Delayed) ;; *) break ;; esac
-          done
           mkdir -p loadtest/results
-          aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE_ID" \
-            --query StandardOutputContent --output text | tee loadtest/results/host.txt
-          aws s3 rm "s3://$OPS_BUCKET/deploy/loadtest-${{ github.run_id }}/" --recursive >/dev/null || true
+          bash loadtest/ssm.sh "Load test: stop recording" \
+            "touch /tmp/lt-stop" "sleep 16" "cat /tmp/lt-stats.log" | tee loadtest/results/host.txt
+
+      # Always, so a failed or cancelled run never leaves the accounts behind.
+      - name: Delete the load-test accounts
+        if: always() && env.ACCOUNTS_CREATED == '1'
+        run: |
+          bash loadtest/ssm.sh "Load test: delete accounts" \
+            "bash /opt/learniq/loadtest/accounts.sh delete" "rm -rf /opt/learniq/loadtest"
+
+      - name: Clean up
+        if: always()
+        run: aws s3 rm "s3://$OPS_BUCKET/$PREFIX/" --recursive >/dev/null || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: load-test-results
+          name: load-test-results-${{ inputs.target }}
           path: loadtest/results/

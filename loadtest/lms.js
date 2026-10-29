@@ -5,9 +5,9 @@
 //   k6 run -e LT_EMAILS=a@x.com,b@x.com -e LT_PASSWORD=... loadtest/lms.js
 //
 // Settings (all -e NAME=value):
-//   BASE_URL     site to test (default https://staging.spaizetrans.com). Never production.
+//   BASE_URL     site to test (default https://staging.spaizetrans.com). Production also needs ALLOW_PRODUCTION=yes.
 //   LT_EMAILS    comma-separated EMPLOYEE accounts; each signs in once and is shared by many users
-//   LT_PASSWORD  their password (the same for all)
+//   LT_PASSWORD  their password (the same for all). The workflow makes throwaway ones each run.
 //   MAX_USERS    top of the ramp (default 300)
 //   SCENARIO     browse | video | mixed (default mixed: 30% of users watch a lesson)
 // See README.md in this folder.
@@ -24,8 +24,9 @@ const MAX_USERS = parseInt(__ENV.MAX_USERS || '300', 10);
 const SCENARIO = __ENV.SCENARIO || 'mixed';
 const VIDEO_SHARE = SCENARIO === 'video' ? 1 : SCENARIO === 'browse' ? 0 : 0.3;
 
-if (/(^|\/\/)(www\.)?spaizetrans\.com/.test(BASE)) {
-  throw new Error('This is the production site. Load test staging instead.');
+// Production only on purpose: the workflow sets this after "production" was typed to confirm.
+if (/(^|\/\/)(www\.)?spaizetrans\.com/.test(BASE) && __ENV.ALLOW_PRODUCTION !== 'yes') {
+  throw new Error('This is the production site. Set ALLOW_PRODUCTION=yes only if you mean it.');
 }
 
 const videoBytes = new Counter('video_bytes');

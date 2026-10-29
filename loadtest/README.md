@@ -1,6 +1,6 @@
 # Load test
 
-Finds how many employees staging can serve at once. [k6](https://k6.io) adds users step by
+Finds how many employees staging or production can serve at once. [k6](https://k6.io) adds users step by
 step (5%, 10%, 20%, 35%, 50%, 75%, 100% of `MAX_USERS`; one minute up, two minutes held) and
 stops by itself when the site can't keep up. The number of users at that moment is the limit.
 
@@ -26,21 +26,38 @@ all lock the same row, so they would measure contention real users never cause.
 
 ## Run it (GitHub Actions)
 
-1. Add two repository secrets (Settings → Secrets and variables → Actions):
-   - `LOADTEST_EMAILS`: EMPLOYEE accounts on staging, comma-separated. The more, the better;
-     at least one per 30 users is a fair spread. Each must be below its device limit.
-   - `LOADTEST_PASSWORD`: their password (the same for all).
-2. Staging must accept GitHub's runners: `bash deploy/ec2/allow-my-ip.sh --everyone` if it's
-   allow-listed. Put it back afterwards.
-3. Actions → **Load test** → Run workflow. It takes up to about 25 minutes.
-4. The result is in the run log and in the `load-test-results` artifact:
-   - `k6.txt`: the limit line, response times, failures, and which threshold was crossed.
-   - `host.txt`: the staging host every 15 s: CPU (`st` is steal: the t3 ran out of CPU
-     credits), free memory, swap, and each container's CPU and memory. This says what ran
-     out first.
+Actions → **Load test** → Run workflow, then pick:
 
-The runners are in the US and staging is in Mumbai, so every request carries about 0.25 s of
+- **target**: `staging` or `production`. For production, also type `production` in **confirm**.
+- **max_users**: the top of the ramp (300). The test stops earlier if the site can't keep up.
+- **scenario**: `mixed`, `browse` or `video`.
+
+It takes up to about 25 minutes, and on its own:
+
+1. On production, backs the database up to `s3://learniq-production-ops-517973842310/backups/lms-before-loadtest-<run id>.sql.gz`.
+2. Creates the company **Load Test (temporary)** with 20 employees (`lt-01@loadtest.invalid` …),
+   all series assigned, started a year ago. The password is new and random every run, and
+   only its hash reaches the server. Their email is suppressed, so nothing is ever sent.
+3. Records the host's CPU and memory, and runs k6.
+4. Deletes that company, its accounts and everything they did (sessions, progress, activity
+   log), even if the test failed or was cancelled. Real companies aren't touched.
+   `loadtest/accounts.sh` does steps 1, 2 and 4.
+
+No secrets are needed. Staging must accept GitHub's runners: `bash deploy/ec2/allow-my-ip.sh
+--everyone` if it's allow-listed, and put it back afterwards.
+
+The result is in the run log and in the `load-test-results-<target>` artifact:
+
+- `k6.txt`: the limit line, response times, failures, and which threshold was crossed.
+- `host.txt`: the host every 15 s: CPU (`st` is steal: the t3 ran out of CPU credits), free
+  memory, swap, and each container's CPU and memory. This says what ran out first.
+
+The runners are in the US and the servers in Mumbai, so every request carries about 0.25 s of
 travel. Response times read a little high; the limit itself is still the server's.
+
+If a run ever stops before step 4 (the runner itself died), run `bash
+/opt/learniq/loadtest/accounts.sh delete` on the host, or run the workflow again: step 2
+replaces any leftover load-test company and step 4 then removes it.
 
 ## Run it from your computer
 
@@ -54,7 +71,10 @@ with video.
 
 ## Before you run it
 
-- **Never production.** The script refuses `spaizetrans.com`. Staging is the same size (t3.small).
-- Staging is slow or down for everyone while the test runs. Tell the team.
+- **Production:** real users are affected. The site gets slow and may stop answering for a
+  few minutes when the limit is reached. Run it at night (Sri Lanka time) when no one is
+  training, and tell the client first. The 5-minute site check may raise its alarm; that's
+  expected during the test.
+- During the test the admin pages show the **Load Test (temporary)** company. It's gone afterwards.
 - A t3 that runs flat out uses up its CPU credits. Afterwards it may stay slower for a while
   until they build up again (or, in unlimited mode, AWS charges a few cents for the extra).
