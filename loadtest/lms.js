@@ -169,11 +169,11 @@ function watch(acct) {
 
 export default function (data) {
   const acct = data.accounts[(exec.vu.idInTest - 1) % data.accounts.length];
-  if (exec.vu.iterationInScenario === 0) {
-    const jar = http.cookieJar();
-    for (const [name, values] of Object.entries(acct.cookies)) {
-      jar.set(BASE, name, values[0], { secure: BASE.startsWith('https'), http_only: true });
-    }
+  // Every iteration: k6 empties each user's cookies between iterations, which signed
+  // everyone out from their second round on.
+  const jar = http.cookieJar();
+  for (const [name, values] of Object.entries(acct.cookies)) {
+    jar.set(BASE, name, values[0], { secure: BASE.startsWith('https'), http_only: true });
   }
   if (acct.lesson && Math.random() < VIDEO_SHARE) watch(acct);
   else browse(acct);
@@ -188,7 +188,8 @@ export function handleSummary(data) {
     : `\nNo threshold crossed: the site held ${MAX_USERS} users. Raise MAX_USERS to look further.\n`;
   return {
     stdout: line + textSummary(data),
-    'loadtest/results/summary.json': JSON.stringify(data, null, 2),
+    // Without setup_data: it holds every account's session cookie.
+    'loadtest/results/summary.json': JSON.stringify({ ...data, setup_data: undefined }, null, 2),
   };
 }
 
