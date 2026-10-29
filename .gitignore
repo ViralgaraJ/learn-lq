@@ -23,3 +23,6 @@ backend/lms/target/
 lms-frontend-clean/e2e-report/
 lms-frontend-clean/e2e-results/
 lms-frontend-clean/e2e-results.json
+
+# Load test output
+loadtest/results/
