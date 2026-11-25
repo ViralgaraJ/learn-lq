@@ -53,10 +53,12 @@ export default async function PresenterRoute(props: PageProps) {
         </div>
       </Card>
 
-      <Card padding="lg" className="space-y-3">
-        <h2 className="font-display text-base font-extrabold text-text">About</h2>
-        <p className="text-[14px] font-medium leading-relaxed text-text2">{presenter.bio}</p>
-      </Card>
+      {presenter.bio.trim() && (
+        <Card padding="lg" className="space-y-3">
+          <h2 className="font-display text-base font-extrabold text-text">About</h2>
+          <p className="text-[14px] font-medium leading-relaxed text-text2">{presenter.bio}</p>
+        </Card>
+      )}
 
       {presenter.socials.length > 0 && (
         <Card padding="lg" className="space-y-3">
@@ -75,7 +77,7 @@ export default async function PresenterRoute(props: PageProps) {
                     <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-cin border border-border bg-cyan/10 text-cyan">
                       <Icon size={15} strokeWidth={2.2} />
                     </span>
-                    <span className="truncate">{social.label}</span>
+                    <span className="truncate">{social.label || social.href.replace(/^(https?:\/\/(www\.)?|mailto:)/i, '')}</span>
                   </a>
                 </li>
               );

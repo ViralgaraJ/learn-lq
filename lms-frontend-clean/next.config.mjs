@@ -58,6 +58,12 @@ const nextConfig = {
     ],
   },
   serverExternalPackages: ['@prisma/client'],
+  experimental: {
+    // Middleware runs on /api/backend/* (token refresh) and by default passes on only the
+    // first 10MB of a request body, which cut every lesson-video upload short. Match the
+    // backend's multipart limit (spring.servlet.multipart.max-request-size: 1024MB).
+    middlewareClientMaxBodySize: '1024mb',
+  },
   // Courses are called "series" now; old bookmarks and emailed links still land.
   async redirects() {
     return [

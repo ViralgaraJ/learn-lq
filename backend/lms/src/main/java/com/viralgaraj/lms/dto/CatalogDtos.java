@@ -130,7 +130,7 @@ public final class CatalogDtos {
             @NotBlank String name,
             @NotBlank String title,
             String photoUrl,
-            @NotBlank String bio,
+            String bio,
             List<SocialDto> socials) {
     }
 

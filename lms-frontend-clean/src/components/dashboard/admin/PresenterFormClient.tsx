@@ -20,7 +20,7 @@ const LINK_PATTERN = /^(https?:\/\/|mailto:)/i;
 
 const socialSchema = z.object({
   kind: z.enum(SOCIAL_KINDS),
-  label: z.string().min(2, 'Required').max(120),
+  label: z.string().trim().max(120),
   href: z.string().min(4).regex(LINK_PATTERN, 'Must start with https://, http:// or mailto:'),
 });
 
@@ -28,7 +28,7 @@ const schema = z.object({
   id: z.string().min(2, 'At least 2 characters').max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Lowercase letters, numbers and dashes only'),
   name: z.string().min(2, 'At least 2 characters').max(100),
   title: z.string().min(2).max(150),
-  bio: z.string().min(20, 'At least 20 characters').max(2000),
+  bio: z.string().trim().max(2000),
   socials: z.array(socialSchema),
 });
 
@@ -247,7 +247,7 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
 
       <Card padding="lg" className="space-y-4">
         <h2 className="font-display text-base font-extrabold text-text">Bio</h2>
-        <Field label="Short description" error={errors.bio?.message}>
+        <Field label="Short description (optional)" error={errors.bio?.message}>
           <Textarea rows={5} placeholder="A few sentences shown on the presenter profile page." invalid={!!errors.bio} {...register('bio')} />
         </Field>
       </Card>
@@ -278,7 +278,7 @@ export function PresenterFormClient({ mode, initial }: PresenterFormClientProps)
                       {SOCIAL_KINDS.map((k) => <option key={k} value={k}>{k}</option>)}
                     </Select>
                   </Field>
-                  <Field label="Label" error={errors.socials?.[idx]?.label?.message}>
+                  <Field label="Label (optional)" error={errors.socials?.[idx]?.label?.message}>
                     <Input placeholder="@handle or domain" {...register(`socials.${idx}.label` as const)} />
                   </Field>
                   <Field label="URL / mailto" hint={currentKind === 'email' ? 'e.g. mailto:jane@example.com' : undefined} error={errors.socials?.[idx]?.href?.message}>

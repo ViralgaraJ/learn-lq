@@ -56,7 +56,7 @@ public class PresenterService {
                 .name(input.name())
                 .title(input.title())
                 .photoUrl(emptyToNull(input.photoUrl()))
-                .bio(input.bio())
+                .bio(trimToEmpty(input.bio()))
                 .build();
         applySocials(presenter, input.socials());
         return PresenterResponse.from(presenterRepository.save(presenter));
@@ -74,7 +74,7 @@ public class PresenterService {
             photoRepository.findById(presenter.getId()).ifPresent(photoRepository::delete);
             presenter.setPhotoUrl(emptyToNull(input.photoUrl()));
         }
-        presenter.setBio(input.bio());
+        presenter.setBio(trimToEmpty(input.bio()));
         presenter.getSocials().clear();
         applySocials(presenter, input.socials());
         return PresenterResponse.from(presenter);
@@ -123,11 +123,16 @@ public class PresenterService {
         for (SocialDto s : socials) {
             presenter.addSocial(PresenterSocial.builder()
                     .kind(s.kind())
-                    .label(s.label())
+                    .label(trimToEmpty(s.label()))
                     .href(s.href())
                     .position(position++)
                     .build());
         }
+    }
+
+    /** Bio and link labels are optional; the columns are NOT NULL, so blank is stored as "". */
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private static String emptyToNull(String value) {

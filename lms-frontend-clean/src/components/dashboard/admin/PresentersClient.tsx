@@ -261,10 +261,12 @@ function PresenterDrawer({ presenter, courses, onClose, onDone }: {
           </div>
         )}
 
-        <section>
-          <h3 className="mb-2.5 text-[12px] font-extrabold uppercase tracking-wider text-text2">About</h3>
-          <p className="whitespace-pre-line text-[13.5px] font-medium leading-relaxed text-text2">{presenter.bio}</p>
-        </section>
+        {presenter.bio.trim() && (
+          <section>
+            <h3 className="mb-2.5 text-[12px] font-extrabold uppercase tracking-wider text-text2">About</h3>
+            <p className="whitespace-pre-line text-[13.5px] font-medium leading-relaxed text-text2">{presenter.bio}</p>
+          </section>
+        )}
 
         <section>
           <h3 className="mb-2.5 text-[12px] font-extrabold uppercase tracking-wider text-text2">Links</h3>
