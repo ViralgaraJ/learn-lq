@@ -1,0 +1,105 @@
+# Smoke test: about 25 quick checks of the things that must work after a deploy (sign-in for
+# every role, dashboards, series, progress, video playback, HR and admin screens, access
+# rules) and one real email: a password reset that must go out through SES. Run by hand,
+# e.g. right after "Deploy production". Takes about two minutes.
+#
+# The users are a temporary "Smoke Test (temporary)" company (one admin, one HR, one
+# employee) made straight in the database before the checks and deleted after them, even
+# when a check fails or the run is cancelled. See smoketest/README.md.
+name: Smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which site
+        type: choice
+        options: [production, staging]
+        default: production
+      email:
+        description: Your email; the test email goes to a +smoke address of it (e.g. you+smoke123@gmail.com). Empty = the SMOKE_EMAIL repo variable.
+        required: false
+
+concurrency:
+  group: smoke-test-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write  # OIDC sign-in to AWS
+
+env:
+  AWS_REGION: ap-south-1
+  TARGET: ${{ inputs.target }}
+  OPS_BUCKET: learniq-${{ inputs.target }}-ops-517973842310
+  INSTANCE_TAG: learniq-${{ inputs.target }}
+  PREFIX: deploy/smoketest-${{ github.run_id }}
+
+jobs:
+  smoke:
+    name: Smoke test ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.target }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pick the test email address
+        env:
+          GIVEN: ${{ inputs.email || vars.SMOKE_EMAIL }}
+        run: |
+          GIVEN=$(echo "$GIVEN" | tr -d '[:space:]')
+          [[ "$GIVEN" == *@* ]] || { echo "::error::Give an email (input or the SMOKE_EMAIL repo variable)."; exit 1; }
+          # A fresh plus-address each run: it lands in the same inbox, but never clashes
+          # with a real account (emails are unique across the platform).
+          LOCAL=${GIVEN%@*}; DOMAIN=${GIVEN#*@}
+          echo "SMOKE_EMPLOYEE=${LOCAL%%+*}+smoke${{ github.run_id }}@$DOMAIN" >> "$GITHUB_ENV"
+          echo "EXPECT_MAIL_MODE=${{ inputs.target == 'production' && 'LIVE' || 'SANDBOX' }}" >> "$GITHUB_ENV"
+
+      - uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ inputs.target == 'production' && vars.AWS_DEPLOY_PRODUCTION_ROLE_ARN || vars.AWS_DEPLOY_STAGING_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Find the host
+        run: |
+          INSTANCE_ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=$INSTANCE_TAG" Name=instance-state-name,Values=running \
+            --query 'Reservations[0].Instances[0].InstanceId' --output text)
+          [ "$INSTANCE_ID" != "None" ] || { echo "::error::No running instance tagged $INSTANCE_TAG"; exit 1; }
+          export INSTANCE_ID
+          echo "INSTANCE_ID=$INSTANCE_ID" >> "$GITHUB_ENV"
+          echo "BASE_URL=$(aws ssm get-parameter --name /learniq/$TARGET/PUBLIC_URL --query Parameter.Value --output text)" >> "$GITHUB_ENV"
+          aws s3 cp smoketest/accounts.sh "s3://$OPS_BUCKET/$PREFIX/accounts.sh"
+          bash loadtest/ssm.sh "Smoke test: fetch script" \
+            "aws s3 cp s3://$OPS_BUCKET/$PREFIX/ /opt/learniq/smoketest/ --recursive --region $AWS_REGION"
+
+      - name: Create the smoke-test accounts
+        run: |
+          # A new random password every run; only its bcrypt hash leaves this runner.
+          PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$PASSWORD"
+          echo "SMOKE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
+          pip install --quiet bcrypt
+          HASH=$(SMOKE_PASSWORD="$PASSWORD" python3 -c 'import bcrypt, os; print(bcrypt.hashpw(os.environ["SMOKE_PASSWORD"].encode(), bcrypt.gensalt(10)).decode())')
+          echo "ACCOUNTS_CREATED=1" >> "$GITHUB_ENV"
+          bash loadtest/ssm.sh "Smoke test: create accounts" \
+            "bash /opt/learniq/smoketest/accounts.sh create '$HASH' '$SMOKE_EMPLOYEE'"
+
+      - name: Run the checks
+        run: node smoketest/smoke.mjs
+
+      # Always, so a failed or cancelled run never leaves the accounts behind.
+      - name: Delete the smoke-test accounts
+        if: always() && env.ACCOUNTS_CREATED == '1'
+        run: |
+          bash loadtest/ssm.sh "Smoke test: delete accounts" \
+            "bash /opt/learniq/smoketest/accounts.sh delete" "rm -rf /opt/learniq/smoketest"
+
+      - name: Clean up
+        if: always()
+        run: aws s3 rm "s3://$OPS_BUCKET/$PREFIX/" --recursive >/dev/null || true
