@@ -65,11 +65,26 @@ async function signIn(c, email, password = PASSWORD) {
   return session?.user?.role;
 }
 
-/** A page that must render for this user (200, not bounced to the login or session-ended page). */
+const SIGNED_OUT = /\/(auth\/login|auth\/session-ended|api\/auth\/signin)/;
+
+/**
+ * A page that must render for this user. Redirects inside the app are followed (the
+ * employee dashboard opens the series they're on); landing on login or session-ended fails.
+ */
 async function page(c, path) {
-  const res = await c.req(path);
-  const where = res.headers.get('location') || '';
-  if (res.status !== 200) throw new Error(`${res.status}${where ? ` → ${where}` : ''}`);
+  let current = path;
+  for (let hop = 0; hop < 5; hop++) {
+    const res = await c.req(current);
+    if (res.status === 200) return hop ? `→ ${current}` : undefined;
+    const where = res.headers.get('location') || '';
+    if (res.status < 300 || res.status >= 400 || !where) throw new Error(`${res.status} on ${current}`);
+    const next = new URL(where, BASE);
+    if (next.origin !== new URL(BASE).origin || SIGNED_OUT.test(next.pathname)) {
+      throw new Error(`${res.status} → ${where}`);
+    }
+    current = next.pathname + next.search;
+  }
+  throw new Error(`too many redirects from ${path}`);
 }
 
 async function ok(c, path, opts) {
