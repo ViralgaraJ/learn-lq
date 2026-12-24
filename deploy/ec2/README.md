@@ -247,6 +247,27 @@ subscriber must click **Confirm subscription** in the first email from AWS.
 AWS Budget `learniq-monthly` ($60/month for staging and production, before credits) emails when actual spend passes 80%
 or the forecast passes 100%.
 
+## Status page and SLA
+
+- **Public pages** (no sign-in): `https://spaizetrans.com/status` (live state, 90 days of daily uptime, incidents and
+  maintenance) and `https://spaizetrans.com/sla` (the service levels: 99.5% a month, support response times, backups).
+  Every sign-in page links to both.
+- **How uptime is measured:** the backend writes one row a minute to `uptime_samples` while it and the database work.
+  A minute without a row counts as down, so a stopped server, a crashed backend or a broken database all show up.
+  Rows are kept 100 days. Video storage is checked every 5 minutes (it looks up one ready video's playlist).
+  Deploys restart the backend and usually cost a minute; that minute counts, as the SLA says.
+- **Posting incidents and maintenance:** Admin → **Status Page**. Notices show on `/status` and as a banner on every
+  dashboard (maintenance from 48 hours before it starts). Maintenance posted at least 48 hours ahead is left out of
+  the uptime figures; the form warns when it isn't. Post an update with "This resolves the incident" to close one.
+- **Outside check:** the GitHub workflow **Uptime check** (`.github/workflows/uptime-check.yml`) opens the sign-in page
+  and the status API from outside AWS every 10 minutes and fails after 3 tries. GitHub emails a failed scheduled run to
+  whoever last changed its schedule, so whoever should be told must have changed that file last (or watch the repo's
+  Actions). GitHub turns off scheduled workflows in a public repository after 60 days without commits; re-enable it
+  under Actions if that happens.
+- **Limits:** the status page is served by the same server, so when the whole server is down `/status` doesn't load
+  either; the CloudWatch alarms and the outside check still alert. For a page that stays up when the server doesn't,
+  point `status.spaizetrans.com` at an external status service later.
+
 ## Cost (Mumbai on-demand prices, 24/7)
 
 | Item | Per month |

@@ -1,0 +1,46 @@
+# Uptime check from outside AWS, every 10 minutes. The server checks itself every 5 minutes
+# (CloudWatch alarm learniq-production-site-down), but that check runs on the server and can't
+# see DNS, network or certificate problems between the internet and the site. This one can.
+#
+# A failed run is a failed workflow: GitHub emails whoever last changed this schedule (see
+# deploy/ec2/README.md, "Status page and SLA"). It doesn't count towards the status page's
+# uptime figures, which come from the app's own per-minute samples.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: spaizetrans.com from outside
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Sign-in page and status API answer
+        env:
+          SITE: https://spaizetrans.com
+        run: |
+          set -u
+          # Three tries over about two minutes, so a deploy's few seconds of restart don't page anyone.
+          for attempt in 1 2 3; do
+            if curl -fsS -o /dev/null --max-time 20 "$SITE/auth/login" \
+              && body=$(curl -fsS --max-time 20 "$SITE/api/backend/public/status") \
+              && echo "$body" | grep -q '"overall"' \
+              && ! echo "$body" | grep -q '"name":"Database","status":"OUTAGE"'; then
+              echo "Up: $(echo "$body" | grep -o '"overall":"[A-Z]*"')"
+              exit 0
+            fi
+            echo "Attempt $attempt failed"
+            [ "$attempt" -lt 3 ] && sleep 45
+          done
+          echo "::error::$SITE did not answer properly from outside AWS (3 tries over about 2 minutes)"
+          exit 1
