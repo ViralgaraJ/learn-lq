@@ -320,6 +320,42 @@ class VideoServiceTest {
     }
 
     @Test
+    void onceTheNextLessonIsStartedAFinishedLessonIsClosedWhateverIsLeft() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        Section s2 = course.getSections().get(1);
+        VideoProgress vp = finishedLesson(course, s1, 0, null);
+        VideoProgress next = VideoProgress.builder().user(user).section(s2)
+                .furthestPositionSeconds(BigDecimal.valueOf(12)).build();
+        when(videoProgressRepository.findByUserAndSection(user, s2)).thenReturn(Optional.of(next));
+        lenient().when(platformSettingsService.employeeRewatchLimit()).thenReturn(null);
+
+        assertThatThrownBy(() -> videoService.playback(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("moved on to the next lesson");
+        assertThatThrownBy(() -> videoService.startRewatch(user.getId(), "c", 1))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("moved on to the next lesson");
+        assertThat(vp.getRewatchCount()).isZero();
+        verify(videoProgressRepository, never()).save(any());
+    }
+
+    @Test
+    void aFinishedLessonStaysOpenUntilTheNextOneIsActuallyPlayed() {
+        Course course = courseStarting(LocalDate.now().minusDays(30));
+        Section s1 = course.getSections().get(0);
+        Section s2 = course.getSections().get(1);
+        finishedLesson(course, s1, 0, null);
+        // A row for the next lesson with nothing watched yet doesn't count as moving on.
+        VideoProgress next = VideoProgress.builder().user(user).section(s2).build();
+        when(videoProgressRepository.findByUserAndSection(user, s2)).thenReturn(Optional.of(next));
+        when(platformSettingsService.employeeRewatchLimit()).thenReturn(null);
+
+        PlaybackGrant grant = videoService.playback(user.getId(), "c", 1);
+        assertThat(grant.manifestUrl()).contains("/master.m3u8");
+    }
+
+    @Test
     void watchedLessonWithQuizStillToPassReplaysWhateverTheLimit() {
         Course course = courseStarting(LocalDate.now().minusDays(30));
         Section s1 = course.getSections().get(0);

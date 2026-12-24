@@ -90,9 +90,10 @@ export function CoursePage({ course, startDateOverride }: CoursePageProps) {
   const eviews: EView[] = useMemo(() => lessonStates(timed, quizBySection, progress), [timed, progress, quizBySection]);
 
   // Default selection: the lesson to continue with (where a returning learner left off).
+  // With every lesson done, the last one: earlier lessons close once the next is started.
   useEffect(() => {
     if (progress === null) return;
-    const firstOpen = nextLesson(eviews) ?? eviews.find((v) => v.done) ?? eviews[0];
+    const firstOpen = nextLesson(eviews) ?? [...eviews].reverse().find((v) => v.done) ?? eviews[0];
     setActiveId((prev) => prev ?? firstOpen?.id ?? null);
   }, [progress, eviews]);
 

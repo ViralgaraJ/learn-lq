@@ -83,6 +83,7 @@ public class VideoService {
         VideoAsset asset = readyAsset(section);
 
         VideoProgress vp = videoProgressRepository.findByUserAndSection(user, section).orElse(null);
+        assertNotMovedOn(user, course, section, vp);
         Integer limit = employeeRewatchLimitFor(user, section, vp);
         if (limit == null) {
             return playbackGrant(asset, user, vp, null, false);
@@ -110,6 +111,7 @@ public class VideoService {
 
         // Locked so two clicks at once can't both start a rewatch on the last one left.
         VideoProgress vp = videoProgressRepository.lockByUserAndSection(user, section).orElse(null);
+        assertNotMovedOn(user, course, section, vp);
         Integer limit = employeeRewatchLimitFor(user, section, vp);
         if (limit == null) {
             return playbackGrant(asset, user, vp, null, false);
@@ -124,6 +126,28 @@ public class VideoService {
             videoProgressRepository.save(vp);
         }
         return playbackGrant(asset, user, vp, limit, false);
+    }
+
+    /**
+     * A finished lesson can be watched again only until the employee starts the next lesson
+     * in the series: once they've moved on, the earlier one is closed, whatever rewatches are left.
+     */
+    private void assertNotMovedOn(User user, Course course, Section section, VideoProgress vp) {
+        if (vp == null || !vp.isCompleted() || !isLessonFinished(user, section)) {
+            return;
+        }
+        UUID companyId = user.getCompany() != null ? user.getCompany().getId() : null;
+        Section next = companyCatalogService.nextEffective(course, section, companyId);
+        if (next == null) {
+            return;
+        }
+        boolean startedNext = videoProgressRepository.findByUserAndSection(user, next)
+                .map(p -> p.isCompleted() || p.getFurthestPositionSeconds().signum() > 0)
+                .orElse(false);
+        if (startedNext) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "You've moved on to the next lesson, so this one can't be watched again");
+        }
     }
 
     /** The rewatch limit that applies to this lesson for an employee: null when it isn't finished or there is none. */

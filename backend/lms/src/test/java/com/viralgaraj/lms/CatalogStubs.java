@@ -38,5 +38,12 @@ public final class CatalogStubs {
                     .filter(s -> s.getPosition() == section.getPosition() - 1)
                     .findFirst().orElse(null);
         });
+        lenient().when(mock.nextEffective(any(), any(), any())).thenAnswer(inv -> {
+            Course course = inv.getArgument(0);
+            Section section = inv.getArgument(1);
+            return course.getSections().stream()
+                    .filter(s -> s.getPosition() == section.getPosition() + 1)
+                    .findFirst().orElse(null);
+        });
     }
 }

@@ -6,15 +6,16 @@ import { browserFetch } from '../support/browser';
 import { sql } from '../support/stack';
 
 // Sarah has finished every lesson of the Self-Awareness course (seeded), quizzes included.
+// Only its last lesson (8) can still be rewatched: the earlier ones closed when she moved on.
 const SAF = 'self-awareness-foundation';
 const COURSE_URL = `/dashboard/employee/series/${SAF}`;
-const sarahLesson1 = `(select vp.id from video_progress vp join users u on u.id = vp.user_id
+const sarahLesson8 = `(select vp.id from video_progress vp join users u on u.id = vp.user_id
   join sections s on s.id = vp.section_id join courses c on c.id = s.course_id
-  where u.email = '${USERS.sarah}' and c.slug = '${SAF}' and s.position = 1)`;
+  where u.email = '${USERS.sarah}' and c.slug = '${SAF}' and s.position = 8)`;
 
-/** Rewatches of lesson 1 Sarah has used, from the grant the API hands out. */
+/** Rewatches of lesson 8 Sarah has used, from the grant the API hands out. */
 async function used(page: Page): Promise<number> {
-  const r = await browserFetch(page, `/videos/1/playback?courseSlug=${SAF}`);
+  const r = await browserFetch(page, `/videos/8/playback?courseSlug=${SAF}`);
   return r.status === 200 ? (r.json() as { rewatchesUsed: number }).rewatchesUsed : -1;
 }
 
@@ -38,7 +39,7 @@ async function chooseMode(page: Page, combo: ReturnType<Page['getByRole']>, inde
 
 /** As if the latest rewatch was long ago, so the next visit starts a new one. */
 function rewatchOver() {
-  sql(`update video_progress set last_rewatch_at = now() - interval '2 days' where id = ${sarahLesson1}`);
+  sql(`update video_progress set last_rewatch_at = now() - interval '2 days' where id = ${sarahLesson8}`);
 }
 
 test.describe('Rewatching finished lessons (admin setting)', () => {
@@ -51,7 +52,7 @@ test.describe('Rewatching finished lessons (admin setting)', () => {
   });
 
   test.beforeEach(() => {
-    sql(`update video_progress set rewatch_count = 0, last_rewatch_at = null where id = ${sarahLesson1}`);
+    sql(`update video_progress set rewatch_count = 0, last_rewatch_at = null where id = ${sarahLesson8}`);
   });
 
   test.afterAll(async () => {
@@ -61,7 +62,7 @@ test.describe('Rewatching finished lessons (admin setting)', () => {
   test('EMP-25 a limit of 0: a finished lesson says so and its video is refused', async ({ page }) => {
     await admin.api.put('/settings', { data: { ...before, employeeRewatchLimit: 0 } });
 
-    const playback = page.waitForResponse((r) => /\/videos\/1\/playback/.test(r.url()));
+    const playback = page.waitForResponse((r) => /\/videos\/8\/playback/.test(r.url()));
     await login(page, USERS.sarah);
     await page.goto(COURSE_URL);
     expect((await playback).status()).toBe(403);
@@ -73,7 +74,7 @@ test.describe('Rewatching finished lessons (admin setting)', () => {
   test('EMP-26 no limit (the default): a finished lesson plays again straight away', async ({ page }) => {
     await admin.api.put('/settings', { data: { ...before, employeeRewatchLimit: null } });
 
-    const playback = page.waitForResponse((r) => /\/videos\/1\/playback/.test(r.url()));
+    const playback = page.waitForResponse((r) => /\/videos\/8\/playback/.test(r.url()));
     await login(page, USERS.sarah);
     await page.goto(COURSE_URL);
     expect((await playback).status()).toBe(200);
@@ -111,6 +112,16 @@ test.describe('Rewatching finished lessons (admin setting)', () => {
     await page.goto(COURSE_URL);
     await expect(page.getByText('You\'ve used all 2 rewatches of this lesson')).toBeVisible();
     await expect(page.locator('main video')).toHaveCount(0);
+    expect((await browserFetch(page, `/videos/8/rewatch?courseSlug=${SAF}`, { method: 'POST' })).status).toBe(403);
+  });
+
+  test('EMP-29 a lesson closes once the next one is started, whatever the limit', async ({ page }) => {
+    await admin.api.put('/settings', { data: { ...before, employeeRewatchLimit: null } });
+    await login(page, USERS.sarah);
+    await page.goto(COURSE_URL);
+    const r = await browserFetch(page, `/videos/1/playback?courseSlug=${SAF}`);
+    expect(r.status).toBe(403);
+    expect(r.text).toContain('moved on to the next lesson');
     expect((await browserFetch(page, `/videos/1/rewatch?courseSlug=${SAF}`, { method: 'POST' })).status).toBe(403);
   });
 

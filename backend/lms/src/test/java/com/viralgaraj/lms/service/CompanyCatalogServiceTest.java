@@ -123,6 +123,7 @@ class CompanyCatalogServiceTest {
 
         assertThat(service.effectiveIndex(course, s3, companyId)).isEqualTo(1);
         assertThat(service.previousEffective(course, s3, companyId)).isEqualTo(s1);
+        assertThat(service.nextEffective(course, s1, companyId)).isEqualTo(s3);
     }
 
     @Test
@@ -142,5 +143,14 @@ class CompanyCatalogServiceTest {
         when(overrideRepository.findByCompany_IdAndCourse_Id(companyId, course.getId())).thenReturn(List.of());
 
         assertThat(service.previousEffective(course, s1, companyId)).isNull();
+    }
+
+    @Test
+    void nextEffectiveIsNullForLastSection() {
+        Course course = Fixtures.course("c", 1, LocalDate.now(), 3);
+        Section s3 = course.getSections().get(2);
+        when(overrideRepository.findByCompany_IdAndCourse_Id(companyId, course.getId())).thenReturn(List.of());
+
+        assertThat(service.nextEffective(course, s3, companyId)).isNull();
     }
 }

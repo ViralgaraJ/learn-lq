@@ -73,4 +73,12 @@ public class CompanyCatalogService {
         int idx = eff.indexOf(section);
         return idx > 0 ? eff.get(idx - 1) : null;
     }
+
+    /** The lesson after {@code section} in the company's effective order, or null if it's last (or hidden). */
+    @Transactional(readOnly = true)
+    public Section nextEffective(Course course, Section section, UUID companyId) {
+        List<Section> eff = effectiveSections(course, companyId);
+        int idx = eff.indexOf(section);
+        return idx >= 0 && idx < eff.size() - 1 ? eff.get(idx + 1) : null;
+    }
 }
