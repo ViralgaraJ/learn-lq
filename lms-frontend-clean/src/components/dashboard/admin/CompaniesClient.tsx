@@ -707,7 +707,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-text3">
             <Clock size={12} /> Created {formatDate(company.createdAt)}
-            {company.overdueSections > 0 && <span className="text-rose">· {plural(company.overdueSections, 'overdue section')}</span>}
+            {company.overdueSections > 0 && <span className="text-rose">· {plural(company.overdueSections, 'overdue lesson')}</span>}
           </p>
         </section>
 

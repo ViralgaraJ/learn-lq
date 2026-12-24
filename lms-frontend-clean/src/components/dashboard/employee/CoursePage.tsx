@@ -275,7 +275,7 @@ function UpNextCard({ section, onStart, onCancel }: { section: EView; onStart: (
     <Card accent glow padding="md" className="flex flex-col gap-3 pl-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">Up next · starting in {secondsLeft}s</div>
-        <div className="truncate font-display text-[15px] font-extrabold text-text">Section {section.id}: {section.title}</div>
+        <div className="truncate font-display text-[15px] font-extrabold text-text">Lesson {section.id}: {section.title}</div>
       </div>
       <div className="flex flex-shrink-0 gap-2">
         <Button onClick={onStart}><Play size={14} /> Play now</Button>
@@ -335,7 +335,7 @@ function ActiveSectionCard({ section, totalSections }: { section: EView; totalSe
     <Card accent padding="md" className="flex flex-col gap-3 pl-6 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <div className="mb-2 flex items-center gap-2">
-          <Badge tone="cyan">Section {section.id} of {totalSections}</Badge>
+          <Badge tone="cyan">Lesson {section.id} of {totalSections}</Badge>
           {section.duration && <span className="flex items-center gap-1 text-[12px] font-semibold text-text3"><Clock size={11} /> {section.duration}</span>}
         </div>
         <h2 className="font-display text-xl font-extrabold tracking-tight text-text">{section.title}</h2>
@@ -405,7 +405,7 @@ function SectionsRail({ sections, activeId, onSelect, schedule, start }: {
   return (
     <aside className="flex w-full flex-col lg:w-[300px] lg:min-w-[300px]">
       <div className="mb-3.5 flex items-center justify-between">
-        <h3 className="font-display text-[17px] font-extrabold text-text">Sub-topics</h3>
+        <h3 className="font-display text-[17px] font-extrabold text-text">Lessons</h3>
         <Badge tone="cyan">{sections.length} lessons</Badge>
       </div>
       <ul className="space-y-2.5">

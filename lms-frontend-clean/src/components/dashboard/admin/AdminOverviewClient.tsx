@@ -134,7 +134,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
   if (org.atRisk > 0) attention.push({
     key: 'risk', icon: AlertOctagon, tone: 'rose',
     title: `${plural(org.atRisk, 'employee')} at risk`,
-    detail: `${plural(org.overdueSections, 'overdue section')} across all companies.`,
+    detail: `${plural(org.overdueSections, 'overdue lesson')} across all companies.`,
     href: '/dashboard/admin/analytics?focus=at-risk', cta: 'Investigate',
   });
   if (invited > 0) attention.push({
@@ -248,7 +248,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
                         </div>
                         <div className="truncate text-[11.5px] font-semibold text-text3">
                           {plural(c.employees, 'employee')}{c.domain ? ` · ${c.domain}` : ''}
-                          {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue section')}` : ''}
+                          {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue lesson')}` : ''}
                         </div>
                       </div>
                     </div>
