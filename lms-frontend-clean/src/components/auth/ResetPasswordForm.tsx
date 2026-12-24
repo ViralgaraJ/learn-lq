@@ -6,6 +6,7 @@ import { AlertCircle, CheckCircle2, Loader2, Lock } from 'lucide-react';
 
 import { accountApi } from '@/lib/services/account';
 import { ApiError } from '@/lib/services/http';
+import { describePasswordError, passwordProblem } from '@/lib/passwordPolicy';
 import { cn } from '@/lib/utils';
 
 const INPUT =
@@ -25,8 +26,9 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
       setError('This reset link is invalid or incomplete.');
       return;
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const problem = passwordProblem(password);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (password !== confirm) {
@@ -40,7 +42,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
     } catch (err) {
       setError(
         err instanceof ApiError
-          ? 'This reset link is invalid or has expired. Request a new one.'
+          ? describePasswordError(err, 'This reset link is invalid or has expired. Request a new one.')
           : 'Something went wrong. Please try again.',
       );
       setLoading(false);
@@ -76,7 +78,7 @@ export function ResetPasswordForm({ token }: { token: string | null }) {
         <div className="relative flex items-center">
           <Lock size={16} className="absolute left-3 text-text3" />
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 8 characters" className={INPUT} disabled={loading} autoFocus />
+            placeholder="At least 10 characters" className={INPUT} disabled={loading} autoFocus />
         </div>
       </div>
 

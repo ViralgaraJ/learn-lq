@@ -7,6 +7,7 @@ import { AlertCircle, CheckCircle2, KeyRound, Mail, X } from 'lucide-react';
 import { Button, Card, Field, Input, PasswordInput } from '@/components/ui';
 import { accountApi } from '@/lib/services';
 import { ApiError } from '@/lib/services/http';
+import { passwordProblem } from '@/lib/passwordPolicy';
 
 interface AccountSecurityCardProps {
   email: string;
@@ -22,13 +23,13 @@ interface AccountSecurityCardProps {
 export function AccountSecurityCard({ email, pendingEmail: initialPendingEmail }: AccountSecurityCardProps) {
   return (
     <>
-      <PasswordCard />
+      <PasswordCard email={email} />
       <EmailCard email={email} initialPendingEmail={initialPendingEmail ?? null} />
     </>
   );
 }
 
-function PasswordCard() {
+function PasswordCard({ email }: { email: string }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -39,8 +40,9 @@ function PasswordCard() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (newPassword.length < 8) {
-      setError('New password must be at least 8 characters.');
+    const problem = passwordProblem(newPassword, email);
+    if (problem) {
+      setError(problem);
       return;
     }
     if (newPassword !== confirm) {
@@ -98,7 +100,7 @@ function PasswordCard() {
           <PasswordInput id={`${id}-current`} autoComplete="current-password" required
             value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
         </Field>
-        <Field label="New password" hint="At least 8 characters" htmlFor={`${id}-new`}>
+        <Field label="New password" hint="At least 10 characters" htmlFor={`${id}-new`}>
           <PasswordInput id={`${id}-new`} autoComplete="new-password" required
             value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </Field>

@@ -51,12 +51,12 @@ test.describe('Invites', () => {
     expect(await status(invitee.id)).toBe('ACTIVE');
   });
 
-  test('PWD-002 the invite form refuses a password under 8 characters', async ({ page }) => {
+  test('PWD-002 the invite form refuses a password under 10 characters', async ({ page }) => {
     const invitee = await createEmployee(hr, 'invite02', false);
     const link = new URL(latestLink(invitee.email, 'accept-invite'));
     await page.goto(link.pathname + link.search);
     await fillNewPassword(page, 'Abc123');
-    await expect(page.getByText('Password must be at least 8 characters.')).toBeVisible();
+    await expect(page.getByText('Password must be at least 10 characters.')).toBeVisible();
     expect(await status(invitee.id)).toBe('PENDING');
   });
 
@@ -162,7 +162,7 @@ test.describe('Password reset', () => {
     const link = new URL(latestLink(resetUser.email, 'reset-password'));
     await page.goto(link.pathname + link.search);
     await fillNewPassword(page, 'short1');
-    await expect(page.getByText('Password must be at least 8 characters.')).toBeVisible();
+    await expect(page.getByText('Password must be at least 10 characters.')).toBeVisible();
     await fillNewPassword(page, 'NewQa#2026', 'NewQa#2025');
     await expect(page.getByText('Passwords do not match.')).toBeVisible();
     const res = await anon.post('/auth/login', { data: { email: resetUser.email, password: resetUser.password, deviceId: 'e2e-pwd010' } });
@@ -274,7 +274,7 @@ test.describe('Profile & account', () => {
     const sent: string[] = [];
     page.on('request', (r) => { if (/me\/password/.test(r.url())) sent.push(r.url()); });
     await changePassword(page, PASSWORD, 'abc12');
-    await expect(page.getByText('New password must be at least 8 characters.')).toBeVisible();
+    await expect(page.getByText('Password must be at least 10 characters.')).toBeVisible();
     await changePassword(page, PASSWORD, 'QaPass#2027', 'QaPass#2028');
     await expect(page.getByText('New passwords do not match.')).toBeVisible();
     expect(sent).toEqual([]);

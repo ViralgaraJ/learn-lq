@@ -58,7 +58,7 @@ test.describe('Progress, notifications and profile', () => {
     await pw.nth(1).fill('short');
     await pw.nth(2).fill('short');
     await page.getByRole('button', { name: 'Change password' }).click();
-    await expect(page.getByText(/at least 8 characters/i).first()).toBeVisible();
+    await expect(page.getByText(/at least 10 characters/i).first()).toBeVisible();
 
     await pw.nth(1).fill('Longer-password-1');
     await pw.nth(2).fill('Different-password-2');
