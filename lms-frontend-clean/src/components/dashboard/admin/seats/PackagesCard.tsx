@@ -5,6 +5,7 @@ import { Package, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import { Badge, Button, Card, Field, Input, Modal, Switch, Textarea } from '@/components/ui';
 import { ApiError, seatApi, type SeatPackage, type SeatPackageInput } from '@/lib/services';
+import { packageNote, packageSeatsLine } from '@/lib/seatPackages';
 
 /** Admin: the packages HR can ask for. */
 export function PackagesCard({ packages, onChanged }: { packages: SeatPackage[]; onChanged: (message: string) => void }) {
@@ -62,7 +63,8 @@ export function PackagesCard({ packages, onChanged }: { packages: SeatPackage[];
               <p className="mt-3 text-[14px] font-extrabold text-text">{p.name}</p>
               <p className="font-display text-[22px] font-extrabold text-gold">+{p.seats}</p>
               {p.priceLabel && <p className="text-[12.5px] font-bold text-text2">{p.priceLabel}</p>}
-              {p.description && <p className="mt-1 text-[12px] font-medium leading-snug text-text3">{p.description}</p>}
+              <p className="mt-1 text-[12px] font-medium leading-snug text-text2">{packageSeatsLine(p.seats)}</p>
+              {packageNote(p.description) && <p className="mt-1 text-[12px] font-medium leading-snug text-text3">{packageNote(p.description)}</p>}
               <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                 <Switch checked={p.active} disabled={busy === p.id} onChange={(v) => toggle(p, v)} aria-label={`Offer ${p.name}`} />
                 <span className="flex gap-1">
@@ -95,7 +97,7 @@ function PackageModal({ initial, nextOrder, onClose, onSaved }: {
   const [name, setName] = useState(initial?.name ?? '');
   const [seats, setSeats] = useState(String(initial?.seats ?? 50));
   const [price, setPrice] = useState(initial?.priceLabel ?? '');
-  const [description, setDescription] = useState(initial?.description ?? '');
+  const [description, setDescription] = useState(packageNote(initial?.description) ?? '');
   const [active, setActive] = useState(initial?.active ?? true);
   const [order, setOrder] = useState(String(initial?.sortOrder ?? nextOrder));
   const [busy, setBusy] = useState(false);
@@ -135,7 +137,7 @@ function PackageModal({ initial, nextOrder, onClose, onSaved }: {
         <Field label="Price (optional)" hint="Shown as written, e.g. LKR 25,000 / year">
           <Input value={price} maxLength={60} onChange={(e) => setPrice(e.target.value)} placeholder="LKR 25,000 / year" />
         </Field>
-        <Field label="Description (optional)">
+        <Field label="Note (optional)" hint={`“${packageSeatsLine(Number(seats) > 0 ? Number(seats) : 0)}” is shown automatically. Add anything else HR should know.`}>
           <Textarea rows={2} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />
         </Field>
         <label className="flex items-center justify-between gap-3 text-[13px] font-semibold text-text2">

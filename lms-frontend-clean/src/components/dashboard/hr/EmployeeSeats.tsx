@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2, Clock, Package, Send, Users, X } from 'luc
 import { Badge, Button, Card, Modal, Textarea } from '@/components/ui';
 import { ApiError, refreshSeats, seatApi, type MySeats, type SeatRequest } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
+import { packageNote, packageSeatsLine } from '@/lib/seatPackages';
 
 /** Bar colour: fine, getting close (90%+), full. */
 export function seatTone(percent: number, remaining: number) {
@@ -164,7 +165,9 @@ export function SeatRequestModal({ seats, onClose, onSent }: {
                     +{p.seats} <span className="text-[11.5px] font-semibold text-text3">employees</span>
                   </p>
                   {p.priceLabel && <p className="mt-1 text-[12px] font-bold text-text2 sm:text-[12.5px]">{p.priceLabel}</p>}
-                  {p.description && <p className="mt-1 hidden text-[11.5px] font-medium leading-snug text-text3 sm:block">{p.description}</p>}
+                  <p className="mt-1 hidden text-[11.5px] font-medium leading-snug text-text3 sm:block">
+                    {packageSeatsLine(p.seats)}{packageNote(p.description) ? ` ${packageNote(p.description)}` : ''}
+                  </p>
                 </button>
               );
             })}
