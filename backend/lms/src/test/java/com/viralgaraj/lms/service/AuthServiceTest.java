@@ -31,6 +31,7 @@ import com.viralgaraj.lms.dto.AuthDtos.LoginRequest;
 import com.viralgaraj.lms.dto.AuthDtos.PasswordResetConfirmRequest;
 import com.viralgaraj.lms.dto.AuthDtos.PasswordResetRequest;
 import com.viralgaraj.lms.dto.AuthDtos.RegisterRequest;
+import com.viralgaraj.lms.dto.AuthDtos.RegenerateRecoveryCodesRequest;
 import com.viralgaraj.lms.repository.AuthTokenRepository;
 import com.viralgaraj.lms.repository.CompanyRepository;
 import com.viralgaraj.lms.repository.DepartmentRepository;
@@ -60,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -691,6 +693,57 @@ class AuthServiceTest {
         User a = activeUser("hash");
         a.setRole(Role.ADMIN);
         return a;
+    }
+
+    @Test
+    void regenerateRecoveryCodesChecksThrottleFirst() {
+        User a = admin();
+        when(userRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        doThrow(new TooManyRequestsException("slow down")).when(loginThrottle).check(a.getEmail(), "1.2.3.4");
+
+        assertThatThrownBy(() -> authService.regenerateRecoveryCodes(a.getId(),
+                new RegenerateRecoveryCodesRequest("pw", "123456"), "1.2.3.4"))
+                .isInstanceOf(TooManyRequestsException.class);
+        verify(passwordEncoder, never()).matches(any(), any());
+        verify(mfaService, never()).regenerateRecoveryCodes(any(), any());
+    }
+
+    @Test
+    void regenerateRecoveryCodesCountsWrongPassword() {
+        User a = admin();
+        when(userRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("wrong", "hash")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.regenerateRecoveryCodes(a.getId(),
+                new RegenerateRecoveryCodesRequest("wrong", "123456"), "1.2.3.4"))
+                .isInstanceOf(UnauthorizedException.class);
+        verify(loginThrottle).recordFailure(a.getEmail(), "1.2.3.4");
+        verify(mfaService, never()).regenerateRecoveryCodes(any(), any());
+    }
+
+    @Test
+    void regenerateRecoveryCodesCountsWrongCode() {
+        User a = admin();
+        when(userRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        when(mfaService.regenerateRecoveryCodes(a, "000000")).thenThrow(new MfaCodeInvalidException("bad"));
+
+        assertThatThrownBy(() -> authService.regenerateRecoveryCodes(a.getId(),
+                new RegenerateRecoveryCodesRequest("pw", "000000"), "1.2.3.4"))
+                .isInstanceOf(MfaCodeInvalidException.class);
+        verify(loginThrottle).recordFailure(a.getEmail(), "1.2.3.4");
+    }
+
+    @Test
+    void regenerateRecoveryCodesResetsThrottleOnSuccess() {
+        User a = admin();
+        when(userRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        when(mfaService.regenerateRecoveryCodes(a, "123456")).thenReturn(java.util.List.of("a"));
+
+        assertThat(authService.regenerateRecoveryCodes(a.getId(),
+                new RegenerateRecoveryCodesRequest("pw", "123456"), "1.2.3.4")).containsExactly("a");
+        verify(loginThrottle).recordSuccess(a.getEmail());
     }
 
     private MfaLoginRequest mfaReq(String code, String recovery) {

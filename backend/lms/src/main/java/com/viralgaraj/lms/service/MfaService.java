@@ -137,6 +137,11 @@ public class MfaService {
     @Transactional(noRollbackFor = MfaCodeInvalidException.class)
     public MfaPass pass(String rawToken, String code, String recoveryCode) {
         MfaChallenge c = load(rawToken);
+        // A setup challenge signs in only after /auth/mfa/enroll/confirm turned 2FA on; otherwise an
+        // admin could answer the pending secret's code at every sign-in and never finish enrolling.
+        if (c.getPurpose() == MfaPurpose.ENROLL && c.getVerifiedAt() == null) {
+            throw new MfaChallengeInvalidException(CHALLENGE_INVALID);
+        }
         return passLoaded(c, code, recoveryCode);
     }
 

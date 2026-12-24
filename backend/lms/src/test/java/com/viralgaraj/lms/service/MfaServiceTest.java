@@ -257,7 +257,7 @@ class MfaServiceTest {
         User u = admin();
         codeStore.add(MfaRecoveryCode.builder().id(UUID.randomUUID()).user(u).codeHash(RecoveryCodes.hash("abcde-fghjk")).build());
         MfaService.MfaStart start = mfa.startFor(u).orElseThrow();
-        assertThatThrownBy(() -> mfa.pass(start.mfaToken(), null, "abcde-fghjk")).isInstanceOf(MfaCodeInvalidException.class);
+        assertThatThrownBy(() -> mfa.pass(start.mfaToken(), null, "abcde-fghjk")).isInstanceOf(MfaChallengeInvalidException.class);
     }
 
     @Test
@@ -286,8 +286,15 @@ class MfaServiceTest {
 
     @Test
     void enrollChallengeCannotSignInBeforeConfirm() {
-        MfaService.MfaStart start = mfa.startFor(admin()).orElseThrow();
-        assertThatThrownBy(() -> mfa.pass(start.mfaToken(), null, null)).isInstanceOf(MfaCodeInvalidException.class);
+        User u = admin();
+        MfaService.MfaStart start = mfa.startFor(u).orElseThrow();
+        // Even the right code must not sign in until setup is confirmed (or 2FA could be skipped forever).
+        assertThatThrownBy(() -> mfa.pass(start.mfaToken(), codeAt(start.secret(), NOW), null))
+                .isInstanceOf(MfaChallengeInvalidException.class);
+        assertThat(u.getMfaEnabledAt()).isNull();
+        // Confirming still works afterwards, and then the challenge signs in.
+        assertThat(mfa.confirmEnrollment(start.mfaToken(), codeAt(start.secret(), NOW))).hasSize(10);
+        assertThat(mfa.pass(start.mfaToken(), null, null).user()).isSameAs(u);
     }
 
     @Test

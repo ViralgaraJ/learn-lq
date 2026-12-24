@@ -117,8 +117,10 @@ public class AuthController {
 
     @PostMapping("/mfa/recovery-codes")
     public RecoveryCodesResponse regenerateRecoveryCodes(@Valid @RequestBody RegenerateRecoveryCodesRequest req,
-                                                         @AuthenticationPrincipal AuthPrincipal principal) {
-        return new RecoveryCodesResponse(authService.regenerateRecoveryCodes(requireAuth(principal).userId(), req));
+                                                         @AuthenticationPrincipal AuthPrincipal principal,
+                                                         HttpServletRequest http) {
+        return new RecoveryCodesResponse(authService.regenerateRecoveryCodes(requireAuth(principal).userId(), req,
+                clientKey(http)));
     }
 
     /** The signed-in user's own account. */

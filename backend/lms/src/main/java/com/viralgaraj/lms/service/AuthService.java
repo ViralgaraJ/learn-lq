@@ -186,12 +186,24 @@ public class AuthService {
     /** New recovery codes for the signed-in admin: current password plus an app code. */
     @Transactional
     public java.util.List<String> regenerateRecoveryCodes(java.util.UUID userId,
-                                                          com.viralgaraj.lms.dto.AuthDtos.RegenerateRecoveryCodesRequest req) {
+                                                          com.viralgaraj.lms.dto.AuthDtos.RegenerateRecoveryCodesRequest req,
+                                                          String ip) {
         User user = requireAdmin(userId);
+        // Same per-account limit as sign-in, so a borrowed session can't guess the password or code.
+        loginThrottle.check(user.getEmail(), ip);
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            loginThrottle.recordFailure(user.getEmail(), ip);
             throw new UnauthorizedException("Current password is incorrect");
         }
-        return mfaService.regenerateRecoveryCodes(user, req.code());
+        java.util.List<String> codes;
+        try {
+            codes = mfaService.regenerateRecoveryCodes(user, req.code());
+        } catch (com.viralgaraj.lms.common.exception.MfaCodeInvalidException e) {
+            loginThrottle.recordFailure(user.getEmail(), ip);
+            throw e;
+        }
+        loginThrottle.recordSuccess(user.getEmail());
+        return codes;
     }
 
     private User requireAdmin(java.util.UUID userId) {
