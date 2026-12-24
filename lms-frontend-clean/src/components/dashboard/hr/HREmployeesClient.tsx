@@ -59,6 +59,9 @@ function exportCsv(rows: EmployeeSummary[]) {
   URL.revokeObjectURL(url);
 }
 
+/** "1 department", "3 departments" (H8). */
+export const departmentCountLabel = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'department' : 'departments'}`;
+
 export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?: 'REQUESTS'; openAdd?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -212,7 +215,7 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
       {seats && <SeatUsageCard seats={seats} onRequest={() => setSeatModalOpen(true)} onChanged={loadSeats} />}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <StatCard icon={Users} tone="cyan" value={counts.ALL} label="Total employees" hint={`${departments.length} departments`} />
+        <StatCard icon={Users} tone="cyan" value={counts.ALL} label="Total employees" hint={departmentCountLabel(departments.length)} />
         <StatCard icon={UserCheck} tone="teal" value={counts.ACTIVE} label="Active accounts"
           hint={counts.ALL ? `${Math.round((counts.ACTIVE / counts.ALL) * 100)}% of roster` : undefined} />
         <StatCard icon={Send} tone="violet" value={counts.PENDING} label="Invited"
@@ -407,7 +410,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    departmentApi.list().then((d) => { setDepartments(d); setDepartment((cur) => cur || d[0] || ''); });
+    departmentApi.list().then((d) => { setDepartments(d); });
   }, []);
 
   const submit = async () => {
@@ -427,14 +430,14 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
   };
 
   return (
-    <Modal title="Add employee" subtitle={<>They&apos;ll appear in the roster and analytics.</>} onClose={onClose}>
+    <Modal title="Add employee" subtitle={<>We&apos;ll email them an invitation to set their password. They&apos;ll appear in the roster and analytics.</>} onClose={onClose}>
         <div className="space-y-4 px-6 py-5">
           {error && <div className="rounded-cin border border-rose/30 bg-rose/10 px-4 py-3 text-[13px] font-semibold text-rose">{error}</div>}
           <Field label="Full name"><Input placeholder="Jane Smith" value={fullName} onChange={(e) => setFullName(e.target.value)} /></Field>
           <Field label="Email"><Input type="email" placeholder="jane@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
           <Field label="Department">
             <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
-              {departments.length === 0 && <option value="">No departments</option>}
+              <option value="" disabled>{departments.length === 0 ? 'No departments' : 'Select department'}</option>
               {departments.map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
           </Field>
@@ -449,7 +452,7 @@ function AddEmployeeModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <div className="flex gap-2.5 pt-1">
             <Button type="button" variant="secondary" className="w-full" onClick={onClose}>Cancel</Button>
             <Button type="button" className="w-full" loading={saving} disabled={saving} onClick={submit}>
-              {!saving && <Plus size={15} />} Add employee
+              {!saving && <Plus size={15} />} Add and send invite
             </Button>
           </div>
         </div>
