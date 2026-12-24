@@ -10,7 +10,9 @@ import type { LucideIcon } from 'lucide-react';
 import { Avatar, Badge, Card, PageHeader, ProgressBar, StatCard } from '@/components/ui';
 import { getCourseIcon } from '@/data/courseIcons';
 import type { Course } from '@/data/courses';
+import { DashboardSeats } from '@/components/dashboard/hr/DashboardSeats';
 import { fetchAnalyticsBundle } from '@/lib/services/analytics';
+import type { MySeats } from '@/lib/services';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
 import { authOptions } from '@/lib/auth';
 import { cn } from '@/lib/utils';
@@ -44,12 +46,13 @@ const ATTENTION_TONE: Record<Attention['tone'], string> = {
 };
 
 export default async function HRDashboardPage() {
-  const [session, me, courses, bundle, accessRequestCount] = await Promise.all([
+  const [session, me, courses, bundle, accessRequestCount, seats] = await Promise.all([
     getServerSession(authOptions),
     serverGetOrNull<{ companyName: string | null }>('/auth/me'),
     serverGet<Course[]>('/courses'),
     fetchAnalyticsBundle(serverGet),
     serverGetOrNull<{ count: number }>('/access-requests/count'),
+    serverGetOrNull<MySeats>('/seats/mine'),
   ]);
 
   const { org, byCourse, byDepartment, overdue, atRisk } = bundle;
@@ -110,6 +113,9 @@ export default async function HRDashboardPage() {
           </div>
         }
       />
+
+      {/* Employee seats: used and left, as on the Employees page */}
+      {seats && <DashboardSeats initial={seats} />}
 
       {/* Needs attention */}
       <Card padding="none">
