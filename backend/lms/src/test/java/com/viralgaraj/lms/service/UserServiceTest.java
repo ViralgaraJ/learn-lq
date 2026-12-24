@@ -52,6 +52,7 @@ class UserServiceTest {
     @Mock com.viralgaraj.lms.repository.RefreshTokenRepository refreshTokenRepository;
     @Mock SessionService sessionService;
     @Mock com.viralgaraj.lms.repository.EmployeeScheduleRepository scheduleRepository;
+    @Mock com.viralgaraj.lms.service.privacy.PersonalDataEraser personalDataEraser;
     @InjectMocks UserService userService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -354,6 +355,7 @@ class UserServiceTest {
         User emp = Fixtures.user(acme, Role.EMPLOYEE, "Eve");
         when(userRepository.findById(emp.getId())).thenReturn(Optional.of(emp));
         userService.delete(emp.getId(), UUID.randomUUID());
+        verify(personalDataEraser).eraseTraces(emp);
         verify(userRepository).delete(emp);
 
         assertThatThrownBy(() -> userService.delete(emp.getId(), emp.getId())).isInstanceOf(BadRequestException.class);
@@ -362,6 +364,7 @@ class UserServiceTest {
         when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
         assertThatThrownBy(() -> userService.delete(admin.getId(), UUID.randomUUID())).isInstanceOf(BadRequestException.class);
         verify(userRepository, never()).delete(admin);
+        verify(personalDataEraser, never()).eraseTraces(admin);
     }
 
     @Test

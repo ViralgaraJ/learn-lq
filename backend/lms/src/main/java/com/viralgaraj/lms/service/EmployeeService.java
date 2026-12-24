@@ -72,6 +72,7 @@ public class EmployeeService {
     private final DepartmentProvisioner departmentProvisioner;
     private final AuditService auditService;
     private final SeatService seatService;
+    private final com.viralgaraj.lms.service.privacy.PersonalDataEraser personalDataEraser;
 
     /**
      * Company-scoped roster. ADMIN sees all companies (or the one passed in
@@ -634,7 +635,7 @@ public class EmployeeService {
                 "Re-sent the invitation email to " + user.getFullName(), null);
     }
 
-    /** Permanently removes an employee (and, via cascade, their progress and quiz attempts). */
+    /** Permanently removes an employee: their progress and quiz attempts (cascade) and every copy of their details. */
     @Transactional
     public void remove(UUID id) {
         User user = requireEmployee(id);
@@ -643,6 +644,7 @@ public class EmployeeService {
                 AuditService.Details.create()
                         .change("Email", user.getEmail(), null)
                         .change("Department", user.getDepartment() != null ? user.getDepartment().getName() : null, null));
+        personalDataEraser.eraseTraces(user);
         userRepository.delete(user);
     }
 

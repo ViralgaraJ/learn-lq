@@ -51,6 +51,7 @@ public class UserService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final SessionService sessionService;
     private final EmployeeScheduleRepository scheduleRepository;
+    private final com.viralgaraj.lms.service.privacy.PersonalDataEraser personalDataEraser;
 
     @Transactional(readOnly = true)
     public List<UserResponse> list(UUID companyId) {
@@ -314,6 +315,7 @@ public class UserService {
         if (user.getRole() == Role.ADMIN) {
             throw new BadRequestException("Admin accounts can't be deleted.");
         }
+        personalDataEraser.eraseTraces(user);
         userRepository.delete(user);
     }
 

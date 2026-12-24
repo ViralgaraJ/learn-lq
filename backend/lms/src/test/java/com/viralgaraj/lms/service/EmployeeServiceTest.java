@@ -62,6 +62,7 @@ class EmployeeServiceTest {
     @Mock DepartmentProvisioner departmentProvisioner;
     @Mock AuditService auditService;
     @Mock SeatService seatService;
+    @Mock com.viralgaraj.lms.service.privacy.PersonalDataEraser personalDataEraser;
     @InjectMocks EmployeeService employeeService;
 
     private final Company acme = Fixtures.company("Acme");
@@ -663,6 +664,7 @@ class EmployeeServiceTest {
 
         employeeService.remove(alice.getId());
 
+        verify(personalDataEraser).eraseTraces(alice);
         verify(userRepository).delete(alice);
     }
 
@@ -674,5 +676,6 @@ class EmployeeServiceTest {
         assertThatThrownBy(() -> employeeService.remove(bob.getId()))
                 .isInstanceOf(AccessDeniedException.class);
         verify(userRepository, never()).delete(any(com.viralgaraj.lms.domain.User.class));
+        verify(personalDataEraser, never()).eraseTraces(any(com.viralgaraj.lms.domain.User.class));
     }
 }
