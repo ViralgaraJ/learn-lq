@@ -75,6 +75,11 @@ public class UserSession {
     @Column(name = "revoked_by")
     private UUID revokedBy;
 
+    /** True when opened through an admin's two-factor sign-in (always false for other roles). */
+    @Builder.Default
+    @Column(name = "mfa_verified", nullable = false)
+    private boolean mfaVerified = false;
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();

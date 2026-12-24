@@ -80,4 +80,15 @@ public class User extends Auditable {
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
+
+    /** Admin two-factor secret, AES-GCM encrypted (see MfaCrypto); null = not set up. */
+    @Column(name = "mfa_secret_enc")
+    private String mfaSecretEnc;
+
+    @Column(name = "mfa_enabled_at")
+    private Instant mfaEnabledAt;
+
+    /** Last accepted TOTP time-step, so a code can't be used twice. */
+    @Column(name = "mfa_last_step")
+    private Long mfaLastStep;
 }

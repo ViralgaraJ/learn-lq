@@ -18,6 +18,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmailIgnoreCase(String email);
 
+    /** Whether any account has two-factor sign-in set up. */
+    boolean existsByMfaEnabledAtIsNotNull();
+
     /** Row-locks the user so two simultaneous sign-ins can't both slip under the device limit. */
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
