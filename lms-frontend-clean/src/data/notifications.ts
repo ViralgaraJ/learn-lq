@@ -63,6 +63,37 @@ export function writeNotifReadSet(key: string, set: Set<string>) {
   window.dispatchEvent(new CustomEvent(NOTIF_READ_CHANGED_EVENT, { detail: { key } }));
 }
 
+/** Written by the bell's "Mark all read": every deadline alert its digest summarises is read too. */
+export const markAllMarker = (digestId: string) => `mark-all:${digestId}`;
+
+/**
+ * Keeps HR's one read state (H3): the bell's daily digest ("3 employees behind on lessons")
+ * summarises the deadline alerts listed on the Notifications page, so it is read exactly
+ * when every one of those alerts is read. "Mark all read" in the bell marks them all read.
+ * Returns the updated set, or the same set when nothing changed.
+ */
+export function syncDeadlineReadState(
+  read: ReadonlySet<string>,
+  alerts: readonly { id: string; type: string }[],
+  digestIds: Partial<Record<'overdue' | 'due-soon', string>>,
+): Set<string> {
+  const next = new Set(read);
+  for (const [kind, digestId] of Object.entries(digestIds)) {
+    if (!digestId) continue;
+    const ofKind = alerts.filter((a) => a.type === kind);
+    // Nothing of this kind listed (not loaded yet, or cleared since): leave the bell as it is.
+    if (ofKind.length === 0) continue;
+    if (next.has(markAllMarker(digestId))) {
+      ofKind.forEach((a) => next.add(a.id));
+      next.delete(markAllMarker(digestId));
+    }
+    if (ofKind.every((a) => next.has(a.id))) next.add(digestId);
+    else next.delete(digestId);
+  }
+  const changed = next.size !== read.size || Array.from(next).some((id) => !read.has(id));
+  return changed ? next : (read as Set<string>);
+}
+
 /** A deadline alert from the backend (overdue / about-to-overdue lesson). */
 export interface DeadlineAlert {
   id: string;

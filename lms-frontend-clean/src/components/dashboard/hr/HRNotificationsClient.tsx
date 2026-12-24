@@ -14,11 +14,12 @@ import { SentAnnouncements } from '@/components/dashboard/shared/SentAnnouncemen
 import { summaryOf } from '@/data/employees';
 import {
   ALERT_META, AUDIENCE_LABEL, buildHrNotifications, deadlineToAlert, notifReadStorageKey, readNotifReadSet,
-  relativeFromHours, writeNotifReadSet,
+  NOTIF_READ_CHANGED_EVENT, relativeFromHours, syncDeadlineReadState, writeNotifReadSet,
   type AlertNotification, type AlertType, type Audience, type Broadcast,
 } from '@/data/notifications';
 import { ApiError, courseApi, employeeApi, notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
+import { digestItems } from '@/components/layout/alertDigest';
 
 const TITLE_MAX = 120;
 const MESSAGE_MAX = 2000;
@@ -58,6 +59,15 @@ export function HRNotificationsClient() {
   const [notifications, setNotifications] = useState<AlertNotification[]>([]);
   // Deadline alerts in the whole company, when there are more than are listed here.
   const [alertTotals, setAlertTotals] = useState<{ shown: number; total: number } | null>(null);
+  // Today's bell digest ids, so the bell and this page share one read state (H3).
+  const [digestIds, setDigestIds] = useState<Partial<Record<'overdue' | 'due-soon', string>>>({});
+  useEffect(() => {
+    let active = true;
+    notificationApi.alertSummary()
+      .then((s) => { if (active) setDigestIds(Object.fromEntries(digestItems(s).map((d) => [d.kind, d.id]))); })
+      .catch(() => { /* the bell then keeps its own state */ });
+    return () => { active = false; };
+  }, []);
 
   // Deadline alerts (overdue / due-soon) come from the backend for the HR's
   // company; softer alerts (completions, milestones) are derived from progress.
@@ -85,6 +95,22 @@ export function HRNotificationsClient() {
   // storageKey only settles once the session loads, so re-read whenever it changes.
   const [read, setRead] = useState<Set<string>>(new Set());
   useEffect(() => { setRead(readNotifReadSet(storageKey)); }, [storageKey]);
+  // The bell may mark things read while this page is open.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      if ((e as CustomEvent<{ key: string }>).detail?.key === storageKey) setRead(readNotifReadSet(storageKey));
+    };
+    window.addEventListener(NOTIF_READ_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(NOTIF_READ_CHANGED_EVENT, onChanged);
+  }, [storageKey]);
+  // The bell's digest is read exactly when every deadline alert it summarises is read here,
+  // and its "Mark all read" marks them read here too.
+  useEffect(() => {
+    const next = syncDeadlineReadState(read, notifications, digestIds);
+    if (next === read) return;
+    setRead(next);
+    writeNotifReadSet(storageKey, next);
+  }, [read, notifications, digestIds, storageKey]);
   const [composeOpen, setComposeOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
