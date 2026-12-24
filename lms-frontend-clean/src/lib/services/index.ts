@@ -44,6 +44,6 @@ export {
   supportApi, hasSupportContact, telHref, supportMailto, openSupport, OPEN_SUPPORT_EVENT, SUPPORT_LIMITS,
   type SupportContact, type SupportContactInput, type SupportContactSettings,
 } from './support';
-export { userApi, type UserApi, type NewUserInput, type UpdateUserInput } from './users';
+export { userApi, userPageQueryString, type UserApi, type NewUserInput, type UpdateUserInput, type UserPage, type UserPageQuery } from './users';
 export { ApiError } from './http';
 export { USE_HTTP, API_BASE } from './client';

@@ -14,7 +14,16 @@ import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
 import com.viralgaraj.lms.repository.DepartmentRepository;
 import com.viralgaraj.lms.repository.UserRepository;
+import com.viralgaraj.lms.dto.UserDtos.UserPage;
+import com.viralgaraj.lms.service.UserService.UserPageQuery;
+import com.viralgaraj.lms.service.UserService.UserSort;
+import com.viralgaraj.lms.service.UserService.UserTab;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -47,6 +56,71 @@ class UserServiceTest {
 
     private final Company acme = Fixtures.company("Acme");
     private final Company beta = Fixtures.company("Beta");
+
+    // ── Server-side paging (admin Users page) ────────────────────────────────────
+
+    @SuppressWarnings("unchecked")
+    private Pageable pageRequestFor(UserPageQuery q, int page, int size) {
+        when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<User>(List.of(), inv.getArgument(1), 0));
+        userService.page(q, page, size);
+        ArgumentCaptor<Pageable> pr = ArgumentCaptor.forClass(Pageable.class);
+        verify(userRepository).findAll(any(Specification.class), pr.capture());
+        return pr.getValue();
+    }
+
+    @Test
+    void pageClampsSizeAndPutsRequestsFirst() {
+        Pageable p = pageRequestFor(new UserPageQuery(null, UserTab.ALL, null, null, UserSort.NAME), -3, 5000);
+        assertThat(p.getPageNumber()).isZero();
+        assertThat(p.getPageSize()).isEqualTo(UserService.MAX_PAGE_SIZE);
+        assertThat(p.getSort().toList()).extracting(Sort.Order::getProperty)
+                .containsExactly("awaitingApproval", "fullName", "id");
+        assertThat(p.getSort().getOrderFor("awaitingApproval").getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(p.getSort().getOrderFor("fullName").isIgnoreCase()).isTrue();
+    }
+
+    @Test
+    void pageSortsByLastSignInWithNeverSignedInLast() {
+        Pageable p = pageRequestFor(new UserPageQuery(null, UserTab.ALL, null, null, UserSort.ACTIVE), 2, 25);
+        assertThat(p.getPageNumber()).isEqualTo(2);
+        assertThat(p.getPageSize()).isEqualTo(25);
+        Sort.Order o = p.getSort().getOrderFor("lastLoginAt");
+        assertThat(o.getDirection()).isEqualTo(Sort.Direction.DESC);
+        assertThat(o.getNullHandling()).isEqualTo(Sort.NullHandling.NULLS_LAST);
+    }
+
+    @Test
+    void pageDefaultsToNewestFirst() {
+        Pageable p = pageRequestFor(new UserPageQuery(null, null, null, null, null), 0, 25);
+        assertThat(p.getSort().getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pageReturnsItemsTotalAndPlatformWideTabAndRoleCounts() {
+        User emp = Fixtures.user(acme, Role.EMPLOYEE, "Zoe");
+        java.time.LocalDate start = emp.getJoinedAt().plusDays(3);
+        when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<>(List.of(emp), inv.getArgument(1), 41));
+        when(userRepository.countByRoleStatusAndApproval()).thenReturn(List.of(
+                new Object[]{Role.EMPLOYEE, UserStatus.ACTIVE, false, 7L},
+                new Object[]{Role.EMPLOYEE, UserStatus.PENDING, true, 2L},
+                new Object[]{Role.HR, UserStatus.INACTIVE, false, 1L}));
+        when(scheduleRepository.findAllById(List.of(emp.getId()))).thenReturn(List.of(Fixtures.schedule(emp, start)));
+
+        UserPage out = userService.page(new UserPageQuery("zo", UserTab.ACTIVE, Role.EMPLOYEE, acme.getId(), null), 1, 20);
+        assertThat(out.items()).extracting(UserResponse::fullName).containsExactly("Zoe");
+        assertThat(out.items().get(0).programStartDate()).isEqualTo(start);
+        assertThat(out.page()).isEqualTo(1);
+        assertThat(out.size()).isEqualTo(20);
+        assertThat(out.total()).isEqualTo(41);
+        assertThat(out.counts()).containsExactly(
+                org.assertj.core.api.Assertions.entry("ALL", 10L), org.assertj.core.api.Assertions.entry("ACTIVE", 7L),
+                org.assertj.core.api.Assertions.entry("PENDING", 0L), org.assertj.core.api.Assertions.entry("INACTIVE", 1L),
+                org.assertj.core.api.Assertions.entry("REQUESTS", 2L));
+        assertThat(out.roles()).containsEntry("EMPLOYEE", 9L).containsEntry("HR", 1L).containsEntry("ADMIN", 0L);
+    }
 
     @Test
     void listFiltersByCompanyAndSortsByName() {

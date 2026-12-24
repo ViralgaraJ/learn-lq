@@ -568,6 +568,6 @@ class EmployeeServiceTest {
         when(userRepository.findById(bob.getId())).thenReturn(Optional.of(bob));
         assertThatThrownBy(() -> employeeService.remove(bob.getId()))
                 .isInstanceOf(AccessDeniedException.class);
-        verify(userRepository, never()).delete(any());
+        verify(userRepository, never()).delete(any(com.viralgaraj.lms.domain.User.class));
     }
 }

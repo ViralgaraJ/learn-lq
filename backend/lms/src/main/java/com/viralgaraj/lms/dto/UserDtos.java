@@ -14,6 +14,11 @@ public final class UserDtos {
     }
 
     /** Mirrors the frontend User type (src/types/index.ts). */
+    /** One page of the admin Users table, plus platform-wide counts per tab and per role. */
+    public record UserPage(java.util.List<UserResponse> items, int page, int size, long total,
+                           java.util.Map<String, Long> counts, java.util.Map<String, Long> roles) {
+    }
+
     public record UserResponse(
             String id,
             String companyId,

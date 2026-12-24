@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,11 +15,15 @@ import {
   Modal, type BadgeTone,
 } from '@/components/ui';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
-import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult } from '@/lib/services';
+import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult, type UserPage, type UserPageQuery } from '@/lib/services';
 import { cn, csvCell, formatDate, localDateString } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
+/** Rows per request when exporting every matching user (the server's page-size cap). */
+const EXPORT_PAGE_SIZE = 100;
+const NO_COUNTS: UserPage['counts'] = { ALL: 0, ACTIVE: 0, PENDING: 0, INACTIVE: 0, REQUESTS: 0 };
+const NO_ROLES: UserPage['roles'] = { ADMIN: 0, HR: 0, EMPLOYEE: 0 };
 
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: 'Admin', HR: 'HR', EMPLOYEE: 'Employee' };
 const STATUS_LABEL: Record<UserStatus, string> = { ACTIVE: 'Active', INACTIVE: 'Inactive', PENDING: 'Pending' };
@@ -71,17 +75,22 @@ function exportCsv(rows: LMSUser[]) {
 // ─── Page ────────────────────────────────────────────────────────────────────
 
 export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUESTS' | 'PENDING' }) {
-  const [users, setUsers] = useState<LMSUser[]>([]);
+  const [pageData, setPageData] = useState<UserPage | null>(null);
+  const [companyOptions, setCompanyOptions] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
+  // The search box updates instantly; the server is asked only after typing pauses.
+  const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Tab>(initialFilter ?? 'ALL');
   const [roleFilter, setRoleFilter] = useState<UserRole | 'ALL'>('ALL');
   const [companyFilter, setCompanyFilter] = useState<string>('ALL');
   const [sort, setSort] = useState<Sort>('NEWEST');
   const [page, setPage] = useState(1);
-  const [checked, setChecked] = useState<Set<string>>(new Set());
+  // Kept across pages, so a selection can span several pages.
+  const [checked, setChecked] = useState<Map<string, LMSUser>>(new Map());
   const [bulkBusy, setBulkBusy] = useState(false);
   const { data: session } = useSession();
   const meId = session?.user?.id;
@@ -91,78 +100,83 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
   const [importOpen, setImportOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const filters = { q: query, tab, role: roleFilter, companyId: companyFilter, sort };
+  const requestId = useRef(0);
   const loadUsers = useCallback(async () => {
+    const id = ++requestId.current;
     try {
-      const list = await userApi.list();
-      setUsers(list);
+      const data = await userApi.page({ q: query, tab, role: roleFilter, companyId: companyFilter, sort, page: page - 1, size: PAGE_SIZE });
+      if (id !== requestId.current) return; // a newer request (filters changed meanwhile) wins
+      // Past the last page (e.g. its last row was just removed): step back to the last page that has rows.
+      const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+      if (page > lastPage) { setPage(lastPage); return; }
+      setPageData(data);
       setLoadError(null);
-      // Keep an open drawer in sync with fresh data (or close it if the user vanished).
-      setSelected((cur) => (cur ? list.find((u) => u.id === cur.id) ?? null : cur));
+      // Keep an open drawer in sync with fresh data.
+      setSelected((cur) => (cur ? data.items.find((u) => u.id === cur.id) ?? cur : cur));
     } catch (e) {
+      if (id !== requestId.current) return;
       setLoadError(e instanceof Error ? e.message : 'Could not load users');
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
-  }, []);
+  }, [query, tab, roleFilter, companyFilter, sort, page]);
   useEffect(() => { loadUsers(); }, [loadUsers]);
 
-  const companyOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    users.forEach((u) => { if (u.companyId) map.set(u.companyId, u.companyName ?? u.companyId); });
-    return Array.from(map, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [users]);
+  useEffect(() => {
+    companyApi.list()
+      .then((list) => setCompanyOptions(list.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name))))
+      .catch(() => { /* the company filter just stays empty */ });
+  }, []);
 
-  const counts = useMemo(() => ({
-    ALL: users.length,
-    ACTIVE: users.filter((u) => u.status === 'ACTIVE' && !u.awaitingApproval).length,
-    PENDING: users.filter((u) => u.status === 'PENDING' && !u.awaitingApproval).length,
-    INACTIVE: users.filter((u) => u.status === 'INACTIVE').length,
-    REQUESTS: users.filter((u) => u.awaitingApproval).length,
-  }), [users]);
+  const users = pageData?.items ?? [];
+  const counts = pageData?.counts ?? NO_COUNTS;
+  const roles = pageData?.roles ?? NO_ROLES;
+  const total = pageData?.total ?? 0;
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return users
-      .filter((u) => {
-        const matchSearch = !q
-          || u.fullName.toLowerCase().includes(q)
-          || u.email.toLowerCase().includes(q)
-          || (u.department ?? '').toLowerCase().includes(q)
-          || (u.companyName ?? '').toLowerCase().includes(q);
-        const matchTab =
-          tab === 'ALL' ? true
-            : tab === 'REQUESTS' ? !!u.awaitingApproval
-              : u.status === tab && !u.awaitingApproval;
-        return matchSearch && matchTab
-          && (roleFilter === 'ALL' || u.role === roleFilter)
-          && (companyFilter === 'ALL' || u.companyId === companyFilter);
-      })
-      // Requests always first (they need a decision), then the chosen order.
-      .sort((a, b) => Number(!!b.awaitingApproval) - Number(!!a.awaitingApproval)
-        || (sort === 'NAME' ? a.fullName.localeCompare(b.fullName)
-          : sort === 'ACTIVE' ? new Date(b.lastLogin ?? 0).getTime() - new Date(a.lastLogin ?? 0).getTime()
-            : new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
-  }, [users, search, tab, roleFilter, companyFilter, sort]);
-
-  useEffect(() => { setPage(1); setChecked(new Set()); }, [search, tab, roleFilter, companyFilter, sort]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  useEffect(() => { setPage(1); setChecked(new Map()); }, [query, tab, roleFilter, companyFilter, sort]);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  const visible = users;
+
+  /** Every user matching the current filters (all pages), for the CSV export. */
+  const exportAll = async () => {
+    setExporting(true);
+    try {
+      const rows: LMSUser[] = [];
+      const base: Omit<UserPageQuery, 'page' | 'size'> = filters;
+      for (let p = 0; ; p += 1) {
+        const data = await userApi.page({ ...base, page: p, size: EXPORT_PAGE_SIZE });
+        rows.push(...data.items);
+        if (data.items.length < EXPORT_PAGE_SIZE || rows.length >= data.total) break;
+      }
+      exportCsv(rows);
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : 'Could not export users');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Only plain accounts can be bulk-toggled: not admins, not yourself, not access requests / invites.
   const bulkEligible = (u: LMSUser) => u.role !== 'ADMIN' && u.id !== meId && !u.awaitingApproval && u.status !== 'PENDING';
   const eligibleVisible = visible.filter(bulkEligible);
-  const chosen = users.filter((u) => checked.has(u.id) && bulkEligible(u));
+  const chosen = Array.from(checked.values()).filter(bulkEligible);
   const allChecked = eligibleVisible.length > 0 && eligibleVisible.every((u) => checked.has(u.id));
-  const toggleOne = (id: string) => setChecked((cur) => {
-    const next = new Set(cur);
-    if (next.has(id)) next.delete(id); else next.add(id);
+  const toggleOne = (user: LMSUser) => setChecked((cur) => {
+    const next = new Map(cur);
+    if (next.has(user.id)) next.delete(user.id); else next.set(user.id, user);
     return next;
   });
   const toggleAll = () => setChecked((cur) => {
-    const next = new Set(cur);
+    const next = new Map(cur);
     if (allChecked) eligibleVisible.forEach((u) => next.delete(u.id));
-    else eligibleVisible.forEach((u) => next.add(u.id));
+    else eligibleVisible.forEach((u) => next.set(u.id, u));
     return next;
   });
 
@@ -173,7 +187,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
     setBulkBusy(true);
     const results = await Promise.allSettled(targets.map((u) => userApi.update(u.id, { status })));
     const failed = results.filter((r) => r.status === 'rejected').length;
-    setChecked(new Set());
+    setChecked(new Map());
     setBulkBusy(false);
     await afterChange(`${targets.length - failed} user${targets.length - failed === 1 ? '' : 's'} ${status === 'ACTIVE' ? 'reactivated' : 'deactivated'}${failed ? `, ${failed} failed` : ''}.`);
   };
@@ -217,10 +231,10 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
       )}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard icon={Users} tone="cyan" value={users.length} label="Total users"
-          hint={`${users.filter((u) => u.role === 'HR').length} HR · ${users.filter((u) => u.role === 'EMPLOYEE').length} employees`} />
+        <StatCard icon={Users} tone="cyan" value={counts.ALL} label="Total users"
+          hint={`${roles.HR} HR · ${roles.EMPLOYEE} employees`} />
         <StatCard icon={CheckCircle2} tone="teal" value={counts.ACTIVE} label="Active"
-          hint={users.length ? `${Math.round((counts.ACTIVE / users.length) * 100)}% of all users` : undefined} />
+          hint={counts.ALL ? `${Math.round((counts.ACTIVE / counts.ALL) * 100)}% of all users` : undefined} />
         <StatCard icon={Send} tone="violet" value={counts.PENDING} label="Invited"
           hint={counts.PENDING ? 'Haven’t set a password yet' : 'No open invitations'} />
         <StatCard icon={UserPlus} tone="amber" value={counts.REQUESTS} label="Awaiting approval"
@@ -250,7 +264,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
               <option value="ALL">All companies</option>
               {companyOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
-            <Button variant="secondary" onClick={() => exportCsv(filtered)} disabled={filtered.length === 0} title="Download the filtered list as CSV">
+            <Button variant="secondary" onClick={exportAll} loading={exporting} disabled={total === 0 || exporting} title="Download the filtered list as CSV">
               <Download size={15} /> Export
             </Button>
           </div>
@@ -289,7 +303,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
             <div className="ml-auto flex gap-2">
               <Button size="sm" variant="secondary" loading={bulkBusy} disabled={bulkBusy} onClick={() => bulkSet('ACTIVE')}>Reactivate</Button>
               <Button size="sm" variant="danger" loading={bulkBusy} disabled={bulkBusy} onClick={() => bulkSet('INACTIVE')}><Power size={13} /> Deactivate</Button>
-              <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setChecked(new Set())}>Clear</Button>
+              <Button size="sm" variant="ghost" disabled={bulkBusy} onClick={() => setChecked(new Map())}>Clear</Button>
             </div>
           </div>
         )}
@@ -327,7 +341,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
               ) : visible.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-5 py-14 text-center text-sm font-semibold text-text3">
-                    {users.length === 0 ? 'No users yet. Add one to get started.' : 'No users match these filters.'}
+                    {counts.ALL === 0 ? 'No users yet. Add one to get started.' : 'No users match these filters.'}
                   </td>
                 </tr>
               ) : (
@@ -345,7 +359,7 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
                   >
                     <td className="w-10 py-3.5 pl-5" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" aria-label={`Select ${user.fullName}`} checked={checked.has(user.id)}
-                        disabled={!bulkEligible(user)} onChange={() => toggleOne(user.id)} className="h-4 w-4 cursor-pointer accent-cyan disabled:cursor-not-allowed disabled:opacity-30" />
+                        disabled={!bulkEligible(user)} onChange={() => toggleOne(user)} className="h-4 w-4 cursor-pointer accent-cyan disabled:cursor-not-allowed disabled:opacity-30" />
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex items-center gap-3">
@@ -374,10 +388,10 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
         </div>
 
         {/* Footer / pagination */}
-        {!loading && !loadError && filtered.length > 0 && (
+        {!loading && !loadError && total > 0 && (
           <div className="flex items-center justify-between border-t border-border px-5 py-3">
             <p className="text-[12px] font-bold text-text3">
-              Showing {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, filtered.length)} of {filtered.length}
+              Showing {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, total)} of {total}
             </p>
             {pages > 1 && (
               <div className="flex items-center gap-1.5">

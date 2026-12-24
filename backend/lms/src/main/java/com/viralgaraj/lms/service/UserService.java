@@ -12,19 +12,30 @@ import com.viralgaraj.lms.domain.enums.SessionRevokeReason;
 import com.viralgaraj.lms.domain.enums.UserStatus;
 import com.viralgaraj.lms.dto.UserDtos.CreateUserRequest;
 import com.viralgaraj.lms.dto.UserDtos.UpdateUserRequest;
+import com.viralgaraj.lms.dto.UserDtos.UserPage;
 import com.viralgaraj.lms.dto.UserDtos.UserResponse;
 import com.viralgaraj.lms.repository.DepartmentRepository;
 import com.viralgaraj.lms.repository.EmployeeScheduleRepository;
 import com.viralgaraj.lms.repository.RefreshTokenRepository;
 import com.viralgaraj.lms.repository.UserRepository;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -54,6 +65,91 @@ public class UserService {
                         .filter(u -> u.getRole() == Role.EMPLOYEE).map(User::getId).toList()).stream()
                 .collect(Collectors.toMap(EmployeeSchedule::getUserId, EmployeeSchedule::getProgramStartDate));
         return users.stream().map(u -> UserResponse.from(u, programStart(u, starts.get(u.getId())))).toList();
+    }
+
+    static final int MAX_PAGE_SIZE = 100;
+
+    /** The admin Users tabs. Access requests are only in REQUESTS; the status tabs leave them out. */
+    public enum UserTab { ALL, ACTIVE, PENDING, INACTIVE, REQUESTS }
+
+    public enum UserSort { NEWEST, NAME, ACTIVE }
+
+    /** Filters for the admin Users table; any may be null. */
+    public record UserPageQuery(String q, UserTab tab, Role role, UUID companyId, UserSort sort) {
+    }
+
+    /**
+     * One page of users, filtered, searched and sorted in the database. Access requests always sort
+     * first (they need a decision). Tab and role counts are platform-wide.
+     */
+    @Transactional(readOnly = true)
+    public UserPage page(UserPageQuery query, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        UserTab tab = query.tab() == null ? UserTab.ALL : query.tab();
+        Sort order = Sort.by(Sort.Order.desc("awaitingApproval")).and(switch (query.sort() == null ? UserSort.NEWEST : query.sort()) {
+            case NAME -> Sort.by(Sort.Order.asc("fullName").ignoreCase());
+            case ACTIVE -> Sort.by(Sort.Order.desc("lastLoginAt").nullsLast());
+            case NEWEST -> Sort.by(Sort.Order.desc("createdAt"));
+        }).and(Sort.by("id"));
+        Page<User> result = userRepository.findAll(filters(query).and(tabSpec(tab)),
+                PageRequest.of(Math.max(page, 0), safeSize, order));
+        List<User> users = result.getContent();
+        Map<UUID, LocalDate> starts = scheduleRepository.findAllById(users.stream()
+                        .filter(u -> u.getRole() == Role.EMPLOYEE).map(User::getId).toList()).stream()
+                .collect(Collectors.toMap(EmployeeSchedule::getUserId, EmployeeSchedule::getProgramStartDate));
+        Map<String, Long> counts = new LinkedHashMap<>();
+        Map<String, Long> roles = new LinkedHashMap<>();
+        for (UserTab t : UserTab.values()) {
+            counts.put(t.name(), 0L);
+        }
+        for (Role r : Role.values()) {
+            roles.put(r.name(), 0L);
+        }
+        // One grouped query over the whole platform: the tab badges and stat cards show totals, not the filtered view.
+        for (Object[] row : userRepository.countByRoleStatusAndApproval()) {
+            Role role = (Role) row[0];
+            UserStatus status = (UserStatus) row[1];
+            boolean request = (Boolean) row[2];
+            long n = (Long) row[3];
+            counts.merge(UserTab.ALL.name(), n, Long::sum);
+            counts.merge(request ? UserTab.REQUESTS.name() : status.name(), n, Long::sum);
+            roles.merge(role.name(), n, Long::sum);
+        }
+        return new UserPage(users.stream().map(u -> UserResponse.from(u, programStart(u, starts.get(u.getId())))).toList(),
+                result.getNumber(), result.getSize(), result.getTotalElements(), counts, roles);
+    }
+
+    private static Specification<User> tabSpec(UserTab tab) {
+        return (root, q, cb) -> switch (tab) {
+            case ALL -> cb.conjunction();
+            case REQUESTS -> cb.isTrue(root.get("awaitingApproval"));
+            case ACTIVE, PENDING, INACTIVE -> cb.and(cb.isFalse(root.get("awaitingApproval")),
+                    cb.equal(root.get("status"), UserStatus.valueOf(tab.name())));
+        };
+    }
+
+    private static Specification<User> filters(UserPageQuery f) {
+        return (root, q, cb) -> {
+            List<Predicate> where = new ArrayList<>();
+            if (f.companyId() != null) {
+                where.add(cb.equal(root.get("company").get("id"), f.companyId()));
+            }
+            if (f.role() != null) {
+                where.add(cb.equal(root.get("role"), f.role()));
+            }
+            if (f.q() != null && !f.q().isBlank()) {
+                String like = "%" + f.q().trim().toLowerCase(Locale.ROOT).replace("\\", "\\\\")
+                        .replace("%", "\\%").replace("_", "\\_") + "%";
+                Join<User, Department> dept = root.join("department", JoinType.LEFT);
+                Join<User, Company> company = root.join("company", JoinType.LEFT);
+                where.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), like, '\\'),
+                        cb.like(cb.lower(root.get("email")), like, '\\'),
+                        cb.like(cb.lower(dept.get("name")), like, '\\'),
+                        cb.like(cb.lower(company.get("name")), like, '\\')));
+            }
+            return cb.and(where.toArray(Predicate[]::new));
+        };
     }
 
     /** An employee's program start (their HR-set schedule, else the join date it falls back to); null for other roles. */

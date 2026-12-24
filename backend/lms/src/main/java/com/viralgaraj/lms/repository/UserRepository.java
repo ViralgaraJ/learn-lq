@@ -14,7 +14,20 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UserRepository extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, UUID>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<User> {
+
+    /** Paged admin list; company and department come in the same query (no per-row lookups). */
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"company", "department"})
+    org.springframework.data.domain.Page<User> findAll(org.springframework.data.jpa.domain.Specification<User> spec,
+                                                       org.springframework.data.domain.Pageable pageable);
+
+    /** Rows of (role, status, awaitingApproval, count) for the admin Users tab badges. */
+    @org.springframework.data.jpa.repository.Query(
+            "select u.role, u.status, u.awaitingApproval, count(u) from User u group by u.role, u.status, u.awaitingApproval")
+    List<Object[]> countByRoleStatusAndApproval();
+
 
     Optional<User> findByEmailIgnoreCase(String email);
 
