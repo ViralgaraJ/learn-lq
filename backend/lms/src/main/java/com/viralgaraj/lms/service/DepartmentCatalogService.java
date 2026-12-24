@@ -130,6 +130,21 @@ public class DepartmentCatalogService {
         entry.setUpdatedAt(Instant.now());
     }
 
+    /**
+     * Deletes a catalogue entry for good. Only one no company uses: a company's department
+     * (and its people's assignment) must be removed from the company first, so nothing is lost.
+     */
+    @Transactional
+    public void deletePermanently(UUID id) {
+        DepartmentCatalog entry = requireEntry(id);
+        int companies = departmentRepository.findByCatalog_Id(id).size();
+        if (companies > 0) {
+            throw new ConflictException(entry.getName() + " is used by " + companies + (companies == 1 ? " company" : " companies")
+                    + ". Remove it from " + (companies == 1 ? "that company" : "those companies") + " first, or archive it instead.");
+        }
+        catalogRepository.delete(entry);
+    }
+
     /** Adds this standard department to each company that doesn't have it yet. */
     @Transactional
     public AddToCompaniesResult addToCompanies(UUID id, List<UUID> companyIds) {

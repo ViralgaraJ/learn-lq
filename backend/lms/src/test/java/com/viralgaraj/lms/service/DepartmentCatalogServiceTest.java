@@ -194,6 +194,28 @@ class DepartmentCatalogServiceTest {
                 .isInstanceOf(ConflictException.class).hasMessageContaining("Tech");
     }
 
+    /** A1: an entry no company uses can be deleted for good. */
+    @Test
+    void anUnusedEntryCanBeDeletedPermanently() {
+        when(departmentRepository.findByCatalog_Id(engineering.getId())).thenReturn(List.of());
+
+        service.deletePermanently(engineering.getId());
+
+        verify(catalogRepository).delete(engineering);
+    }
+
+    /** A1: one still used by a company must be removed from it (or archived) first. */
+    @Test
+    void anEntryACompanyUsesIsNotDeleted() {
+        com.viralgaraj.lms.domain.Department copy = Fixtures.department(acme, "Engineering");
+        when(departmentRepository.findByCatalog_Id(engineering.getId())).thenReturn(List.of(copy));
+
+        assertThatThrownBy(() -> service.deletePermanently(engineering.getId()))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.ConflictException.class)
+                .hasMessageContaining("used by 1 company");
+        verify(catalogRepository, never()).delete(any());
+    }
+
     @Test
     void archivedNamesMustBeRestoredFirst() {
         engineering.setActive(false);

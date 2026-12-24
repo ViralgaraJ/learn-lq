@@ -234,6 +234,7 @@ function EntryDrawer({ entry, companies, onClose, onChanged }: {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ use: CatalogCompanyUse; siblings: DepartmentDetail[]; moveTo: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   if (!entry) return <Drawer open={false} onClose={onClose} title="" children={null} />;
 
@@ -321,6 +322,11 @@ function EntryDrawer({ entry, companies, onClose, onChanged }: {
     }
     await departmentCatalogApi.update(entry.id, { active: true });
     return `${entry.name} restored.`;
+  });
+
+  const deleteForGood = () => run('delete', async () => {
+    await departmentCatalogApi.deletePermanently(entry.id);
+    return `${entry.name} deleted from the catalogue.`;
   });
 
   const togglePick = (id: string) => setPicked((prev) => {
@@ -490,6 +496,29 @@ function EntryDrawer({ entry, companies, onClose, onChanged }: {
             {entry.active ? <><Archive size={14} /> Archive</> : <><RotateCcw size={14} /> Restore</>}
           </Button>
         </section>
+
+        {/* Delete for good: only while no company uses it */}
+        {entry.companies.length === 0 && (
+          <section className="rounded-cin-lg border border-rose/30 p-4">
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete</h3>
+            <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text2">
+              No company uses {entry.name}, so it can be removed from the catalogue for good. This can’t be undone.
+            </p>
+            {confirmDelete ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-[12.5px] font-bold text-text">Delete {entry.name} permanently?</span>
+                <Button size="sm" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onClick={deleteForGood}>
+                  <Trash2 size={14} /> Yes, delete
+                </Button>
+                <Button size="sm" variant="secondary" disabled={busy !== null} onClick={() => setConfirmDelete(false)}>Cancel</Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
+                <Trash2 size={14} /> Delete from catalogue
+              </Button>
+            )}
+          </section>
+        )}
       </div>
     </Drawer>
   );

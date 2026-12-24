@@ -631,11 +631,12 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
   const remove = () => run('delete', async () => {
     await departmentAdminApi.remove(department.id,
       department.members > 0 ? (moveTo === UNASSIGN ? { unassign: true } : { moveTo }) : {});
-    if (department.members === 0) return `${department.name} was deleted.`;
+    const removed = `${department.name} was removed from ${department.companyName}.`;
+    if (department.members === 0) return removed;
     const target = others.find((d) => d.id === moveTo)?.name;
     return moveTo === UNASSIGN
-      ? `${department.name} was deleted. ${plural(department.members, 'member')} left unassigned.`
-      : `${department.name} was deleted. ${plural(department.members, 'member')} moved to ${target}.`;
+      ? `${removed} ${plural(department.members, 'member')} left unassigned.`
+      : `${removed} ${plural(department.members, 'member')} moved to ${target}.`;
   });
 
   return (
@@ -710,17 +711,17 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
 
         <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.04] p-4">
           <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wider text-rose">
-            <AlertTriangle size={13} /> Delete department
+            <AlertTriangle size={13} /> Remove from {department.companyName}
           </h3>
           {!confirmDelete ? (
             <>
               <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
                 {department.members > 0
-                  ? `${plural(department.members, 'person')} ${department.members === 1 ? 'is' : 'are'} in this department. You'll choose where they go before it is deleted.`
-                  : 'This department is empty. Deleting it can’t be undone.'}
+                  ? `${plural(department.members, 'person')} ${department.members === 1 ? 'is' : 'are'} in this department. You'll choose where they go before it is removed from ${department.companyName}.`
+                  : `This department is empty. It will be removed from ${department.companyName}; a standard department stays in the Catalogue tab, where it can be deleted for good.`}
               </p>
               <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={14} /> Delete department
+                <Trash2 size={14} /> Remove from company
               </Button>
             </>
           ) : (
@@ -735,13 +736,13 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
                 </Field>
               )}
               <p className="text-[12.5px] font-medium text-text2">
-                Delete <strong className="text-text">{department.name}</strong> permanently?
+                Remove <strong className="text-text">{department.name}</strong> from {department.companyName}?
               </p>
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => { setConfirmDelete(false); setMoveTo(''); }}>Cancel</Button>
                 <Button size="sm" variant="danger" loading={busy === 'delete'}
                   disabled={busy !== null || (department.members > 0 && !moveTo)} onClick={remove}>
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} /> Remove
                 </Button>
               </div>
             </div>

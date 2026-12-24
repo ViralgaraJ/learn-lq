@@ -70,6 +70,8 @@ export const departmentCatalogApi = {
     http<CatalogEntry>(`/department-catalog/${id}`, { method: 'PUT', body: JSON.stringify(input) }),
   /** Archives the entry; companies keep their departments. */
   archive: (id: string) => http<void>(`/department-catalog/${id}`, { method: 'DELETE' }),
+  /** Deletes the entry for good; the server refuses while any company uses it. */
+  deletePermanently: (id: string) => http<void>(`/department-catalog/${id}?permanent=true`, { method: 'DELETE' }),
   addToCompanies: (id: string, companyIds: string[]) =>
     http<{ added: number; linked: number; alreadyHad: number }>(`/department-catalog/${id}/companies`, {
       method: 'POST',

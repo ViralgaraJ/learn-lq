@@ -46,10 +46,18 @@ public class DepartmentCatalogController {
         return service.update(id, req);
     }
 
-    /** Archives: companies keep their departments; the entry is no longer offered. */
+    /**
+     * Archives: companies keep their departments; the entry is no longer offered.
+     * With {@code permanent=true} it is deleted instead, which is only allowed while no company uses it.
+     */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> archive(@PathVariable UUID id) {
-        service.archive(id);
+    public ResponseEntity<Void> archive(@PathVariable UUID id,
+                                        @RequestParam(defaultValue = "false") boolean permanent) {
+        if (permanent) {
+            service.deletePermanently(id);
+        } else {
+            service.archive(id);
+        }
         return ResponseEntity.noContent().build();
     }
 
