@@ -35,6 +35,12 @@ export interface TopBarProps {
   onMenuClick: () => void;
 }
 
+/**
+ * Breadcrumb paths that are only folders, with no page of their own: shown as plain text, not a
+ * link to a 404 (E3). breadcrumbs.test.ts checks this against src/app.
+ */
+export const PATHS_WITHOUT_PAGE: ReadonlySet<string> = new Set(['/dashboard/employee/presenters']);
+
 export function TopBar({ user, role, onMenuClick }: TopBarProps) {
   const pathname = usePathname();
   const pageLabel = useBreadcrumbLabel(pathname);
@@ -68,6 +74,8 @@ export function TopBar({ user, role, onMenuClick }: TopBarProps) {
             {i > 0 && <span className="text-text3" aria-hidden>›</span>}
             {i === crumbs.length - 1 ? (
               <span className="truncate text-text" aria-current="page">{c.label}</span>
+            ) : PATHS_WITHOUT_PAGE.has(c.href) ? (
+              <span className="truncate text-text2">{c.label}</span>
             ) : (
               <Link href={c.href} className="truncate text-cyan glow-text-cyan hover:underline">{c.label}</Link>
             )}
