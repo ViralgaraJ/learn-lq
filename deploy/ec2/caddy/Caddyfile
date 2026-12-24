@@ -12,6 +12,9 @@ import redirects.caddy
 	import allowlist.caddy
 
 	handle @allowed {
+		# Compress text, JSON and JS here at the edge: Next.js strips content-encoding from
+		# route-handler responses, so the app can't do it. Video and range responses aren't touched.
+		encode zstd gzip
 		reverse_proxy 127.0.0.1:3000
 	}
 	handle {
