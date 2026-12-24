@@ -13,9 +13,9 @@ const MIN_EMAIL_NAME = 4;
 /** The first rule a new password breaks, as a message for the user, or null when it's fine. */
 export function passwordProblem(password: string, email?: string | null): string | null {
   if (password.length < PASSWORD_MIN) return `Password must be at least ${PASSWORD_MIN} characters.`;
-  if (password.length > PASSWORD_MAX || new TextEncoder().encode(password).length > MAX_BYTES) {
-    return `Password must be at most ${PASSWORD_MAX} characters.`;
-  }
+  if (password.length > PASSWORD_MAX) return `Password must be at most ${PASSWORD_MAX} characters.`;
+  // Sinhala/Tamil letters take 3 bytes each, so this can trip well under 64 characters.
+  if (new TextEncoder().encode(password).length > MAX_BYTES) return 'Password is too long. Try a shorter one.';
   const name = (email ?? '').split('@')[0].trim().toLowerCase();
   if (name.length >= MIN_EMAIL_NAME && password.toLowerCase().includes(name)) {
     return 'Password must not contain your email address.';

@@ -10,6 +10,7 @@ class PasswordPolicyTest {
 
     private static final String TOO_SHORT = "Password must be at least 10 characters.";
     private static final String TOO_LONG = "Password must be at most 64 characters.";
+    private static final String TOO_MANY_BYTES = "Password is too long. Try a shorter one.";
     private static final String COMMON = "This password is too common. Choose something harder to guess.";
     private static final String HAS_EMAIL = "Password must not contain your email address.";
 
@@ -43,7 +44,7 @@ class PasswordPolicyTest {
     @Test
     void rejectsOver72Bytes() {
         String sinhala = "ශ්‍රී".repeat(6); // 5 code units × 6 = 30 chars, every char 3 bytes in UTF-8
-        rejects(sinhala, "user@acme.lk", TOO_LONG);
+        rejects(sinhala, "user@acme.lk", TOO_MANY_BYTES);
     }
 
     @Test

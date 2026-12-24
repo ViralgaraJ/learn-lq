@@ -17,7 +17,7 @@ describe('passwordProblem', () => {
     expect(passwordProblem('orbit-lantern-'.repeat(5))).toBe(TOO_LONG);
   });
   it('rejects more than 72 UTF-8 bytes even under 64 characters', () => {
-    expect(passwordProblem('ශ්‍රී'.repeat(6))).toBe(TOO_LONG);
+    expect(passwordProblem('ශ්‍රී'.repeat(6))).toBe('Password is too long. Try a shorter one.');
   });
   it("rejects a password containing the email's name, ignoring case", () => {
     expect(passwordProblem('Kasun.Perera2026!', 'kasun.perera@acme.lk')).toBe(HAS_EMAIL);

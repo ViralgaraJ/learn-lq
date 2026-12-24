@@ -43,8 +43,12 @@ public class PasswordPolicy {
         if (pw.length() < MIN_LENGTH) {
             throw new WeakPasswordException("Password must be at least " + MIN_LENGTH + " characters.");
         }
-        if (pw.length() > MAX_LENGTH || pw.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+        if (pw.length() > MAX_LENGTH) {
             throw new WeakPasswordException("Password must be at most " + MAX_LENGTH + " characters.");
+        }
+        // Sinhala/Tamil letters take 3 bytes each, so this can trip well under 64 characters.
+        if (pw.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES) {
+            throw new WeakPasswordException("Password is too long. Try a shorter one.");
         }
         String lower = pw.toLowerCase(Locale.ROOT);
         if (common.contains(lower)) {

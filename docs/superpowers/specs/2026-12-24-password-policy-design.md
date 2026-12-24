@@ -24,7 +24,8 @@ product holding HR data, so passwords must resist guessing. (Online guessing is 
 - `PasswordPolicy.check(String password, String email)` throws `WeakPasswordException` (HTTP 400, code
   `WEAK_PASSWORD`) with one user-facing message. Checked in this order:
   1. length < 10: "Password must be at least 10 characters."
-  2. length > 64, or more than 72 UTF-8 bytes (bcrypt's limit): "Password must be at most 64 characters."
+  2. length > 64: "Password must be at most 64 characters."; more than 72 UTF-8 bytes (bcrypt's limit;
+     Sinhala/Tamil letters are 3 bytes): "Password is too long. Try a shorter one."
   3. in the common list (case-insensitive): "This password is too common. Choose something harder to guess."
   4. contains the email's local part (case-insensitive; only when the local part is 4+ characters):
      "Password must not contain your email address."
