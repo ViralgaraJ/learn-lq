@@ -34,7 +34,10 @@ public class AuthController {
         loginThrottle.check(req.email(), client);
         try {
             AuthResultResponse result = authService.login(req, clientUserAgent(http), client);
-            loginThrottle.recordSuccess(req.email());
+            if (result.mfa() == null) {
+                // An admin's password step isn't a finished sign-in: the count resets after the code.
+                loginThrottle.recordSuccess(req.email());
+            }
             return result;
         } catch (UnauthorizedException wrongCredentials) {
             loginThrottle.recordFailure(req.email(), client);
@@ -93,6 +96,29 @@ public class AuthController {
     public AuthResultResponse oauthCallback(@Valid @RequestBody OAuthCallbackRequest req, HttpServletRequest http) {
         internalCallGuard.assertInternal(http);
         return authService.oauthCallback(req, clientUserAgent(http), clientKey(http));
+    }
+
+    /** Admin sign-in, step 2: the challenge from /auth/login plus the authenticator or recovery code. */
+    @PostMapping("/login/mfa")
+    public AuthResultResponse loginMfa(@Valid @RequestBody MfaLoginRequest req, HttpServletRequest http) {
+        return authService.loginMfa(req, clientUserAgent(http), clientKey(http));
+    }
+
+    /** Admin first-time setup: confirm the authenticator; returns the recovery codes once. */
+    @PostMapping("/mfa/enroll/confirm")
+    public RecoveryCodesResponse confirmMfaEnrollment(@Valid @RequestBody MfaEnrollConfirmRequest req, HttpServletRequest http) {
+        return new RecoveryCodesResponse(authService.confirmMfaEnrollment(req, clientKey(http)));
+    }
+
+    @GetMapping("/mfa/status")
+    public MfaStatusResponse mfaStatus(@AuthenticationPrincipal AuthPrincipal principal) {
+        return authService.mfaStatus(requireAuth(principal).userId());
+    }
+
+    @PostMapping("/mfa/recovery-codes")
+    public RecoveryCodesResponse regenerateRecoveryCodes(@Valid @RequestBody RegenerateRecoveryCodesRequest req,
+                                                         @AuthenticationPrincipal AuthPrincipal principal) {
+        return new RecoveryCodesResponse(authService.regenerateRecoveryCodes(requireAuth(principal).userId(), req));
     }
 
     /** The signed-in user's own account. */

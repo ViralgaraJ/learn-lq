@@ -12,6 +12,12 @@ import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
 import com.viralgaraj.lms.common.exception.WeakPasswordException;
+import com.viralgaraj.lms.common.exception.MfaCodeInvalidException;
+import com.viralgaraj.lms.common.exception.TooManyRequestsException;
+import com.viralgaraj.lms.domain.MfaChallenge;
+import com.viralgaraj.lms.domain.enums.MfaPurpose;
+import com.viralgaraj.lms.dto.AuthDtos.MfaLoginRequest;
+import com.viralgaraj.lms.dto.AuthDtos.OAuthCallbackRequest;
 import com.viralgaraj.lms.dto.AuthDtos.ChangePasswordRequest;
 import com.viralgaraj.lms.domain.AuthToken;
 import com.viralgaraj.lms.domain.Company;
@@ -76,6 +82,8 @@ class AuthServiceTest {
     @Mock SessionService sessionService;
 
     @Mock AuditService auditService;
+    @Mock MfaService mfaService;
+    @Mock LoginThrottle loginThrottle;
     AuthService authService;
     private final Company acme = Fixtures.company("Acme");
 
@@ -85,7 +93,7 @@ class AuthServiceTest {
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
                 companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier, sessionService,
-                auditService, new PasswordPolicy());
+                auditService, new PasswordPolicy(), mfaService, loginThrottle);
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
@@ -675,5 +683,176 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.changePassword(user.getId(), new ChangePasswordRequest("wrong", "pw")))
                 .isInstanceOf(UnauthorizedException.class);
+    }
+
+    // ── Admin two-factor sign-in ──────────────────────────────────────────────────
+
+    private User admin() {
+        User a = activeUser("hash");
+        a.setRole(Role.ADMIN);
+        return a;
+    }
+
+    private MfaLoginRequest mfaReq(String code, String recovery) {
+        return new MfaLoginRequest("tok", code, recovery, "dev-1", null, true, true);
+    }
+
+    @Test
+    void adminLoginReturnsChallengeAndNoTokens() {
+        User a = admin();
+        when(userRepository.findByEmailIgnoreCase(a.getEmail())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        when(mfaService.startFor(a)).thenReturn(Optional.of(new MfaService.MfaStart(MfaPurpose.ENROLL, "tok", "otpauth://x", "SECRET")));
+
+        var result = authService.login(new LoginRequest(a.getEmail(), "pw"), "ua", "ip");
+
+        assertThat(result.mfa()).isEqualTo("ENROLL");
+        assertThat(result.mfaToken()).isEqualTo("tok");
+        assertThat(result.otpauthUri()).isEqualTo("otpauth://x");
+        assertThat(result.secret()).isEqualTo("SECRET");
+        assertThat(result.accessToken()).isNull();
+        assertThat(result.refreshToken()).isNull();
+        assertThat(result.user()).isNull();
+        assertThat(a.getLastLoginAt()).isNull();
+        verify(sessionService, never()).start(any(), any(), any());
+        verify(sessionService, never()).start(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void hrLoginUnchangedWhenMfaOn() {
+        User hr = activeUser("hash");
+        hr.setRole(Role.HR);
+        when(userRepository.findByEmailIgnoreCase(hr.getEmail())).thenReturn(Optional.of(hr));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+
+        var result = authService.login(new LoginRequest(hr.getEmail(), "pw"), "ua", "ip");
+
+        assertThat(result.mfa()).isNull();
+        assertThat(result.accessToken()).isEqualTo("access-token");
+    }
+
+    @Test
+    void loginMfaIssuesTokensAndMarksSessionVerified() {
+        User a = admin();
+        MfaChallenge c = MfaChallenge.builder().user(a).purpose(MfaPurpose.VERIFY).build();
+        UserSession session = liveSession(a);
+        when(mfaService.challengeUser("tok")).thenReturn(a);
+        when(mfaService.pass("tok", "123456", null)).thenReturn(new MfaService.MfaPass(a, c, false, 10));
+        when(sessionService.start(any(), any(), any(), anyBoolean())).thenReturn(session);
+
+        var result = authService.loginMfa(mfaReq("123456", null), "ua", "ip");
+
+        assertThat(result.accessToken()).isEqualTo("access-token");
+        assertThat(result.recoveryCodesLeft()).isNull();
+        assertThat(session.isMfaVerified()).isTrue();
+        assertThat(a.getLastLoginAt()).isNotNull();
+        verify(mfaService).markUsed(c);
+        verify(loginThrottle).check(a.getEmail(), "ip");
+        verify(loginThrottle).recordSuccess(a.getEmail());
+    }
+
+    @Test
+    void sessionLimitAfterCodeKeepsChallengeVerified() {
+        User a = admin();
+        MfaChallenge c = MfaChallenge.builder().user(a).purpose(MfaPurpose.VERIFY).build();
+        when(mfaService.challengeUser("tok")).thenReturn(a);
+        when(mfaService.pass("tok", "123456", null)).thenReturn(new MfaService.MfaPass(a, c, false, 10));
+        when(sessionService.start(any(), any(), any(), anyBoolean()))
+                .thenThrow(com.viralgaraj.lms.common.exception.SessionLimitException.blocked(2, java.util.List.of()));
+
+        assertThatThrownBy(() -> authService.loginMfa(mfaReq("123456", null), "ua", "ip"))
+                .isInstanceOf(com.viralgaraj.lms.common.exception.SessionLimitException.class);
+        verify(mfaService, never()).markUsed(any());
+        verify(loginThrottle, never()).recordSuccess(any());
+    }
+
+    @Test
+    void wrongCodeRecordsThrottleFailure() {
+        User a = admin();
+        when(mfaService.challengeUser("tok")).thenReturn(a);
+        when(mfaService.pass("tok", "000000", null)).thenThrow(new MfaCodeInvalidException("nope"));
+
+        assertThatThrownBy(() -> authService.loginMfa(mfaReq("000000", null), "ua", "ip"))
+                .isInstanceOf(MfaCodeInvalidException.class);
+        verify(loginThrottle).recordFailure(a.getEmail(), "ip");
+        verify(sessionService, never()).start(any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void throttledBeforeCodeCheck() {
+        User a = admin();
+        when(mfaService.challengeUser("tok")).thenReturn(a);
+        org.mockito.Mockito.doThrow(new TooManyRequestsException("slow down")).when(loginThrottle).check(a.getEmail(), "ip");
+
+        assertThatThrownBy(() -> authService.loginMfa(mfaReq("123456", null), "ua", "ip"))
+                .isInstanceOf(TooManyRequestsException.class);
+        verify(mfaService, never()).pass(any(), any(), any());
+    }
+
+    @Test
+    void recoveryCodeLoginReportsCodesLeft() {
+        User a = admin();
+        MfaChallenge c = MfaChallenge.builder().user(a).purpose(MfaPurpose.VERIFY).build();
+        when(mfaService.challengeUser("tok")).thenReturn(a);
+        when(mfaService.pass("tok", null, "abcde-fghjk")).thenReturn(new MfaService.MfaPass(a, c, true, 9));
+
+        var result = authService.loginMfa(mfaReq(null, "abcde-fghjk"), "ua", "ip");
+
+        assertThat(result.recoveryCodesLeft()).isEqualTo(9);
+    }
+
+    @Test
+    void refreshRefusesUnverifiedAdminSession() {
+        UserSession session = liveSession(admin());
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+        when(mfaService.enforced()).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.refresh("raw", "ua", "ip")).isInstanceOf(SessionRevokedException.class);
+        verify(sessionService).revoke(session, SessionRevokeReason.ACCOUNT_CHANGED, null);
+    }
+
+    @Test
+    void refreshKeepsVerifiedAdminSession() {
+        UserSession session = liveSession(admin());
+        session.setMfaVerified(true);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+        lenient().when(mfaService.enforced()).thenReturn(true);
+
+        assertThat(authService.refresh("raw", "ua", "ip").accessToken()).isEqualTo("access-token");
+    }
+
+    @Test
+    void refreshRefusesSessionlessAdminToken() {
+        RefreshToken legacy = RefreshToken.builder().user(admin()).tokenHash("hash")
+                .expiresAt(Instant.now().plusSeconds(1000)).build();
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(legacy));
+        when(mfaService.enforced()).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.refresh("raw", "ua", "ip")).isInstanceOf(UnauthorizedException.class);
+        verify(sessionService, never()).start(any(), any(), any());
+    }
+
+    @Test
+    void refreshUnchangedForHr() {
+        User hr = activeUser("h");
+        hr.setRole(Role.HR);
+        UserSession session = liveSession(hr);
+        when(refreshTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(tokenIn(session, null)));
+        lenient().when(mfaService.enforced()).thenReturn(true);
+
+        assertThat(authService.refresh("raw", "ua", "ip").accessToken()).isEqualTo("access-token");
+        verify(sessionService, never()).revoke(any(), any(), any());
+    }
+
+    @Test
+    void oauthRefusesAdmin() {
+        User a = admin();
+        when(userRepository.findByEmailIgnoreCase(a.getEmail())).thenReturn(Optional.of(a));
+
+        assertThatThrownBy(() -> authService.oauthCallback(
+                new OAuthCallbackRequest(a.getEmail(), "Ad", null, "google", "g-1", "dev", null), "ua", "ip"))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                .hasMessage("Admins sign in with email, password and authenticator code.");
+        verify(sessionService, never()).start(any(), any(), any());
     }
 }

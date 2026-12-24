@@ -73,6 +73,8 @@ public class AuthService {
     private final SessionService sessionService;
     private final AuditService auditService;
     private final PasswordPolicy passwordPolicy;
+    private final MfaService mfaService;
+    private final LoginThrottle loginThrottle;
 
     /**
      * A refresh token that was rotated this recently may be presented again without
@@ -104,10 +106,22 @@ public class AuthService {
                     : "Your account isn't active yet. Please use the link in your invitation email.");
         }
         assertCompanyActive(user);
+        // Admins: the password only opens a two-factor challenge; no session or tokens yet.
+        java.util.Optional<MfaService.MfaStart> mfa = mfaService.startFor(user);
+        if (mfa.isPresent()) {
+            MfaService.MfaStart m = mfa.get();
+            return new AuthResultResponse(null, null, null, 0, m.mode().name(), m.mfaToken(), m.otpauthUri(), m.secret(), null);
+        }
         UserSession session = sessionService.start(user,
                 new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds(),
                 Boolean.TRUE.equals(req.confirmDeviceSignOut()));
-        if (Boolean.FALSE.equals(req.rememberMe())) {
+        applyRememberMe(session, req.rememberMe());
+        user.setLastLoginAt(Instant.now());
+        return issueTokens(user, session);
+    }
+
+    private static void applyRememberMe(UserSession session, Boolean rememberMe) {
+        if (Boolean.FALSE.equals(rememberMe)) {
             // Not "keep me signed in": the sign-in ends after a working day, whatever the
             // device policy allows. The refresh token never outlives its session.
             Instant shortEnd = Instant.now().plus(SHORT_SIGN_IN);
@@ -115,8 +129,78 @@ public class AuthService {
                 session.setExpiresAt(shortEnd);
             }
         }
+    }
+
+    /**
+     * Second step of an admin sign-in. Throttled with the same per-account counter as
+     * passwords. A challenge whose code already passed needs none again, so the device-limit
+     * retry (409, then evict and resend) works; it's only used up once tokens are issued.
+     */
+    @Transactional(noRollbackFor = {SessionLimitException.class, com.viralgaraj.lms.common.exception.MfaCodeInvalidException.class})
+    public AuthResultResponse loginMfa(com.viralgaraj.lms.dto.AuthDtos.MfaLoginRequest req, String userAgent, String ip) {
+        User user = mfaService.challengeUser(req.mfaToken());
+        loginThrottle.check(user.getEmail(), ip);
+        MfaService.MfaPass pass;
+        try {
+            pass = mfaService.pass(req.mfaToken(), req.code(), req.recoveryCode());
+        } catch (com.viralgaraj.lms.common.exception.MfaCodeInvalidException wrong) {
+            loginThrottle.recordFailure(user.getEmail(), ip);
+            throw wrong;
+        }
+        UserSession session = sessionService.start(user,
+                new ClientInfo(req.deviceId(), userAgent, ip), req.evictSessionIds(),
+                Boolean.TRUE.equals(req.confirmDeviceSignOut()));
+        applyRememberMe(session, req.rememberMe());
+        session.setMfaVerified(true);
+        mfaService.markUsed(pass.challenge());
         user.setLastLoginAt(Instant.now());
-        return issueTokens(user, session);
+        loginThrottle.recordSuccess(user.getEmail());
+        AuthResultResponse tokens = issueTokens(user, session);
+        if (!pass.usedRecoveryCode()) {
+            return tokens;
+        }
+        return new AuthResultResponse(tokens.user(), tokens.accessToken(), tokens.refreshToken(), tokens.expiresIn(),
+                null, null, null, null, pass.recoveryCodesLeft());
+    }
+
+    /** First-time setup: confirms the new authenticator with a code; returns the recovery codes once. */
+    @Transactional(noRollbackFor = com.viralgaraj.lms.common.exception.MfaCodeInvalidException.class)
+    public java.util.List<String> confirmMfaEnrollment(com.viralgaraj.lms.dto.AuthDtos.MfaEnrollConfirmRequest req, String ip) {
+        User user = mfaService.challengeUser(req.mfaToken());
+        loginThrottle.check(user.getEmail(), ip);
+        try {
+            return mfaService.confirmEnrollment(req.mfaToken(), req.code());
+        } catch (com.viralgaraj.lms.common.exception.MfaCodeInvalidException wrong) {
+            loginThrottle.recordFailure(user.getEmail(), ip);
+            throw wrong;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public com.viralgaraj.lms.dto.AuthDtos.MfaStatusResponse mfaStatus(java.util.UUID userId) {
+        User user = requireAdmin(userId);
+        MfaService.MfaStatus s = mfaService.status(user);
+        return new com.viralgaraj.lms.dto.AuthDtos.MfaStatusResponse(s.enabled(), s.enabledAt(), s.recoveryCodesLeft());
+    }
+
+    /** New recovery codes for the signed-in admin: current password plus an app code. */
+    @Transactional
+    public java.util.List<String> regenerateRecoveryCodes(java.util.UUID userId,
+                                                          com.viralgaraj.lms.dto.AuthDtos.RegenerateRecoveryCodesRequest req) {
+        User user = requireAdmin(userId);
+        if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Current password is incorrect");
+        }
+        return mfaService.regenerateRecoveryCodes(user, req.code());
+    }
+
+    private User requireAdmin(java.util.UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> ResourceNotFoundException.of("User", userId.toString()));
+        if (user.getRole() != Role.ADMIN) {
+            throw new AccessDeniedException("Two-factor settings are for administrators");
+        }
+        return user;
     }
 
     /**
@@ -186,6 +270,10 @@ public class AuthService {
     public AuthResultResponse oauthCallback(OAuthCallbackRequest req, String userAgent, String ip) {
         User user = userRepository.findByEmailIgnoreCase(req.email())
                 .orElseThrow(() -> new AccessDeniedException("This account is not registered"));
+        if (user.getRole() == Role.ADMIN) {
+            // Single sign-on can't ask for the authenticator code, so admins don't get it.
+            throw new AccessDeniedException("Admins sign in with email, password and authenticator code.");
+        }
         if (user.getStatus() == UserStatus.INACTIVE) {
             throw new AccessDeniedException("Account is not active");
         }
@@ -248,8 +336,13 @@ public class AuthService {
         User user = token.getUser();
         Instant now = Instant.now();
         UserSession session = token.getSession();
+        // Admin sessions from before two-factor (password only) don't carry on.
+        boolean adminNeedsMfa = user.getRole() == Role.ADMIN && mfaService.enforced();
 
         if (session == null) {
+            if (adminNeedsMfa) {
+                throw new UnauthorizedException("Please sign in again");
+            }
             if (!token.isActive()) {
                 throw new UnauthorizedException("Refresh token expired or revoked");
             }
@@ -270,7 +363,8 @@ public class AuthService {
         } else if (!token.getExpiresAt().isAfter(now)) {
             throw new SessionRevokedException(SessionRevokeReason.EXPIRED);
         }
-        if (user.getStatus() != UserStatus.ACTIVE || isCompanyDeactivated(user)) {
+        if (user.getStatus() != UserStatus.ACTIVE || isCompanyDeactivated(user)
+                || (adminNeedsMfa && !session.isMfaVerified())) {
             sessionService.revoke(session, SessionRevokeReason.ACCOUNT_CHANGED, null);
             throw new SessionRevokedException(SessionRevokeReason.ACCOUNT_CHANGED);
         }

@@ -47,7 +47,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         // Public: signing in, signing up and the emailed-link flows. The
                         // /auth/me* endpoints act on the signed-in user, so they are not.
-                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/register", "/auth/refresh",
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/login/mfa", "/auth/mfa/enroll/confirm", "/auth/register", "/auth/refresh",
                                 "/auth/logout", "/auth/oauth-callback", "/auth/invite/accept",
                                 "/auth/password/reset-request", "/auth/password/reset", "/auth/me/email/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/auth/registration-status", "/auth/registration-companies",

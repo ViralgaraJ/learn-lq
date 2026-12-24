@@ -303,4 +303,21 @@ class MfaServiceTest {
         assertThat(mfa.status(u).recoveryCodesLeft()).isEqualTo(10);
         assertThat(mfa.status(u).enabled()).isTrue();
     }
+
+    @Test
+    void codeCannotBeReusedAcrossChallenges() {
+        String secret = Totp.newSecret();
+        User u = enrolledAdmin(secret);
+        String code = codeAt(secret, NOW);
+        mfa.pass(mfa.startFor(u).orElseThrow().mfaToken(), code, null);
+        MfaService.MfaStart second = mfa.startFor(u).orElseThrow();
+        assertThatThrownBy(() -> mfa.pass(second.mfaToken(), code, null)).isInstanceOf(MfaCodeInvalidException.class);
+    }
+
+    @Test
+    void challengeUserReturnsTheAdmin() {
+        User u = enrolledAdmin(Totp.newSecret());
+        assertThat(mfa.challengeUser(mfa.startFor(u).orElseThrow().mfaToken())).isSameAs(u);
+        assertThatThrownBy(() -> mfa.challengeUser("nope")).isInstanceOf(MfaChallengeInvalidException.class);
+    }
 }

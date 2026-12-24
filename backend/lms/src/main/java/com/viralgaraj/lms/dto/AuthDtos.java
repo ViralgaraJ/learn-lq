@@ -131,10 +131,47 @@ public final class AuthDtos {
         }
     }
 
+    /**
+     * Tokens after a sign-in. For an admin's password step the tokens are absent and
+     * {@code mfa} is VERIFY or ENROLL with the challenge to continue with (null fields are
+     * left out of the JSON, so other roles' responses are unchanged).
+     */
     public record AuthResultResponse(
             UserResponse user,
             String accessToken,
             String refreshToken,
-            long expiresIn) {
+            long expiresIn,
+            String mfa,
+            String mfaToken,
+            String otpauthUri,
+            String secret,
+            Integer recoveryCodesLeft) {
+
+        public AuthResultResponse(UserResponse user, String accessToken, String refreshToken, long expiresIn) {
+            this(user, accessToken, refreshToken, expiresIn, null, null, null, null, null);
+        }
+    }
+
+    /** Second step of an admin sign-in: the challenge plus an app code or a recovery code. */
+    public record MfaLoginRequest(
+            @NotBlank String mfaToken,
+            @Size(max = 12) String code,
+            @Size(max = 40) String recoveryCode,
+            @Size(max = 64) String deviceId,
+            @Size(max = 20) java.util.List<java.util.UUID> evictSessionIds,
+            Boolean rememberMe,
+            Boolean confirmDeviceSignOut) {
+    }
+
+    public record MfaEnrollConfirmRequest(@NotBlank String mfaToken, @NotBlank @Size(max = 12) String code) {
+    }
+
+    public record RecoveryCodesResponse(java.util.List<String> recoveryCodes) {
+    }
+
+    public record MfaStatusResponse(boolean enabled, Instant enabledAt, int recoveryCodesLeft) {
+    }
+
+    public record RegenerateRecoveryCodesRequest(@NotBlank String currentPassword, @NotBlank @Size(max = 12) String code) {
     }
 }

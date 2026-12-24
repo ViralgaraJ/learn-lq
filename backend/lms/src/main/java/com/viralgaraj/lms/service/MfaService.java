@@ -157,6 +157,12 @@ public class MfaService {
         return replaceRecoveryCodes(user);
     }
 
+    /** The admin a still-usable challenge belongs to (to throttle by account before checking the code). */
+    @Transactional(readOnly = true)
+    public User challengeUser(String rawToken) {
+        return load(rawToken).getUser();
+    }
+
     @Transactional
     public void markUsed(MfaChallenge c) {
         c.setUsedAt(clock.instant());

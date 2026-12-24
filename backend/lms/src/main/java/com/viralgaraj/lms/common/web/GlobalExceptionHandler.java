@@ -44,6 +44,21 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), "WEAK_PASSWORD", "password", req);
     }
 
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.MfaChallengeInvalidException.class)
+    public ResponseEntity<ApiErrorResponse> handleMfaChallenge(RuntimeException ex, HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), "MFA_CHALLENGE_INVALID", null, req);
+    }
+
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.MfaCodeInvalidException.class)
+    public ResponseEntity<ApiErrorResponse> handleMfaCode(RuntimeException ex, HttpServletRequest req) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), "MFA_CODE_INVALID", "code", req);
+    }
+
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.MfaMisconfiguredException.class)
+    public ResponseEntity<ApiErrorResponse> handleMfaMisconfigured(RuntimeException ex, HttpServletRequest req) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), "MFA_MISCONFIGURED", null, req);
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex, HttpServletRequest req) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), "CONFLICT", null, req);
