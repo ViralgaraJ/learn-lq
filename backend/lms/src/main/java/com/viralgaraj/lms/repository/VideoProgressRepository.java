@@ -53,12 +53,25 @@ public interface VideoProgressRepository extends JpaRepository<VideoProgress, UU
 
     long countBySection(Section section);
 
-    /** Employees who have started (any lesson) the course. */
+    /**
+     * Employees who have started the course: active ones who watched any part of any lesson
+     * (A3). The same definition as analytics' "in progress" + "completed".
+     */
     @Query("""
             select count(distinct vp.user.id) from VideoProgress vp
             where vp.section.course.id = :courseId and vp.user.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+              and vp.user.status = com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE
+              and (vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED or vp.furthestPositionSeconds > 0)
             """)
     long countEmployees(@Param("courseId") UUID courseId);
+
+    /** (userId, courseId) for every series these users have started: watched any part of any lesson (A3). */
+    @Query("""
+            select distinct vp.user.id, vp.section.course.id from VideoProgress vp
+            where vp.user.id in :userIds
+              and (vp.status = com.viralgaraj.lms.domain.enums.ContentStatus.COMPLETED or vp.furthestPositionSeconds > 0)
+            """)
+    List<Object[]> findStartedCourseIds(@Param("userIds") java.util.Collection<UUID> userIds);
 
     /** Employees of one company who have started (any lesson) the course — used when un-assigning it from them. */
     @Query("""

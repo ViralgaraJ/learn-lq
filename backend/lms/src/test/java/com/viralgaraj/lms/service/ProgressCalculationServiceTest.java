@@ -169,6 +169,29 @@ class ProgressCalculationServiceTest {
         assertThat(view.perCourse().get(0).pace()).isEqualTo("not-started");
     }
 
+    /**
+     * A3: "started" means watched any part of any lesson. Someone partway through lesson 1 is
+     * in progress, as the Series page counts them, not "not started".
+     */
+    @Test
+    void anEmployeePartwayThroughTheFirstLessonHasStarted() {
+        User watching = Fixtures.employee(acme, "Alice");
+        User untouched = Fixtures.employee(acme, "Bob");
+        Course course = Fixtures.course("c", 1, TODAY, 4);
+        List<UUID> ids = List.of(watching.getId(), untouched.getId());
+        when(scheduleRepository.findAllById(ids)).thenReturn(List.of(
+                EmployeeSchedule.builder().userId(watching.getId()).programStartDate(TODAY).build(),
+                EmployeeSchedule.builder().userId(untouched.getId()).programStartDate(TODAY).build()));
+        when(videoProgressRepository.findStartedCourseIds(ids)).thenReturn(List.<Object[]>of(
+                new Object[]{watching.getId(), course.getId()}));
+
+        var views = service.summarizeAll(List.of(watching, untouched), List.of(course), TODAY);
+
+        assertThat(views.get(0).perCourse().get(0).completed()).isZero();
+        assertThat(views.get(0).perCourse().get(0).pace()).isEqualTo("on-pace");
+        assertThat(views.get(1).perCourse().get(0).pace()).isEqualTo("not-started");
+    }
+
     @Test
     void laterSeriesStaysLockedUntilThePreviousOneIsFinished() {
         // Weeks after the program start, but lesson 2 of phase 1 isn't finished: phase 2

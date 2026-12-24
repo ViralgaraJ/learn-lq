@@ -80,12 +80,15 @@ public final class CatalogDtos {
             int quizzes,
             int presenters,
             List<String> presenterIds,
+            /** Active employees who started it: watched any part of any lesson (same definition as analytics). */
             int employees,
             int completed,
             LocalDate startDate,
             int videosPerRelease,
             int releaseIntervalDays,
-            java.time.Instant updatedAt) {
+            java.time.Instant updatedAt,
+            /** Anyone (deactivated included) has progress or quiz attempts: it can't be deleted, only unpublished. */
+            boolean hasLearnerData) {
     }
 
     /** One lesson's inclusion/order for a specific company, for the admin curriculum editor. */

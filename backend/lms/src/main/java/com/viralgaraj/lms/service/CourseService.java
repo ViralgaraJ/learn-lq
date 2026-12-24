@@ -117,7 +117,8 @@ public class CourseService {
                     c.getPresenters().stream().map(Presenter::getSlug).sorted().toList(),
                     (int) videoProgressRepository.countEmployees(c.getId()),
                     sections == 0 ? 0 : (int) videoProgressRepository.completedLessonCounts(c.getId()).stream().filter(n -> n >= sections).count(),
-                    c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays(), c.getUpdatedAt());
+                    c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays(), c.getUpdatedAt(),
+                    videoProgressRepository.existsBySection_Course_Id(c.getId()) || quizAttemptRepository.existsByQuiz_Course_Id(c.getId()));
         }).toList();
     }
 
