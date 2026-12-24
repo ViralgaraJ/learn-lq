@@ -213,4 +213,28 @@ class FeedbackServiceTest {
         verify(feedbackRepository, never()).countByStatusAll();
         verify(feedbackRepository, never()).overall();
     }
+
+    @Test
+    void hrSeriesFilterListsPublishedSeriesNotDrafts() {
+        UUID acmeId = acme.getId();
+        Course draft = Fixtures.course("draft-series", 2, LocalDate.now(), 3);
+        draft.setPublished(false);
+        Course retired = Fixtures.course("retired-series", 3, LocalDate.now(), 3);
+        retired.setPublished(false);
+        when(feedbackRepository.countByStatusForCompany(acmeId)).thenReturn(List.of());
+        when(feedbackRepository.ratingDistributionForCompany(acmeId)).thenReturn(List.of());
+        when(feedbackRepository.overallForCompany(acmeId)).thenReturn(List.of());
+        when(feedbackRepository.statsByCourseForCompany(acmeId))
+                .thenReturn(List.<Object[]>of(new Object[]{retired.getId(), 2L, 4.5, 1L}));
+        when(feedbackRepository.statsByCourse()).thenReturn(List.of());
+        when(feedbackRepository.countByStatusAll()).thenReturn(List.of());
+        when(feedbackRepository.ratingDistribution()).thenReturn(List.of());
+        when(feedbackRepository.overall()).thenReturn(List.of());
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(course, draft, retired));
+
+        assertThat(service.summary(acmeId).series()).extracting(s -> s.slug())
+                .containsExactly("self-awareness", "retired-series");
+        // Admins still filter by every series, drafts included.
+        assertThat(service.summary(null).series()).hasSize(3);
+    }
 }
