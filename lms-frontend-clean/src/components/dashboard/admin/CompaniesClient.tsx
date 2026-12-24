@@ -81,6 +81,17 @@ function lastSeen(iso?: string | null): string {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+/**
+ * What "Total users" is made of: every account in these companies, admins included (A4),
+ * e.g. "1 HR · 2 employees · 1 admin".
+ */
+export function userBreakdown(companies: readonly { users: number; hr: number; employees: number }[]): string {
+  const hr = companies.reduce((n, c) => n + c.hr, 0);
+  const employees = companies.reduce((n, c) => n + c.employees, 0);
+  const admins = companies.reduce((n, c) => n + Math.max(0, c.users - c.hr - c.employees), 0);
+  return [`${hr} HR`, plural(employees, 'employee'), ...(admins > 0 ? [plural(admins, 'admin')] : [])].join(' · ');
+}
+
 // ─── Logo tile ───────────────────────────────────────────────────────────────
 
 function Logo({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
@@ -169,7 +180,7 @@ export function CompaniesClient({ companies, people, initialTab }: {
         <StatCard icon={Building2} tone="cyan" value={counts.ALL} label="Companies" hint={`${counts.ACTIVE} active`} />
         <StatCard icon={Power} tone={counts.INACTIVE ? 'amber' : 'teal'} value={counts.INACTIVE} label="Inactive"
           hint={counts.INACTIVE ? 'Users can’t sign in' : 'All companies active'} />
-        <StatCard icon={Users} tone="violet" value={totalUsers} label="Total users" hint="HR and employees" />
+        <StatCard icon={Users} tone="violet" value={totalUsers} label="Total users" hint={userBreakdown(companies)} />
         <StatCard icon={UserCheck} tone="teal" value={totalEmployees} label="Employees" hint="Across all companies" />
       </div>
 
