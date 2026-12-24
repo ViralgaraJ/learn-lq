@@ -43,9 +43,9 @@ const questionSchema = z
 
 const schema = z.object({
   courseSlug: z.string().min(1, 'Pick a series'),
-  sectionId: z.coerce.number().int().min(1, 'Pick a lesson'),
+  sectionId: z.coerce.number<number>().int().min(1, 'Pick a lesson'),
   title: z.string().min(2, 'Title is too short').max(200),
-  passingScorePct: z.coerce.number().int().min(1).max(100),
+  passingScorePct: z.coerce.number<number>().int().min(1).max(100),
   questions: z.array(questionSchema).min(1, 'Add at least one question'),
 });
 

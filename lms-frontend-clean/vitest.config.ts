@@ -2,6 +2,9 @@ import { defineConfig } from 'vitest/config';
 import path from 'node:path';
 
 export default defineConfig({
+  // Vite 8 transforms with Oxc, which honours tsconfig's "jsx: preserve" (set for Next);
+  // tests that import .tsx modules need it compiled.
+  oxc: { jsx: { runtime: 'automatic' } },
   resolve: {
     alias: { '@': path.resolve(process.cwd(), 'src') },
   },

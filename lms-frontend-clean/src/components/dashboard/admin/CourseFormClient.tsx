@@ -63,15 +63,15 @@ const lessonSchema = z.object({
 
 const schema = z.object({
   slug: z.string().min(2, 'At least 2 characters').max(80).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Lowercase letters, numbers and dashes only'),
-  phase: z.coerce.number().int('Whole numbers only').min(1, 'At least 1').max(99, 'At most 99'),
+  phase: z.coerce.number<number>().int('Whole numbers only').min(1, 'At least 1').max(99, 'At most 99'),
   title: z.string().trim().min(2, 'Title is too short').max(200),
   subtitle: z.string().trim().min(10, 'At least 10 characters').max(500, 'Keep it under 500 characters'),
   /** Blank = the sum of the lesson lengths. */
   totalDuration: z.string().trim().max(40, 'Keep it short, e.g. "3h 40m"'),
   level: z.enum(['Foundational', 'Intermediate', 'Advanced']),
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date'),
-  videosPerRelease: z.coerce.number().int().min(1, 'At least 1').max(10, 'At most 10'),
-  releaseIntervalDays: z.coerce.number().int().min(1, 'At least 1 day').max(60, 'At most 60 days'),
+  videosPerRelease: z.coerce.number<number>().int().min(1, 'At least 1').max(10, 'At most 10'),
+  releaseIntervalDays: z.coerce.number<number>().int().min(1, 'At least 1 day').max(60, 'At most 60 days'),
   presenterIds: z.array(z.string()),
   sections: z.array(lessonSchema).min(1, 'At least one lesson is required'),
 });
