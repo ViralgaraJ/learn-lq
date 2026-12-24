@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
-  AlertOctagon, ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight, Clock, GraduationCap, PlayCircle, RotateCcw, TrendingUp,
+  Lock, AlertOctagon, ArrowRight, Award, BookOpen, CheckCircle2, ChevronRight, Clock, GraduationCap, PlayCircle, RotateCcw, TrendingUp,
 } from 'lucide-react';
 
 import { Badge, Card, PageHeader, ProgressBar, ProgressRing, StatCard, type BadgeTone } from '@/components/ui';
 import { summarizeEmployeeCourse, type EmployeeCourseProgress } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
 import { overdueLessonCount, type DeadlineAlert } from '@/data/notifications';
-import { courseApi, notificationApi, progressApi, quizApi } from '@/lib/services';
+import { courseApi, notificationApi, progressApi, quizApi, scheduleApi } from '@/lib/services';
+import { courseStartFor } from '@/components/dashboard/employee/lessonFlow';
 import { cn } from '@/lib/utils';
 
 type CourseProgress = EmployeeCourseProgress;
@@ -39,9 +40,10 @@ export function EmployeeProgressClient() {
     if (!userId) return;
     let active = true;
     (async () => {
-      const [courses, alerts] = await Promise.all([
+      const [courses, alerts, schedule] = await Promise.all([
         courseApi.list(),
         notificationApi.listAlerts().catch(() => [] as DeadlineAlert[]),
+        scheduleApi.getForEmployee(userId).catch(() => null),
       ]);
       if (!active) return;
       setCourseCount(courses.length);
@@ -58,7 +60,7 @@ export function EmployeeProgressClient() {
       );
       if (!active) return;
 
-      setRows(perCourse.map(({ course, progress, quizzes }) => summarizeEmployeeCourse(course, progress, quizzes)));
+      setRows(perCourse.map(({ course, progress, quizzes }) => summarizeEmployeeCourse(course, progress, quizzes, courseStartFor(course, schedule))));
 
       const flatQuizzes: QuizRow[] = perCourse.flatMap(({ course, progress, quizzes }) =>
         quizzes.map((quiz) => {
@@ -239,6 +241,9 @@ export function EmployeeProgressClient() {
   );
 }
 
+// A series that hasn't opened for this employee yet (E2): no "Start" button, just why.
+const LOCKED_META: { tone: BadgeTone; label: string } = { tone: 'neutral', label: 'Locked' };
+
 const STATUS_META: Record<CourseProgress['status'], { tone: BadgeTone; label: string }> = {
   completed: { tone: 'teal', label: 'Completed' },
   'in-progress': { tone: 'cyan', label: 'In progress' },
@@ -247,7 +252,7 @@ const STATUS_META: Record<CourseProgress['status'], { tone: BadgeTone; label: st
 
 function CourseProgressCard({ row }: { row: CourseProgress }) {
   const Icon = getCourseIcon(row.slug);
-  const meta = STATUS_META[row.status];
+  const meta = row.lockedReason ? LOCKED_META : STATUS_META[row.status];
   const cta = row.status === 'completed' ? 'Review' : row.status === 'not-started' ? 'Start' : 'Continue';
 
   return (
@@ -279,8 +284,9 @@ function CourseProgressCard({ row }: { row: CourseProgress }) {
             {row.passedQuizzes} / {row.totalQuizzes} quizzes passed
           </span>
           <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold text-cyan">
-            {row.status === 'completed' ? <PlayCircle size={14} /> : <ArrowRight size={14} />}
-            {cta}
+            {row.lockedReason
+              ? <span className="inline-flex items-center gap-1.5 text-text3"><Lock size={13} />{row.lockedReason}</span>
+              : <>{row.status === 'completed' ? <PlayCircle size={14} /> : <ArrowRight size={14} />}{cta}</>}
           </span>
         </div>
       </Card>
