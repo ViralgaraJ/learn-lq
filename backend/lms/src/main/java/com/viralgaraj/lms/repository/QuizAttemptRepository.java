@@ -48,4 +48,20 @@ public interface QuizAttemptRepository extends JpaRepository<QuizAttempt, UUID> 
             group by a.quiz.id
             """)
     List<Object[]> passersPerQuiz();
+
+    /** Per quiz, one company's people only: [quizId, attempts, distinct people, average score %]. */
+    @Query("""
+            select a.quiz.id, count(a), count(distinct a.user.id), avg(a.scorePct) from QuizAttempt a
+            where a.user.company.id = :companyId
+            group by a.quiz.id
+            """)
+    List<Object[]> attemptStatsPerQuizForCompany(@org.springframework.data.repository.query.Param("companyId") UUID companyId);
+
+    /** Per quiz, one company's people only: [quizId, distinct people who have passed]. */
+    @Query("""
+            select a.quiz.id, count(distinct a.user.id) from QuizAttempt a
+            where a.passed = true and a.user.company.id = :companyId
+            group by a.quiz.id
+            """)
+    List<Object[]> passersPerQuizForCompany(@org.springframework.data.repository.query.Param("companyId") UUID companyId);
 }

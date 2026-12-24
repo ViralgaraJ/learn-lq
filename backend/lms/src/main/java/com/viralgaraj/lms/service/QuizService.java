@@ -92,27 +92,27 @@ public class QuizService {
     @Transactional(readOnly = true)
     public List<QuizAdminRow> companyOverview(UUID companyId) {
         Set<UUID> visibleCourseIds = companyCourseRepository.findCourseIdsByCompanyId(companyId);
+        // Two grouped queries for the whole company instead of loading every attempt of every quiz.
+        Map<UUID, Object[]> stats = quizAttemptRepository.attemptStatsPerQuizForCompany(companyId).stream()
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> r));
+        Map<UUID, Long> passers = quizAttemptRepository.passersPerQuizForCompany(companyId).stream()
+                .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Long) r[1]));
         return quizRepository.findAll().stream()
                 .filter(q -> visibleCourseIds.contains(q.getCourse().getId()))
                 .sorted(Comparator
                         .comparingInt((Quiz q) -> q.getCourse().getPhase())
                         .thenComparingInt(q -> q.getSection().getPosition()))
                 .map(q -> {
-                    List<QuizAttempt> attempts = quizAttemptRepository.findByQuiz(q).stream()
-                            .filter(a -> a.getUser() != null && a.getUser().getCompany() != null
-                                    && companyId.equals(a.getUser().getCompany().getId()))
-                            .toList();
-                    Map<UUID, List<QuizAttempt>> byUser = attempts.stream()
-                            .collect(Collectors.groupingBy(a -> a.getUser().getId()));
-                    long passedEmployees = byUser.values().stream().filter(list -> list.stream().anyMatch(QuizAttempt::isPassed)).count();
-                    double avgScore = attempts.stream().mapToDouble(a -> a.getScorePct().doubleValue()).average().orElse(0);
+                    Object[] st = stats.get(q.getId());
                     return new QuizAdminRow(
                             q.getId().toString(), q.getTitle(),
                             q.getCourse().getSlug(), q.getCourse().getTitle(), q.getCourse().isPublished(),
                             q.getSection().getPosition(), q.getSection().getTitle(),
                             q.getPassingScorePct(), q.getQuestions().size(),
-                            attempts.size(), byUser.size(), (int) passedEmployees,
-                            (int) Math.round(avgScore),
+                            st == null ? 0 : ((Long) st[1]).intValue(),
+                            st == null ? 0 : ((Long) st[2]).intValue(),
+                            passers.getOrDefault(q.getId(), 0L).intValue(),
+                            st == null || st[3] == null ? 0 : (int) Math.round(((Number) st[3]).doubleValue()),
                             q.getUpdatedAt());
                 })
                 .toList();

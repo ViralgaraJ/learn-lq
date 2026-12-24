@@ -271,22 +271,22 @@ class QuizServiceTest {
     }
 
     @Test
-    void companyOverviewOnlyCountsAttemptsFromThatCompany() {
+    void companyOverviewUsesThatCompanysGroupedAttemptStats() {
         Company acme = Fixtures.company("Acme");
         Company beta = Fixtures.company("Beta");
         Course course = Fixtures.course("c", 1, null, 1);
         Quiz quiz = Fixtures.quiz(course, course.getSections().get(0), "Q", 50,
                 QuizQuestionType.single, List.of(Fixtures.option("A", true)));
-        User acmeEmp = Fixtures.employee(acme, "Alice");
-        User betaEmp = Fixtures.employee(beta, "Bob");
-
         when(companyCourseRepository.findCourseIdsByCompanyId(acme.getId())).thenReturn(Set.of(course.getId()));
         when(quizRepository.findAll()).thenReturn(List.of(quiz));
-        when(quizAttemptRepository.findByQuiz(quiz)).thenReturn(List.of(
-                Fixtures.attempt(acmeEmp, quiz, 1, 100, true),
-                Fixtures.attempt(betaEmp, quiz, 1, 0, false)));
+        // The database does the per-company grouping: [quizId, attempts, employees, avg score] and [quizId, passers].
+        when(quizAttemptRepository.attemptStatsPerQuizForCompany(acme.getId()))
+                .thenReturn(List.<Object[]>of(new Object[]{quiz.getId(), 1L, 1L, 100.0}));
+        when(quizAttemptRepository.passersPerQuizForCompany(acme.getId()))
+                .thenReturn(List.<Object[]>of(new Object[]{quiz.getId(), 1L}));
 
         List<QuizAdminRow> out = quizService.companyOverview(acme.getId());
+        org.mockito.Mockito.verify(quizAttemptRepository, org.mockito.Mockito.never()).findByQuiz(any());
         assertThat(out).hasSize(1);
         QuizAdminRow row = out.get(0);
         assertThat(row.attempts()).isEqualTo(1);
