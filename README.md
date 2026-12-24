@@ -54,7 +54,7 @@ This starts:
 | Frontend | http://localhost:3000 |
 | Backend API | http://localhost:8081 |
 | Postgres | localhost:5544 |
-| MinIO console | http://localhost:9001 |
+| MinIO console | http://localhost:9101 |
 
 `SEED_ENABLED=true` seeds demo data on first boot, including a few sample
 companies with their own users, so you can see tenant scoping working without

@@ -27,7 +27,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
     ports:
       - "9000:9000" # S3 API
-      - "9001:9001" # web console
+      - "9101:9001" # web console (host 9101: 9001 is often taken by another local MinIO)
     volumes:
       - lms-minio:/data
     healthcheck:
