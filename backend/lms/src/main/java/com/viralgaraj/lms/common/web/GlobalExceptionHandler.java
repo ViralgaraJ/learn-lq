@@ -38,6 +38,12 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage(), "BAD_REQUEST", null, req);
     }
 
+    @ExceptionHandler(com.viralgaraj.lms.common.exception.WeakPasswordException.class)
+    public ResponseEntity<ApiErrorResponse> handleWeakPassword(com.viralgaraj.lms.common.exception.WeakPasswordException ex,
+                                                               HttpServletRequest req) {
+        return build(HttpStatus.BAD_REQUEST, ex.getMessage(), "WEAK_PASSWORD", "password", req);
+    }
+
     @ExceptionHandler(ConflictException.class)
     public ResponseEntity<ApiErrorResponse> handleConflict(ConflictException ex, HttpServletRequest req) {
         return build(HttpStatus.CONFLICT, ex.getMessage(), "CONFLICT", null, req);

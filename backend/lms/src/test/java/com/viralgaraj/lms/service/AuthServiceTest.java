@@ -11,6 +11,8 @@ import com.viralgaraj.lms.Fixtures;
 import com.viralgaraj.lms.common.exception.BadRequestException;
 import com.viralgaraj.lms.common.exception.ConflictException;
 import com.viralgaraj.lms.common.exception.UnauthorizedException;
+import com.viralgaraj.lms.common.exception.WeakPasswordException;
+import com.viralgaraj.lms.dto.AuthDtos.ChangePasswordRequest;
 import com.viralgaraj.lms.domain.AuthToken;
 import com.viralgaraj.lms.domain.Company;
 import com.viralgaraj.lms.domain.RefreshToken;
@@ -83,7 +85,7 @@ class AuthServiceTest {
                 authTokenRepository, passwordEncoder, jwtService,
                 new JwtProperties("secret", "iss", 3600, 100000), emailService, platformSettingsService,
                 companyRepository, departmentRepository, scheduleRepository, accessRequestNotifier, sessionService,
-                auditService);
+                auditService, new PasswordPolicy());
         ReflectionTestUtils.setField(authService, "inviteTtlSeconds", 604800L);
         ReflectionTestUtils.setField(authService, "resetTtlSeconds", 3600L);
         lenient().when(platformSettingsService.selfRegistrationEnabled()).thenReturn(true);
@@ -301,9 +303,9 @@ class AuthServiceTest {
         AuthToken invite = AuthToken.builder().user(pending).purpose(AuthTokenPurpose.INVITE)
                 .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).build();
         when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invite));
-        when(passwordEncoder.encode("newpw")).thenReturn("hashed");
+        when(passwordEncoder.encode("orbit-lantern-42")).thenReturn("hashed");
 
-        authService.acceptInvite(new InviteAcceptRequest("tok", "newpw"));
+        authService.acceptInvite(new InviteAcceptRequest("tok", "orbit-lantern-42"));
         assertThat(pending.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(pending.getPasswordHash()).isEqualTo("hashed");
         assertThat(invite.getUsedAt()).isNotNull();
@@ -349,9 +351,9 @@ class AuthServiceTest {
         AuthToken reset = AuthToken.builder().user(u).purpose(AuthTokenPurpose.PASSWORD_RESET)
                 .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).build();
         when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(reset));
-        when(passwordEncoder.encode("newpw")).thenReturn("newhash");
+        when(passwordEncoder.encode("orbit-lantern-42")).thenReturn("newhash");
 
-        authService.confirmPasswordReset(new PasswordResetConfirmRequest("tok", "newpw"));
+        authService.confirmPasswordReset(new PasswordResetConfirmRequest("tok", "orbit-lantern-42"));
         assertThat(u.getPasswordHash()).isEqualTo("newhash");
         verify(sessionService).revokeAllForUser(eq(u), eq(SessionRevokeReason.PASSWORD_CHANGED), any(), isNull());
     }
@@ -606,9 +608,72 @@ class AuthServiceTest {
                 .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).build();
         when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(invite));
 
-        var result = authService.acceptInvite(new InviteAcceptRequest("tok", "newpw"));
+        var result = authService.acceptInvite(new InviteAcceptRequest("tok", "orbit-lantern-42"));
 
         assertThat(result.accessToken()).isNull();
         verify(sessionService, never()).start(any(), any(), any());
+    }
+
+    // ── Password policy on every place a password is set ──────────────────────────
+
+    private AuthToken usableToken(User user, AuthTokenPurpose purpose) {
+        return AuthToken.builder().user(user).purpose(purpose)
+                .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).build();
+    }
+
+    @Test
+    void acceptInviteRejectsWeakPassword() {
+        User pending = Fixtures.user(acme, Role.EMPLOYEE, "New Hire");
+        pending.setStatus(UserStatus.PENDING);
+        when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(usableToken(pending, AuthTokenPurpose.INVITE)));
+
+        assertThatThrownBy(() -> authService.acceptInvite(new InviteAcceptRequest("tok", "12345678")))
+                .isInstanceOf(WeakPasswordException.class);
+        assertThat(pending.getStatus()).isEqualTo(UserStatus.PENDING);
+        assertThat(pending.getPasswordHash()).isNull();
+    }
+
+    @Test
+    void confirmResetRejectsWeakPassword() {
+        User user = activeUser("oldhash");
+        when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(usableToken(user, AuthTokenPurpose.PASSWORD_RESET)));
+
+        assertThatThrownBy(() -> authService.confirmPasswordReset(new PasswordResetConfirmRequest("tok", "1234567890")))
+                .isInstanceOf(WeakPasswordException.class);
+        assertThat(user.getPasswordHash()).isEqualTo("oldhash");
+        verify(sessionService, never()).revokeAllForUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void changePasswordRejectsWeakPassword() {
+        User user = activeUser("oldhash");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("current-pass", "oldhash")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.changePassword(user.getId(), new ChangePasswordRequest("current-pass", "qwertyuiop")))
+                .isInstanceOf(WeakPasswordException.class);
+        assertThat(user.getPasswordHash()).isEqualTo("oldhash");
+        verify(sessionService, never()).revokeAllForUser(any(), any(), any(), any());
+    }
+
+    @Test
+    void weakPasswordWithBadTokenStillReportsBadToken() {
+        AuthToken used = AuthToken.builder().user(activeUser("h")).purpose(AuthTokenPurpose.INVITE)
+                .tokenHash("h").expiresAt(Instant.now().plusSeconds(1000)).usedAt(Instant.now()).build();
+        when(authTokenRepository.findByTokenHash(anyString())).thenReturn(Optional.of(used));
+
+        assertThatThrownBy(() -> authService.acceptInvite(new InviteAcceptRequest("tok", "pw")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Invalid or expired token");
+    }
+
+    @Test
+    void changePasswordChecksCurrentBeforePolicy() {
+        User user = activeUser("oldhash");
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("wrong", "oldhash")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.changePassword(user.getId(), new ChangePasswordRequest("wrong", "pw")))
+                .isInstanceOf(UnauthorizedException.class);
     }
 }

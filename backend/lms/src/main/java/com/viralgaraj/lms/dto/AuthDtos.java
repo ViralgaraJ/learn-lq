@@ -75,7 +75,7 @@ public final class AuthDtos {
 
     public record InviteAcceptRequest(
             @NotBlank String token,
-            @NotBlank @Size(min = 8, message = "must be at least 8 characters") String password) {
+            @NotBlank String password) {
     }
 
     public record PasswordResetRequest(@Email @NotBlank String email) {
@@ -83,13 +83,13 @@ public final class AuthDtos {
 
     public record PasswordResetConfirmRequest(
             @NotBlank String token,
-            @NotBlank @Size(min = 8, message = "must be at least 8 characters") String password) {
+            @NotBlank String password) {
     }
 
     /** Self-service password change from Profile; requires the current password. */
     public record ChangePasswordRequest(
             @NotBlank String currentPassword,
-            @NotBlank @Size(min = 8, message = "must be at least 8 characters") String newPassword) {
+            @NotBlank String newPassword) {
     }
 
     /** Starts a self-service email change; the new address must confirm via an emailed link. */

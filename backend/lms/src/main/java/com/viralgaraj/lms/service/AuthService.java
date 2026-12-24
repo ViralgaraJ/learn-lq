@@ -72,6 +72,7 @@ public class AuthService {
     private final AccessRequestNotifier accessRequestNotifier;
     private final SessionService sessionService;
     private final AuditService auditService;
+    private final PasswordPolicy passwordPolicy;
 
     /**
      * A refresh token that was rotated this recently may be presented again without
@@ -323,6 +324,7 @@ public class AuthService {
     public AuthResultResponse acceptInvite(InviteAcceptRequest req) {
         AuthToken token = consumeToken(req.token(), AuthTokenPurpose.INVITE);
         User user = token.getUser();
+        passwordPolicy.check(req.password(), user.getEmail()); // after the link check; rollback keeps the link usable
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         user.setStatus(UserStatus.ACTIVE);
         // No session here: the frontend signs in right after, which opens one for this browser.
@@ -348,6 +350,7 @@ public class AuthService {
     public void confirmPasswordReset(PasswordResetConfirmRequest req) {
         AuthToken token = consumeToken(req.token(), AuthTokenPurpose.PASSWORD_RESET);
         User user = token.getUser();
+        passwordPolicy.check(req.password(), user.getEmail()); // after the link check; rollback keeps the link usable
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         if (user.getStatus() == UserStatus.PENDING) {
             user.setStatus(UserStatus.ACTIVE);
@@ -367,6 +370,7 @@ public class AuthService {
         if (user.getPasswordHash() == null || !passwordEncoder.matches(req.currentPassword(), user.getPasswordHash())) {
             throw new UnauthorizedException("Current password is incorrect");
         }
+        passwordPolicy.check(req.newPassword(), user.getEmail());
         user.setPasswordHash(passwordEncoder.encode(req.newPassword()));
         sessionService.revokeAllForUser(user, SessionRevokeReason.PASSWORD_CHANGED, user.getId(), null);
         auditService.record(AuditAction.PASSWORD_CHANGED, null,
