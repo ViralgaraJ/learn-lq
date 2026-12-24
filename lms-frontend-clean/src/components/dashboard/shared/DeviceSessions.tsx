@@ -6,7 +6,7 @@ import { AlertCircle, History, Laptop, LogOut, MonitorSmartphone, Smartphone } f
 
 import { Badge, Button, Card, Field, Select } from '@/components/ui';
 import { sessionApi, type DeviceSession, type SessionEvent, type UserSessions } from '@/lib/services';
-import { cn } from '@/lib/utils';
+import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
 /** " · 203.0.113.7" for a real address; nothing for the server's own loopback (local development). */
 function shownIp(ip?: string | null): string {
@@ -26,7 +26,7 @@ function ago(iso: string): string {
 }
 
 function signedIn(iso: string): string {
-  return `Signed in ${new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  return `Signed in ${formatDate(iso)}`;
 }
 
 function DeviceIcon({ label }: { label: string }) {
@@ -282,7 +282,7 @@ export function UserDevicesPanel({ userId, canEditLimit }: { userId: string; can
                 </span>
               </span>
               <span className="shrink-0 text-[11px] font-semibold text-text3">
-                {new Date(e.createdAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                {formatDateTime(e.createdAt)}
               </span>
             </li>
           ))}

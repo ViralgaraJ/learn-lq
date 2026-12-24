@@ -7,7 +7,7 @@ import { AlertCircle, CheckCheck, Eye, EyeOff, Mail, MailOpen, Pencil, Send } fr
 import { Avatar, Badge, Button, Drawer, Textarea } from '@/components/ui';
 import { FeedbackRatings } from '@/components/dashboard/shared/FeedbackRatings';
 import { ApiError, FEEDBACK_REPLY_MAX, feedbackApi, type AdminFeedback } from '@/lib/services';
-import { formatDate, formatRelativeTime } from '@/lib/utils';
+import { formatDate, formatDateTime, formatRelativeTime } from '@/lib/utils';
 import { ADMIN_STATUS } from './status';
 
 /**
@@ -85,7 +85,7 @@ export function FeedbackDrawer({ feedback, onClose, onUpdated, readOnly = false,
       <div className="space-y-6">
         <section className="flex flex-wrap items-center gap-2 text-[12px] font-semibold text-text3">
           <Badge tone={status.tone} dot={feedback.status === 'NEW'}>{status.label}</Badge>
-          <span title={new Date(feedback.createdAt).toLocaleString()}>Sent {formatDate(feedback.createdAt)}</span>
+          <span title={formatDateTime(feedback.createdAt)}>Sent {formatDate(feedback.createdAt)}</span>
           {feedback.editedAt && <span>· Edited {formatRelativeTime(feedback.editedAt)}</span>}
           {feedback.reviewedByName && feedback.reviewedAt && (
             <span>· Read by {feedback.reviewedByName} {formatRelativeTime(feedback.reviewedAt)}</span>

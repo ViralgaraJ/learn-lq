@@ -1,6 +1,6 @@
 import { afterAll, describe, it, expect } from 'vitest';
 
-import { addDaysToDate, cn, csvCell, formatDuration, getProgressColor, truncate } from './utils';
+import { addDaysToDate, cn, csvCell, formatDuration, getProgressColor, truncate, formatDate, formatDateTime } from './utils';
 
 describe('cn', () => {
   it('merges truthy class names and drops falsy ones', () => {
@@ -72,4 +72,14 @@ describe('addDaysToDate', () => {
       expect(addDaysToDate('2026-10-28', 7)).toBe('2026-11-04');
     });
   }
+});
+
+describe('one date format (A10)', () => {
+  it('formatDate never uses the browser locale ("28/10/2026")', () => {
+    expect(formatDate('2026-10-28')).toBe('Oct 28, 2026');
+  });
+  it('formatDateTime adds the time in the same style', () => {
+    const local = new Date(2026, 11, 22, 18, 50).toISOString();
+    expect(formatDateTime(local)).toBe('Dec 22, 2026, 6:50 PM');
+  });
 });

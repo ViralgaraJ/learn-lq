@@ -11,7 +11,7 @@ import {
   FEEDBACK_PAGE_SIZE, feedbackApi, refreshFeedbackBadge,
   type AdminFeedback, type FeedbackPage, type FeedbackSort, type FeedbackStatus, type FeedbackSummary,
 } from '@/lib/services';
-import { cn, formatRelativeTime } from '@/lib/utils';
+import { cn, formatDateTime, formatRelativeTime } from '@/lib/utils';
 import { ADMIN_STATUS } from './status';
 import { FeedbackDrawer } from './FeedbackDrawer';
 
@@ -300,7 +300,7 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1.5">
                     <Badge tone={st.tone} dot={f.status === 'NEW'}>{st.label}</Badge>
-                    <span className="text-[11.5px] font-semibold text-text3" title={new Date(f.createdAt).toLocaleString()}>
+                    <span className="text-[11.5px] font-semibold text-text3" title={formatDateTime(f.createdAt)}>
                       {formatRelativeTime(f.createdAt)}
                     </span>
                   </span>

@@ -17,7 +17,7 @@ import {
   type BulkImportResult, type MySeats,
 } from '@/lib/services';
 import { SeatRequestModal, SeatUsageCard } from './EmployeeSeats';
-import { cn, csvCell, localDateString } from '@/lib/utils';
+import { cn, csvCell, formatDate, localDateString } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
 
@@ -31,7 +31,7 @@ function ago(iso: string): string {
   const hrs = Math.round(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.round(hrs / 24);
-  return days < 30 ? `${days}d ago` : new Date(iso).toLocaleDateString();
+  return days < 30 ? `${days}d ago` : formatDate(iso);
 }
 
 const PACE: Record<EmployeeSummary['status'], { label: string; tone: BadgeTone }> = {

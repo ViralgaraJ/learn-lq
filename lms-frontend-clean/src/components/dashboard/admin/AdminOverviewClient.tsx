@@ -9,7 +9,7 @@ import type { LucideIcon } from 'lucide-react';
 
 import { Avatar, Badge, Card, CompanyLogo, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
 import type { OrgKpi } from '@/data/analytics';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
 
 export interface CompanyRow {
   id: string;
@@ -68,7 +68,7 @@ function ago(iso?: string | null): string {
   const hrs = Math.round(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.round(hrs / 24);
-  return days < 30 ? `${days}d ago` : new Date(iso).toLocaleDateString();
+  return days < 30 ? `${days}d ago` : formatDate(iso);
 }
 
 function plural(n: number, word: string): string {

@@ -36,6 +36,21 @@ export function formatDate(dateString: string, options?: Intl.DateTimeFormatOpti
   });
 }
 
+/**
+ * A moment with its time, in the one format used everywhere (A10): "Oct 28, 2026, 6:50 PM".
+ * Never the browser's locale default, which shows "28/10/2026" next to "Oct 28, 2026".
+ */
+export function formatDateTime(dateString: string, options?: Intl.DateTimeFormatOptions) {
+  return parseDate(dateString).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    ...options,
+  });
+}
+
 export function formatRelativeTime(dateString: string): string {
   const now = new Date();
   const date = new Date(dateString);
