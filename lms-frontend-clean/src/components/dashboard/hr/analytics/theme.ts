@@ -25,7 +25,7 @@ export const SEMANTIC = {
 } as const;
 
 export const AXIS = {
-  stroke: 'rgba(110,150,195,0.46)',
+  stroke: 'rgba(140,172,208,0.76)', // axis labels: same AA-contrast colour as text3
   fontSize: 11,
   fontWeight: 600,
 } as const;

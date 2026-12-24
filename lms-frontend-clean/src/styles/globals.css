@@ -54,8 +54,8 @@
 
     /* Text scale */
     --text: rgba(230, 242, 255, 0.94);
-    --text2: rgba(170, 200, 230, 0.66);
-    --text3: rgba(110, 150, 195, 0.46);
+    --text2: rgba(185, 210, 236, 0.80);
+    --text3: rgba(140, 172, 208, 0.76); /* WCAG AA on the dark backgrounds (A13) */
 
     /* Semantic */
     --ok: #00DCA0;
