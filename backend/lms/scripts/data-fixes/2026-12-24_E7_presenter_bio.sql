@@ -1,8 +1,7 @@
 -- E7: replace Dr. Upuli Warnakula's placeholder bio ("Hey i am dr. upali warnakula", name misspelled).
--- RUN BY HAND, in a transaction, only after the wording below is approved.
+-- Wording approved 2026-12-24. RUN BY HAND, in a transaction.
 -- Only changes the row if it still has the old text, so it can't overwrite a bio someone has
--- since edited in Admin > Presenters. The new text uses her existing job title rather than
--- claims nobody has checked; add her specialism and experience before running if wanted.
+-- since edited in Admin > Presenters. The new text uses her existing job title.
 
 BEGIN;
 
