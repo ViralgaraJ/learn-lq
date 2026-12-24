@@ -67,6 +67,10 @@ public class Broadcast {
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
 
+    /** People it reached when sent; null for older ones recorded before this was kept. */
+    @Column(name = "recipient_count")
+    private Integer recipientCount;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "withdrawn_by")
     private User withdrawnBy;

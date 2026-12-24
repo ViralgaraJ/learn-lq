@@ -138,6 +138,31 @@ class NotificationServiceTest {
         });
     }
 
+    /** S2: "Seen: X of N" uses the audience size at send time, not people added since. */
+    @Test
+    void sentListKeepsTheRecipientCountFromWhenItWasSent() {
+        TestSecurity.asHr(acme.getId());
+        when(companyService.requireById(acme.getId())).thenReturn(acme);
+        when(broadcastRepository.save(any())).thenAnswer(inv -> saved(inv.getArgument(0)));
+        when(userRepository.countByCompany_IdAndRoleAndStatus(acme.getId(),
+                com.viralgaraj.lms.domain.enums.Role.EMPLOYEE, com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE))
+                .thenReturn(1L, 2L); // one employee when sent, a second one added afterwards
+
+        ArgumentCaptor<Broadcast> captor = ArgumentCaptor.forClass(Broadcast.class);
+        notificationService.createBroadcast("Hi", "Body", Audience.employees, null, null);
+        verify(broadcastRepository).save(captor.capture());
+        Broadcast sent = captor.getValue();
+        assertThat(sent.getRecipientCount()).isEqualTo(1);
+
+        when(broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(acme.getId())).thenReturn(List.of(sent));
+        when(broadcastRepository.seenCounts(List.of(sent.getId()))).thenReturn(List.<Object[]>of(new Object[]{sent.getId(), 1L}));
+
+        assertThat(notificationService.listSent(null)).singleElement().satisfies(b -> {
+            assertThat(b.recipients()).isEqualTo(1);
+            assertThat(b.seenCount()).isEqualTo(1);
+        });
+    }
+
     @Test
     void hrSeesEveryAnnouncementSentToTheirCompanyWhoeverItIsFor() {
         // An HR announcement to employees used to vanish from HR's own view.
