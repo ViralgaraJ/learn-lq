@@ -64,17 +64,9 @@ async function handler(req: NextRequest, ctx: { params: Promise<{ path?: string[
   }
   if (!passHeaders.has('content-type')) passHeaders.set('content-type', 'application/json');
 
-  // JSON and text (rosters, analytics) compress ~10x. fetch() above already decompressed
-  // the backend's gzip, so compress again for browsers that accept it. Media streams and
-  // range responses pass through untouched.
-  const type = passHeaders.get('content-type') ?? '';
-  const compressible = /json|text\/|csv/.test(type) && !passHeaders.has('content-range');
-  if (compressible && res.body && (req.headers.get('accept-encoding') ?? '').includes('gzip')) {
-    passHeaders.delete('content-length');
-    passHeaders.set('content-encoding', 'gzip');
-    passHeaders.append('vary', 'Accept-Encoding');
-    return new Response(res.body.pipeThrough(new CompressionStream('gzip')), { status: res.status, headers: passHeaders });
-  }
+  // Don't gzip here: Next.js (>= 15.5.29) strips content-encoding from route-handler
+  // responses, so a hand-gzipped body would reach the browser as raw bytes. Next's own
+  // response compression (compress: true, the default) gzips JSON/text for us.
   return new Response(res.body, { status: res.status, headers: passHeaders });
 }
 
