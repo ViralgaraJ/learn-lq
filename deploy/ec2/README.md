@@ -127,6 +127,47 @@ sudo docker compose ps
 sudo docker compose logs --tail 100 backend
 ```
 
+## Two-factor sign-in (admins)
+
+Admins sign in with email, password and a 6-digit code from an authenticator app
+(Google Authenticator, Microsoft Authenticator, 1Password…). HR and employees are
+not affected. The authenticator secrets are encrypted with `MFA_ENCRYPTION_KEY`.
+
+**Turn it on** (once per environment; swap `production` for `staging`):
+
+```bash
+KEY=$(openssl rand -base64 32)
+aws ssm put-parameter --name /learniq/production/MFA_ENCRYPTION_KEY \
+  --type SecureString --value "$KEY"
+unset KEY
+```
+
+Then redeploy. Keep the key safe: losing or changing it locks every admin out of
+2FA (they would each need a reset, below). Never rotate it casually.
+
+**What happens next:** the next time each admin signs in, after the password they
+see a QR code to scan, confirm one code, and get 10 one-time recovery codes to
+save. From then on every admin sign-in asks for a code. Admins can make new
+recovery codes from their profile page.
+
+**Fail-closed:** with no key set and nobody enrolled, 2FA is simply off. If the
+key is missing or invalid while admins are enrolled, admin sign-in is refused
+with "Two-factor sign-in is misconfigured" (HR and employees still sign in).
+Fix the SSM parameter and redeploy.
+
+**Reset one admin** (lost phone and lost recovery codes), on the instance:
+
+```bash
+cd /opt/learniq
+sudo docker compose exec -T db psql -U lms -d lms <<'SQL'
+DELETE FROM mfa_recovery_codes WHERE user_id = (SELECT id FROM users WHERE email = 'admin@example.com');
+UPDATE users SET mfa_secret_enc = NULL, mfa_enabled_at = NULL, mfa_last_step = NULL
+ WHERE email = 'admin@example.com';
+SQL
+```
+
+They set up a new authenticator at their next sign-in.
+
 ## Domain
 
 `staging.spaizetrans.com` is an A record → `13.127.105.141` in the Route 53 hosted zone `spaizetrans.com`

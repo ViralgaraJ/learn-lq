@@ -54,6 +54,8 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       # Shared secret for frontend-server-to-backend calls (single sign-on). Must match the frontend's.
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-docker-dev-internal-key-change-me}
+      # Encrypts admin authenticator secrets (base64 of 32 bytes). Empty = admin 2FA off.
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       MAIL_ENABLED: ${MAIL_ENABLED:-false}
       # live = email every real user (production). sandbox = only MAIL_SANDBOX_ALLOW
       # (comma-separated addresses or @domains) is emailed. Demo accounts never are.

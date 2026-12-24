@@ -35,6 +35,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       JWT_ISSUER: lms-backend
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:?}
+      # Encrypts admin authenticator secrets (base64 of 32 bytes, from SSM). Empty = 2FA off.
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:-}
       FRONTEND_URL: ${PUBLIC_URL:?}
       CORS_ORIGINS: ${PUBLIC_URL}
       # Demo data on an empty database: staging only (production sets SEED_ENABLED=false).

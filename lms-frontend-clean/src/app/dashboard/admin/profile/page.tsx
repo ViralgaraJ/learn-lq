@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/ui';
 import { AccountSecurityCard } from '@/components/dashboard/employee/AccountSecurityCard';
 import { MyDevicesCard } from '@/components/dashboard/shared/DeviceSessions';
+import { TwoFactorCard } from '@/components/dashboard/admin/TwoFactorCard';
 import { ProfilePhotoUploader } from '@/components/dashboard/employee/ProfilePhotoUploader';
 import { authOptions } from '@/lib/auth';
 import { serverGetOrNull } from '@/lib/server/api';
@@ -19,9 +20,10 @@ export default async function AdminProfilePage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 py-1">
-      <PageHeader title="My Profile" subtitle="Update your photo, password and sign-in email, and manage your signed-in devices." />
+      <PageHeader title="My Profile" subtitle="Update your photo, password and sign-in email, two-factor sign-in, and your signed-in devices." />
       <ProfilePhotoUploader name={session.user.name ?? 'Administrator'} initialPhotoUrl={session.user.image} />
       <AccountSecurityCard email={me?.email ?? session.user.email ?? ''} pendingEmail={me?.pendingEmail} />
+      <TwoFactorCard />
       <MyDevicesCard />
     </div>
   );
