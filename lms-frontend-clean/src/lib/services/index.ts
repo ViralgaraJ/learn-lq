@@ -13,7 +13,7 @@ export {
   departmentApi, departmentAdminApi, departmentCatalogApi, readDepartments,
   type DepartmentApi, type DepartmentDetail, type CatalogEntry, type CatalogEntryInput, type CatalogCompanyUse,
 } from './departments';
-export { employeeApi, type EmployeeApi, type EmployeeChanges, type NewEmployeeInput, type BulkImportResult, type BulkImportRowResult } from './employees';
+export { employeeApi, employeePageQueryString, type EmployeeApi, type EmployeePage, type EmployeePageQuery, type EmployeeSort, type EmployeeTab, type EmployeeChanges, type NewEmployeeInput, type BulkImportResult, type BulkImportRowResult } from './employees';
 export { emailSettingsApi, type EmailSettings, type EmailSettingsInput, type EmailKind, type EmailTemplate } from './emailSettings';
 export { accessRequestApi, type AccessRequest } from './accessRequests';
 export { notificationApi, type NotificationApi } from './notifications';

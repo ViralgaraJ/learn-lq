@@ -43,6 +43,14 @@ public final class EmployeeDtos {
     }
 
     /** {@code status}: on-pace | at-risk | completed-all. */
+    /**
+     * One page of the roster. {@code counts} (tab badges), {@code atRisk} and {@code departments}
+     * describe the caller's whole roster, not just the filtered view.
+     */
+    public record EmployeePage(List<EmployeeResponse> items, int page, int size, long total,
+                               Map<String, Long> counts, long atRisk, List<String> departments) {
+    }
+
     public record ProgressSummary(int overallPercent, int totalOverdue, String status) {
     }
 

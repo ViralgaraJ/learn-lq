@@ -23,6 +23,45 @@ public interface UserRepository extends JpaRepository<User, UUID>,
     org.springframework.data.domain.Page<User> findAll(org.springframework.data.jpa.domain.Specification<User> spec,
                                                        org.springframework.data.domain.Pageable pageable);
 
+    /** Filtered list with company and department in the same query, for sorts the database can't do. */
+    @Override
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"company", "department"})
+    List<User> findAll(org.springframework.data.jpa.domain.Specification<User> spec,
+                       org.springframework.data.domain.Sort sort);
+
+    /** Rows of (status, awaitingApproval, count) for one company's employees: the HR Employees tab badges. */
+    @Query("""
+            select u.status, u.awaitingApproval, count(u) from User u
+            where u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.company.id = :companyId
+            group by u.status, u.awaitingApproval
+            """)
+    List<Object[]> countEmployeesByStatusAndApproval(@Param("companyId") UUID companyId);
+
+    /** Rows of (status, awaitingApproval, count) for every company's employees. */
+    @Query("""
+            select u.status, u.awaitingApproval, count(u) from User u
+            where u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE
+            group by u.status, u.awaitingApproval
+            """)
+    List<Object[]> countEmployeesByStatusAndApproval();
+
+    /** Departments that have at least one roster employee in the company (access requests aside), A–Z. */
+    @Query("""
+            select distinct d.name from User u join u.department d
+            where u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.awaitingApproval = false
+              and u.company.id = :companyId
+            order by d.name
+            """)
+    List<String> employeeDepartmentNames(@Param("companyId") UUID companyId);
+
+    /** Departments that have at least one roster employee in any company, A–Z. */
+    @Query("""
+            select distinct d.name from User u join u.department d
+            where u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.awaitingApproval = false
+            order by d.name
+            """)
+    List<String> employeeDepartmentNames();
+
     /** Rows of (role, status, awaitingApproval, count) for the admin Users tab badges. */
     @org.springframework.data.jpa.repository.Query(
             "select u.role, u.status, u.awaitingApproval, count(u) from User u group by u.role, u.status, u.awaitingApproval")

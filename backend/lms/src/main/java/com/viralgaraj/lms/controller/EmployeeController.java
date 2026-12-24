@@ -29,6 +29,20 @@ public class EmployeeController {
         return employeeService.list(companyId);
     }
 
+    /** One page of the roster, searched, filtered and sorted on the server. HR is held to their own company. */
+    @GetMapping("/page")
+    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    public com.viralgaraj.lms.dto.EmployeeDtos.EmployeePage page(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) EmployeeService.EmployeeTab tab,
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) UUID companyId,
+            @RequestParam(required = false) EmployeeService.EmployeeSort sort,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
+        return employeeService.page(new EmployeeService.EmployeePageQuery(q, tab, department, companyId, sort), page, size);
+    }
+
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('HR','ADMIN')")
     public EmployeeResponse get(@PathVariable UUID id) {

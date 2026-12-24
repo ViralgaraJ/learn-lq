@@ -1,4 +1,4 @@
-import { EMPLOYEES, type EmployeeRecord } from '@/data/employees';
+import { EMPLOYEES, summaryOf, type EmployeeRecord } from '@/data/employees';
 import { API_BASE, USE_HTTP } from './client';
 import { ApiError, http } from './http';
 import { genId, readJSON, writeJSON } from './local';
@@ -41,8 +41,47 @@ export interface BulkImportResult {
   rows: BulkImportRowResult[];
 }
 
+export type EmployeeTab = 'ALL' | 'ACTIVE' | 'PENDING' | 'INACTIVE' | 'REQUESTS';
+export type EmployeeSort = 'OVERDUE' | 'PROGRESS' | 'NAME' | 'JOINED';
+
+/** One roster page request. `page` is 0-based. */
+export interface EmployeePageQuery {
+  q?: string;
+  tab?: EmployeeTab;
+  /** A department name, or 'ALL'. */
+  department?: string;
+  sort?: EmployeeSort;
+  page: number;
+  size: number;
+}
+
+/** A roster page; counts, atRisk and departments cover the whole roster, not just this view. */
+export interface EmployeePage {
+  items: EmployeeRecord[];
+  page: number;
+  size: number;
+  total: number;
+  counts: Record<EmployeeTab, number>;
+  atRisk: number;
+  departments: string[];
+}
+
+export function employeePageQueryString(query: EmployeePageQuery): string {
+  const params = new URLSearchParams();
+  const q = query.q?.trim();
+  if (q) params.set('q', q);
+  if (query.tab && query.tab !== 'ALL') params.set('tab', query.tab);
+  if (query.department && query.department !== 'ALL') params.set('department', query.department);
+  if (query.sort) params.set('sort', query.sort);
+  params.set('page', String(query.page));
+  params.set('size', String(query.size));
+  return `?${params.toString()}`;
+}
+
 export interface EmployeeApi {
   list(companyId?: string): Promise<EmployeeRecord[]>;
+  /** One page of the caller's roster; search, filters and sort run on the server. */
+  page(query: EmployeePageQuery): Promise<EmployeePage>;
   get(id: string): Promise<EmployeeRecord | null>;
   create(input: NewEmployeeInput): Promise<EmployeeRecord>;
   /** CSV columns: fullName,email,department,joinedAt,programStartDate (dates optional, default to today). */
@@ -60,6 +99,45 @@ export interface EmployeeApi {
 const local: EmployeeApi = {
   async list() {
     return all();
+  },
+  async page(query) {
+    const records = all();
+    const roster = records.filter((e) => !e.awaitingApproval);
+    const status = (e: EmployeeRecord) => e.status ?? 'ACTIVE';
+    const tab = query.tab ?? 'ALL';
+    const q = query.q?.trim().toLowerCase() ?? '';
+    const summaries = records.map((e) => summaryOf(e));
+    const byId = new Map(summaries.map((s) => [s.employee.id, s]));
+    const matched = summaries
+      .filter(({ employee: e }) => (tab === 'REQUESTS' ? !!e.awaitingApproval
+        : !e.awaitingApproval && (tab === 'ALL' || status(e) === tab)))
+      .filter(({ employee: e }) => !query.department || query.department === 'ALL' || e.department === query.department)
+      .filter(({ employee: e }) => !q || [e.fullName, e.email, e.department ?? ''].some((v) => v.toLowerCase().includes(q)))
+      .sort((a, b) => a.employee.fullName.localeCompare(b.employee.fullName))
+      .sort((a, b) => {
+        switch (query.sort ?? 'OVERDUE') {
+          case 'NAME': return 0;
+          case 'PROGRESS': return b.overallPercent - a.overallPercent;
+          case 'JOINED': return b.employee.joinedAt.localeCompare(a.employee.joinedAt);
+          default: return b.totalOverdue - a.totalOverdue;
+        }
+      });
+    const start = query.page * query.size;
+    return {
+      items: matched.slice(start, start + query.size).map((s) => s.employee),
+      page: query.page,
+      size: query.size,
+      total: matched.length,
+      counts: {
+        ALL: roster.length,
+        ACTIVE: roster.filter((e) => status(e) === 'ACTIVE').length,
+        PENDING: roster.filter((e) => status(e) === 'PENDING').length,
+        INACTIVE: roster.filter((e) => status(e) === 'INACTIVE').length,
+        REQUESTS: records.length - roster.length,
+      },
+      atRisk: roster.filter((e) => status(e) === 'ACTIVE' && byId.get(e.id)?.status === 'at-risk').length,
+      departments: Array.from(new Set(roster.map((e) => e.department).filter(Boolean))).sort(),
+    };
   },
   async get(id) {
     return all().find((e) => e.id === id) ?? null;
@@ -134,6 +212,7 @@ const local: EmployeeApi = {
 
 const remote: EmployeeApi = {
   list: (companyId) => http<EmployeeRecord[]>(`/employees${companyId ? `?companyId=${encodeURIComponent(companyId)}` : ''}`),
+  page: (query) => http<EmployeePage>(`/employees/page${employeePageQueryString(query)}`),
   get: (id) => http<EmployeeRecord | null>(`/employees/${id}`),
   create: (input) => http<EmployeeRecord>('/employees', { method: 'POST', body: JSON.stringify(input) }),
   async bulkImport(file, companyId) {

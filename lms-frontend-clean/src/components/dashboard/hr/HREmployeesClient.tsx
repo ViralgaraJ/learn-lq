@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -11,15 +11,16 @@ import {
   Avatar, Badge, Button, Card, Field, IconButton, Input, PageHeader, ProgressBar, Select, StatCard, Modal, type BadgeTone,
 } from '@/components/ui';
 import { summaryOf, type EmployeeRecord, type EmployeeSummary } from '@/data/employees';
-import type { Course } from '@/data/courses';
 import {
-  accessRequestApi, ApiError, courseApi, departmentApi, employeeApi, seatApi, SEATS_EVENT,
-  type BulkImportResult, type MySeats,
+  accessRequestApi, ApiError, departmentApi, employeeApi, seatApi, SEATS_EVENT,
+  type BulkImportResult, type EmployeePage, type MySeats,
 } from '@/lib/services';
 import { SeatRequestModal, SeatUsageCard } from './EmployeeSeats';
 import { cn, csvCell, formatDate, localDateString } from '@/lib/utils';
 
 const PAGE_SIZE = 10;
+const EXPORT_PAGE_SIZE = 100;
+const NO_COUNTS: EmployeePage['counts'] = { ALL: 0, ACTIVE: 0, PENDING: 0, INACTIVE: 0, REQUESTS: 0 };
 
 type AccountStatus = 'ACTIVE' | 'PENDING' | 'INACTIVE';
 type StatusTab = 'ALL' | AccountStatus | 'REQUESTS';
@@ -66,8 +67,9 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [employees, setEmployees] = useState<EmployeeRecord[] | null>(null);
-  const [courses, setCourses] = useState<Course[]>([]);
+  const [pageData, setPageData] = useState<EmployeePage | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   // "Add employee" elsewhere links here with ?action=add: open the form straight away.
   const [modalOpen, setModalOpen] = useState(openAdd);
   const [importOpen, setImportOpen] = useState(false);
@@ -78,17 +80,39 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
   const [seatModalOpen, setSeatModalOpen] = useState(false);
 
   const [search, setSearch] = useState('');
+  // The search box is sent once typing pauses, not on every key.
+  const [query, setQuery] = useState('');
   const [dept, setDept] = useState('ALL');
   const [statusTab, setStatusTab] = useState<StatusTab>(initialTab ?? 'ALL');
   const [sort, setSort] = useState<Sort>('OVERDUE');
   const [page, setPage] = useState(1);
 
-  const load = () => employeeApi.list().then(setEmployees);
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const requestId = useRef(0);
+  const load = useCallback(async () => {
+    const id = ++requestId.current;
+    try {
+      const data = await employeeApi.page({ q: query, tab: statusTab, department: dept, sort, page: page - 1, size: PAGE_SIZE });
+      if (id !== requestId.current) return; // a newer request (filters changed meanwhile) wins
+      // Past the last page (e.g. its last row was just approved away): step back to the last page with rows.
+      const lastPage = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
+      if (page > lastPage) { setPage(lastPage); return; }
+      setPageData(data);
+      setLoadError(null);
+    } catch (e) {
+      if (id !== requestId.current) return;
+      setLoadError(e instanceof Error ? e.message : 'Could not load employees');
+    }
+  }, [query, statusTab, dept, sort, page]);
+  useEffect(() => { load(); }, [load]);
+
   const loadSeats = () => seatApi.mine().then(setSeats).catch(() => {});
   useEffect(() => {
-    load();
     loadSeats();
-    courseApi.list().then(setCourses);
     window.addEventListener(SEATS_EVENT, loadSeats);
     return () => window.removeEventListener(SEATS_EVENT, loadSeats);
   }, []);
@@ -104,57 +128,38 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [searchParams, pathname, router]);
 
-  // A self-registration is a User row (role EMPLOYEE) with awaitingApproval — it
-  // isn't a real roster member yet, so it's kept out of the normal roster and
-  // its stats, and only surfaced under the Requests tab.
-  const roster = useMemo(() => (employees ?? []).filter((e) => !e.awaitingApproval), [employees]);
-  const requests = useMemo(() => (employees ?? []).filter((e) => e.awaitingApproval), [employees]);
+  // A self-registration is a User row (role EMPLOYEE) with awaitingApproval: the server keeps it
+  // out of the roster tabs and their stats, and only returns it under the Requests tab.
+  const items = useMemo(() => pageData?.items ?? [], [pageData]);
+  const visible = useMemo<EmployeeSummary[]>(() => items.map((e) => summaryOf(e)), [items]);
+  const requests = statusTab === 'REQUESTS' ? items : [];
+  const departments = pageData?.departments ?? [];
+  const counts = pageData?.counts ?? NO_COUNTS;
+  // Like the dashboard and analytics: only active accounts count as at risk (worked out on the server).
+  const atRiskCount = pageData?.atRisk ?? 0;
+  const total = pageData?.total ?? 0;
 
-  const summaries = useMemo<EmployeeSummary[]>(
-    () => roster.map((e) => summaryOf(e, courses)),
-    [roster, courses],
-  );
-
-  const departments = useMemo(
-    () => Array.from(new Set(roster.map((e) => e.department).filter(Boolean))).sort(),
-    [roster],
-  );
-
-  const counts = useMemo(() => ({
-    ALL: roster.length,
-    ACTIVE: roster.filter((e) => (e.status ?? 'ACTIVE') === 'ACTIVE').length,
-    PENDING: roster.filter((e) => e.status === 'PENDING').length,
-    INACTIVE: roster.filter((e) => e.status === 'INACTIVE').length,
-    REQUESTS: requests.length,
-  }), [roster, requests]);
-  // Like the dashboard and analytics: only active accounts count as at risk.
-  const atRiskCount = summaries.filter((s) => s.status === 'at-risk' && (s.employee.status ?? 'ACTIVE') === 'ACTIVE').length;
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return summaries
-      .filter((s) => {
-        const e = s.employee;
-        const matchSearch = !q
-          || e.fullName.toLowerCase().includes(q)
-          || e.email.toLowerCase().includes(q)
-          // Admin-created accounts may have no department.
-          || (e.department ?? '').toLowerCase().includes(q);
-        const matchDept = dept === 'ALL' || e.department === dept;
-        const matchStatus = statusTab === 'ALL' || statusTab === 'REQUESTS' || (e.status ?? 'ACTIVE') === statusTab;
-        return matchSearch && matchDept && matchStatus;
-      })
-      .sort((a, b) =>
-        sort === 'NAME' ? a.employee.fullName.localeCompare(b.employee.fullName)
-          : sort === 'PROGRESS' ? b.overallPercent - a.overallPercent
-            : sort === 'JOINED' ? b.employee.joinedAt.localeCompare(a.employee.joinedAt)
-              : b.totalOverdue - a.totalOverdue);
-  }, [summaries, search, dept, statusTab, sort]);
-
-  useEffect(() => { setPage(1); }, [search, dept, statusTab, sort]);
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  useEffect(() => { setPage(1); }, [query, dept, statusTab, sort]);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const current = Math.min(page, pages);
-  const visible = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
+  const exportAll = async () => {
+    setExporting(true);
+    setFailure(null);
+    try {
+      const rows: EmployeeRecord[] = [];
+      for (let p = 0; ; p++) {
+        const data = await employeeApi.page({ q: query, tab: statusTab, department: dept, sort, page: p, size: EXPORT_PAGE_SIZE });
+        rows.push(...data.items);
+        if (data.items.length < EXPORT_PAGE_SIZE || rows.length >= data.total) break;
+      }
+      exportCsv(rows.map((e) => summaryOf(e)));
+    } catch (e) {
+      setFailure(e instanceof ApiError ? e.message : 'Could not export the list');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const decide = async (r: EmployeeRecord, action: 'approve' | 'reject') => {
     if (action === 'reject' && !window.confirm(`Reject ${r.fullName}'s request? Their account will be deactivated.`)) return;
@@ -244,7 +249,7 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
               <option value="NAME">Sort: Name A–Z</option>
               <option value="JOINED">Sort: Newest</option>
             </Select>
-            <Button variant="secondary" onClick={() => exportCsv(filtered)} disabled={filtered.length === 0} title="Download the filtered list as CSV">
+            <Button variant="secondary" onClick={exportAll} loading={exporting} disabled={total === 0 || exporting} title="Download the filtered list as CSV">
               <Download size={15} /> Export
             </Button>
           </div>
@@ -276,8 +281,11 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
           </div>
         </div>
 
+        {loadError && (
+          <p role="alert" className="border-b border-border px-5 py-3 text-sm font-semibold text-rose">{loadError}</p>
+        )}
         {statusTab === 'REQUESTS' ? (
-          employees === null ? (
+          pageData === null ? (
             <p className="px-5 py-8 text-center text-sm font-semibold text-text2">Loading…</p>
           ) : requests.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-5 py-14 text-center">
@@ -317,11 +325,11 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
             <div className="hidden grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-4 border-b border-border px-5 py-3 text-[10.5px] font-extrabold uppercase tracking-wider text-text3 md:grid">
               <span>Employee</span><span>Department</span><span>Overall progress</span><span>Learning</span><span>Account</span><span />
             </div>
-            {employees === null ? (
+            {pageData === null ? (
               <p className="px-5 py-8 text-center text-sm font-semibold text-text2">Loading…</p>
             ) : visible.length === 0 ? (
               <p className="px-5 py-14 text-center text-sm font-semibold text-text3">
-                {roster.length === 0 ? 'No employees yet. Add one to get started.' : 'No employees match these filters.'}
+                {counts.ALL === 0 ? 'No employees yet. Add one to get started.' : 'No employees match these filters.'}
               </p>
             ) : (
               <ul>
@@ -332,26 +340,25 @@ export function HREmployeesClient({ initialTab, openAdd = false }: { initialTab?
                 ))}
               </ul>
             )}
-
-            {employees !== null && filtered.length > 0 && (
-              <div className="flex items-center justify-between border-t border-border px-5 py-3">
-                <p className="text-[12px] font-bold text-text3">
-                  Showing {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, filtered.length)} of {filtered.length}
-                </p>
-                {pages > 1 && (
-                  <div className="flex items-center gap-1.5">
-                    <IconButton aria-label="Previous page" className="h-8 w-8" disabled={current === 1} onClick={() => setPage(current - 1)}>
-                      <ChevronLeft size={15} />
-                    </IconButton>
-                    <span className="px-2 text-[12px] font-bold text-text2">{current} / {pages}</span>
-                    <IconButton aria-label="Next page" className="h-8 w-8" disabled={current === pages} onClick={() => setPage(current + 1)}>
-                      <ChevronRight size={15} />
-                    </IconButton>
-                  </div>
-                )}
+          </>
+        )}
+        {pageData !== null && total > 0 && (
+          <div className="flex items-center justify-between border-t border-border px-5 py-3">
+            <p className="text-[12px] font-bold text-text3">
+              Showing {(current - 1) * PAGE_SIZE + 1}–{Math.min(current * PAGE_SIZE, total)} of {total}
+            </p>
+            {pages > 1 && (
+              <div className="flex items-center gap-1.5">
+                <IconButton aria-label="Previous page" className="h-8 w-8" disabled={current === 1} onClick={() => setPage(current - 1)}>
+                  <ChevronLeft size={15} />
+                </IconButton>
+                <span className="px-2 text-[12px] font-bold text-text2">{current} / {pages}</span>
+                <IconButton aria-label="Next page" className="h-8 w-8" disabled={current === pages} onClick={() => setPage(current + 1)}>
+                  <ChevronRight size={15} />
+                </IconButton>
               </div>
             )}
-          </>
+          </div>
         )}
       </Card>
 

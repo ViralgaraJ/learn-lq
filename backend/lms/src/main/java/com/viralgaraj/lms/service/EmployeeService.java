@@ -28,6 +28,14 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.springframework.stereotype.Service;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import java.util.Locale;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -80,6 +88,137 @@ public class EmployeeService {
         // One prefetch for the whole roster: a few queries instead of several per employee.
         ProgressCalculationService.Batch batch = progressCalculationService.prefetch(employees);
         return employees.stream().map(u -> toResponse(u, courses, today, batch)).toList();
+    }
+
+    static final int MAX_PAGE_SIZE = 100;
+
+    /** Roster tabs: ALL and the status tabs leave out access requests, which have their own tab. */
+    public enum EmployeeTab { ALL, ACTIVE, PENDING, INACTIVE, REQUESTS }
+
+    public enum EmployeeSort { OVERDUE, PROGRESS, NAME, JOINED }
+
+    public record EmployeePageQuery(String q, EmployeeTab tab, String department, UUID companyId, EmployeeSort sort) {
+    }
+
+    /**
+     * One page of the caller's roster. Search, tab and department filter in the database. Name and
+     * joined-date sorts page in the database too; the overdue and progress sorts are computed, so
+     * the filtered set is summarised (one prefetch) and only the requested page is returned.
+     */
+    @Transactional(readOnly = true)
+    public EmployeeDtos.EmployeePage page(EmployeePageQuery query, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 0);
+        UUID scope = SecurityUtils.resolveCompanyScope(query.companyId());
+        EmployeeTab tab = query.tab() == null ? EmployeeTab.ALL : query.tab();
+        EmployeeSort sort = query.sort() == null ? EmployeeSort.OVERDUE : query.sort();
+        Specification<User> spec = employeeFilters(query, scope, tab);
+        List<Course> courses = Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc());
+        LocalDate today = LocalDate.now();
+        Map<UUID, ProgressCalculationService.EmployeeSummaryView> summarised = new HashMap<>();
+
+        List<User> pageUsers;
+        long total;
+        ProgressCalculationService.Batch batch;
+        if (sort == EmployeeSort.NAME || sort == EmployeeSort.JOINED) {
+            Sort order = (sort == EmployeeSort.NAME
+                    ? Sort.by(Sort.Order.asc("fullName").ignoreCase())
+                    : Sort.by(Sort.Order.desc("joinedAt").nullsLast(), Sort.Order.asc("fullName").ignoreCase()))
+                    .and(Sort.by("id"));
+            Page<User> result = userRepository.findAll(spec, PageRequest.of(safePage, safeSize, order));
+            pageUsers = result.getContent();
+            total = result.getTotalElements();
+            batch = progressCalculationService.prefetch(pageUsers);
+        } else {
+            List<User> all = userRepository.findAll(spec, Sort.by(Sort.Order.asc("fullName").ignoreCase()).and(Sort.by("id")));
+            batch = progressCalculationService.prefetch(all);
+            for (User u : all) {
+                summarised.put(u.getId(), progressCalculationService.summarize(u, courses, today, batch));
+            }
+            java.util.Comparator<User> metric = sort == EmployeeSort.OVERDUE
+                    ? java.util.Comparator.comparingInt(u -> -summarised.get(u.getId()).totalOverdue())
+                    : java.util.Comparator.comparingInt(u -> -summarised.get(u.getId()).overallPercent());
+            List<User> sorted = new ArrayList<>(all);
+            sorted.sort(metric); // stable: ties keep the A–Z order
+            total = sorted.size();
+            int from = (int) Math.min((long) safePage * safeSize, total);
+            pageUsers = sorted.subList(from, (int) Math.min(from + (long) safeSize, total));
+        }
+        ProgressCalculationService.Batch pageBatch = batch;
+        List<EmployeeResponse> items = pageUsers.stream().map(u -> toResponse(u, courses, today, pageBatch)).toList();
+
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (EmployeeTab t : EmployeeTab.values()) {
+            counts.put(t.name(), 0L);
+        }
+        for (Object[] row : scope == null ? userRepository.countEmployeesByStatusAndApproval()
+                : userRepository.countEmployeesByStatusAndApproval(scope)) {
+            UserStatus status = (UserStatus) row[0];
+            boolean request = (Boolean) row[1];
+            long n = (Long) row[2];
+            if (request) {
+                counts.merge(EmployeeTab.REQUESTS.name(), n, Long::sum);
+            } else {
+                counts.merge(EmployeeTab.ALL.name(), n, Long::sum);
+                counts.merge(status.name(), n, Long::sum);
+            }
+        }
+        List<String> departments = scope == null ? userRepository.employeeDepartmentNames()
+                : userRepository.employeeDepartmentNames(scope);
+        return new EmployeeDtos.EmployeePage(items, safePage, safeSize, total, counts,
+                atRisk(scope, courses, today, summarised), departments);
+    }
+
+    /** Active roster employees with overdue lessons, like the dashboard and analytics; reuses summaries already made. */
+    private long atRisk(UUID scope, List<Course> courses, LocalDate today,
+                        Map<UUID, ProgressCalculationService.EmployeeSummaryView> known) {
+        List<User> active = (scope == null
+                ? userRepository.findByRoleAndStatus(Role.EMPLOYEE, UserStatus.ACTIVE)
+                : userRepository.findByCompany_IdAndRoleAndStatus(scope, Role.EMPLOYEE, UserStatus.ACTIVE))
+                .stream().filter(u -> !u.isAwaitingApproval()).toList();
+        List<User> missing = active.stream().filter(u -> !known.containsKey(u.getId())).toList();
+        if (!missing.isEmpty()) {
+            ProgressCalculationService.Batch batch = progressCalculationService.prefetch(missing);
+            for (User u : missing) {
+                known.put(u.getId(), progressCalculationService.summarize(u, courses, today, batch));
+            }
+        }
+        return active.stream().filter(u -> "at-risk".equals(known.get(u.getId()).status())).count();
+    }
+
+    private static Specification<User> employeeFilters(EmployeePageQuery f, UUID scope, EmployeeTab tab) {
+        return (root, q, cb) -> {
+            List<Predicate> where = new ArrayList<>();
+            where.add(cb.equal(root.get("role"), Role.EMPLOYEE));
+            if (scope != null) {
+                where.add(cb.equal(root.get("company").get("id"), scope));
+            }
+            switch (tab) {
+                case REQUESTS -> where.add(cb.isTrue(root.get("awaitingApproval")));
+                case ALL -> where.add(cb.isFalse(root.get("awaitingApproval")));
+                case ACTIVE, PENDING, INACTIVE -> {
+                    where.add(cb.isFalse(root.get("awaitingApproval")));
+                    where.add(cb.equal(root.get("status"), UserStatus.valueOf(tab.name())));
+                }
+            }
+            Join<User, Department> dept = null;
+            if (f.department() != null && !f.department().isBlank()) {
+                dept = root.join("department", JoinType.LEFT);
+                where.add(cb.equal(dept.get("name"), f.department()));
+            }
+            if (f.q() != null && !f.q().isBlank()) {
+                String like = "%" + f.q().trim().toLowerCase(Locale.ROOT).replace("\\", "\\\\")
+                        .replace("%", "\\%").replace("_", "\\_") + "%";
+                if (dept == null) {
+                    dept = root.join("department", JoinType.LEFT);
+                }
+                where.add(cb.or(
+                        cb.like(cb.lower(root.get("fullName")), like, '\\'),
+                        cb.like(cb.lower(root.get("email")), like, '\\'),
+                        cb.like(cb.lower(dept.get("name")), like, '\\')));
+            }
+            return cb.and(where.toArray(Predicate[]::new));
+        };
     }
 
     @Transactional(readOnly = true)

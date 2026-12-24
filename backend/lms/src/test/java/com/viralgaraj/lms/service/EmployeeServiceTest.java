@@ -106,6 +106,111 @@ class EmployeeServiceTest {
         assertThat(employeeService.list(null)).hasSize(2);
     }
 
+    /** Summaries keyed by name, so a test can say who is overdue or ahead. */
+    private void stubSummaries(java.util.Map<String, EmployeeSummaryView> byName) {
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of());
+        lenient().when(progressCalculationService.summarize(any(), any(), any())).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            EmployeeSummaryView v = byName.get(u.getFullName());
+            return v != null ? new EmployeeSummaryView(u, List.of(), v.overallPercent(), v.totalOverdue(), v.status())
+                    : new EmployeeSummaryView(u, List.of(), 0, 0, "on-pace");
+        });
+    }
+
+    private static EmployeeSummaryView view(int percent, int overdue, String status) {
+        return new EmployeeSummaryView(null, List.of(), percent, overdue, status);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pageSortsByMostOverdueKeepingNameOrderForTiesAndSlices() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        User bob = Fixtures.employee(acme, "Bob");
+        User cara = Fixtures.employee(acme, "Cara");
+        stubSummaries(java.util.Map.of("Bob", view(10, 3, "at-risk"), "Cara", view(20, 3, "at-risk"), "Alice", view(90, 0, "on-pace")));
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Sort.class)))
+                .thenReturn(List.of(alice, bob, cara));
+
+        EmployeeDtos.EmployeePage out = employeeService.page(
+                new EmployeeService.EmployeePageQuery(null, EmployeeService.EmployeeTab.ALL, null, null, EmployeeService.EmployeeSort.OVERDUE), 0, 2);
+
+        assertThat(out.items()).extracting(EmployeeResponse::fullName).containsExactly("Bob", "Cara");
+        assertThat(out.total()).isEqualTo(3);
+        assertThat(out.size()).isEqualTo(2);
+        EmployeeDtos.EmployeePage second = employeeService.page(
+                new EmployeeService.EmployeePageQuery(null, EmployeeService.EmployeeTab.ALL, null, null, EmployeeService.EmployeeSort.OVERDUE), 1, 2);
+        assertThat(second.items()).extracting(EmployeeResponse::fullName).containsExactly("Alice");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pageSortsByProgressHighestFirst() {
+        TestSecurity.asHr(acme.getId());
+        User alice = Fixtures.employee(acme, "Alice");
+        User bob = Fixtures.employee(acme, "Bob");
+        stubSummaries(java.util.Map.of("Alice", view(10, 0, "on-pace"), "Bob", view(80, 0, "on-pace")));
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Sort.class)))
+                .thenReturn(List.of(alice, bob));
+
+        EmployeeDtos.EmployeePage out = employeeService.page(
+                new EmployeeService.EmployeePageQuery(null, null, null, null, EmployeeService.EmployeeSort.PROGRESS), 0, 25);
+
+        assertThat(out.items()).extracting(EmployeeResponse::fullName).containsExactly("Bob", "Alice");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pageByNamePagesInTheDatabaseAndCapsTheSize() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User alice = Fixtures.employee(acme, "Alice");
+        org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> pageable =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), pageable.capture()))
+                .thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(alice), inv.getArgument(1), 141));
+
+        EmployeeDtos.EmployeePage out = employeeService.page(
+                new EmployeeService.EmployeePageQuery(null, null, null, null, EmployeeService.EmployeeSort.NAME), 0, 500);
+
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(100);
+        assertThat(pageable.getValue().getPageNumber()).isZero();
+        assertThat(pageable.getValue().getSort().getOrderFor("fullName")).isNotNull();
+        assertThat(out.total()).isEqualTo(141);
+        assertThat(out.items()).extracting(EmployeeResponse::fullName).containsExactly("Alice");
+        verify(userRepository, never()).findAll(any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Sort.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pageCountsTabsAndAtRiskForTheCallersOwnCompanyOnly() {
+        TestSecurity.asHr(acme.getId());
+        User late = Fixtures.employee(acme, "Late");
+        User fine = Fixtures.employee(acme, "Fine");
+        User requester = Fixtures.employee(acme, "Requester");
+        requester.setAwaitingApproval(true);
+        stubSummaries(java.util.Map.of("Late", view(5, 4, "at-risk"), "Requester", view(0, 9, "at-risk")));
+        when(userRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenAnswer(inv -> new org.springframework.data.domain.PageImpl<>(List.of(), inv.getArgument(1), 0));
+        when(userRepository.countEmployeesByStatusAndApproval(acme.getId())).thenReturn(List.of(
+                new Object[]{UserStatus.ACTIVE, false, 7L}, new Object[]{UserStatus.PENDING, false, 2L},
+                new Object[]{UserStatus.INACTIVE, false, 1L}, new Object[]{UserStatus.PENDING, true, 3L}));
+        when(userRepository.employeeDepartmentNames(acme.getId())).thenReturn(List.of("Ops", "Sales"));
+        when(userRepository.findByCompany_IdAndRoleAndStatus(acme.getId(), Role.EMPLOYEE, UserStatus.ACTIVE))
+                .thenReturn(List.of(late, fine, requester));
+
+        // An HR user can't widen the scope by naming another company.
+        EmployeeDtos.EmployeePage out = employeeService.page(
+                new EmployeeService.EmployeePageQuery(null, null, null, beta.getId(), EmployeeService.EmployeeSort.NAME), 0, 25);
+
+        assertThat(out.counts()).containsEntry("ALL", 10L).containsEntry("ACTIVE", 7L).containsEntry("PENDING", 2L)
+                .containsEntry("INACTIVE", 1L).containsEntry("REQUESTS", 3L);
+        assertThat(out.atRisk()).isEqualTo(1);
+        assertThat(out.departments()).containsExactly("Ops", "Sales");
+        verify(userRepository, never()).countEmployeesByStatusAndApproval(beta.getId());
+    }
+
     @Test
     void getBlocksCrossCompanyAccess() {
         TestSecurity.asHr(acme.getId());
