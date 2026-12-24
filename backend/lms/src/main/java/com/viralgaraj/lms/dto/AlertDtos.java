@@ -9,6 +9,7 @@ public final class AlertDtos {
     /**
      * The most urgent alerts, capped for large companies, with totals for all of them.
      * {@code items} is at most the requested limit; the counts cover every alert.
+     * {@code overdue} counts overdue lessons (each alert's {@code overdueInSeries}), not alerts.
      */
     public record AlertPage(java.util.List<AlertResponse> items, int total, int overdue, int dueSoon) {
     }
@@ -51,6 +52,11 @@ public final class AlertDtos {
             int sectionPosition,
             String sectionTitle,
             /** Days until the deadline; negative means that many days overdue. */
-            int daysUntilDeadline) {
+            int daysUntilDeadline,
+            /**
+             * Lessons of this series that are overdue, this one included (0 for a due-soon alert).
+             * The same count analytics uses, so every page shows the same total.
+             */
+            int overdueInSeries) {
     }
 }

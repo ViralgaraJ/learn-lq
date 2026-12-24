@@ -75,7 +75,7 @@ test.describe('Lesson flow', () => {
 
     await login(page, email);
     await page.goto(`/dashboard/employee/series/${AI}`);
-    await expect(page.getByText('Section 1 of', { exact: false })).toBeVisible();
+    await expect(page.getByText('Lesson 1 of', { exact: false })).toBeVisible();
 
     // The quiz stays locked until the video is watched.
     await expect(page.getByText('Finish the video to unlock this lesson')).toBeVisible();
@@ -92,7 +92,7 @@ test.describe('Lesson flow', () => {
     await page.getByRole('button', { name: 'Submit answers' }).click();
     await expect(page.getByText('Passed!')).toBeVisible();
     await expect(page.getByText(/Up next · starting in \ds/)).toBeVisible();
-    await expect(page.getByText('Section 2 of', { exact: false })).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText('Lesson 2 of', { exact: false })).toBeVisible({ timeout: 10_000 });
     await expect.poll(() => isPlaying(page), { timeout: 20_000 }).toBe(true);
 
     // Lesson 2: video end → its quiz; pass → "Play now" skips the countdown into lesson 3.
@@ -102,7 +102,7 @@ test.describe('Lesson flow', () => {
     await page.getByRole('button', { name: 'Submit answers' }).click();
     await expect(page.getByText('Passed!')).toBeVisible();
     await page.getByRole('button', { name: 'Play now' }).click();
-    await expect(page.getByText('Section 3 of', { exact: false })).toBeVisible();
+    await expect(page.getByText('Lesson 3 of', { exact: false })).toBeVisible();
     await expect.poll(() => isPlaying(page), { timeout: 20_000 }).toBe(true);
   });
 
@@ -110,7 +110,7 @@ test.describe('Lesson flow', () => {
     // Picks up at lesson 3 (no quiz), which EMP-15 left the employee on.
     await login(page, email);
     await page.goto(`/dashboard/employee/series/${AI}`);
-    await expect(page.getByText('Section 3 of', { exact: false })).toBeVisible();
+    await expect(page.getByText('Lesson 3 of', { exact: false })).toBeVisible();
     await watchToEnd(page);
 
     await expect(page.getByText(/Up next · starting in \ds/)).toBeVisible({ timeout: 20_000 });
@@ -118,7 +118,7 @@ test.describe('Lesson flow', () => {
     await expect(page.getByText(/Up next/)).toBeHidden();
     // Still on lesson 3 well after the countdown would have run out.
     await page.waitForTimeout(7_000);
-    await expect(page.getByText('Section 3 of', { exact: false })).toBeVisible();
+    await expect(page.getByText('Lesson 3 of', { exact: false })).toBeVisible();
     // Lesson 4 is open in the list, ready when they want it.
     await expect(page.locator('aside ul li button').nth(3)).toBeEnabled();
   });

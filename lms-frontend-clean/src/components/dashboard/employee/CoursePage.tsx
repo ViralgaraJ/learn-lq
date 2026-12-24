@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock, Play, X } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing } from '@/components/ui';
+import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing, type BadgeTone } from '@/components/ui';
 import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import type { Course } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
@@ -275,7 +275,7 @@ function UpNextCard({ section, onStart, onCancel }: { section: EView; onStart: (
     <Card accent glow padding="md" className="flex flex-col gap-3 pl-6 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
         <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-text3">Up next · starting in {secondsLeft}s</div>
-        <div className="truncate font-display text-[15px] font-extrabold text-text">Section {section.id}: {section.title}</div>
+        <div className="truncate font-display text-[15px] font-extrabold text-text">Lesson {section.id}: {section.title}</div>
       </div>
       <div className="flex flex-shrink-0 gap-2">
         <Button onClick={onStart}><Play size={14} /> Play now</Button>
@@ -335,8 +335,8 @@ function ActiveSectionCard({ section, totalSections }: { section: EView; totalSe
     <Card accent padding="md" className="flex flex-col gap-3 pl-6 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <div className="mb-2 flex items-center gap-2">
-          <Badge tone="cyan">Section {section.id} of {totalSections}</Badge>
-          <span className="flex items-center gap-1 text-[12px] font-semibold text-text3"><Clock size={11} /> {section.duration}</span>
+          <Badge tone="cyan">Lesson {section.id} of {totalSections}</Badge>
+          {section.duration && <span className="flex items-center gap-1 text-[12px] font-semibold text-text3"><Clock size={11} /> {section.duration}</span>}
         </div>
         <h2 className="font-display text-xl font-extrabold tracking-tight text-text">{section.title}</h2>
       </div>
@@ -367,12 +367,12 @@ function PresenterStrip({ presenters, course }: { presenters: Presenter[]; cours
         <Avatar name="TBA" size="md" tone="violet" />
         <div>
           <div className="font-display text-base font-extrabold tracking-tight text-text">Trainer to be announced</div>
-          <div className="mt-0.5 text-[12px] font-semibold text-text3">{course.level} · {course.totalDuration} total</div>
+          <div className="mt-0.5 text-[12px] font-semibold text-text3">{course.level}{course.totalDuration ? ` · ${course.totalDuration} total` : ''}</div>
         </div>
       </Card>
     );
   }
-  const meta = `${presenters.length > 1 ? 'Co-Instructors' : 'Lead Instructor'} · ${course.level} · ${course.totalDuration} total`;
+  const meta = `${presenters.length > 1 ? 'Co-Instructors' : 'Lead Instructor'} · ${course.level}${course.totalDuration ? ` · ${course.totalDuration} total` : ''}`;
   return (
     <div className="space-y-2.5">
       {presenters.map((presenter, idx) => (
@@ -405,7 +405,7 @@ function SectionsRail({ sections, activeId, onSelect, schedule, start }: {
   return (
     <aside className="flex w-full flex-col lg:w-[300px] lg:min-w-[300px]">
       <div className="mb-3.5 flex items-center justify-between">
-        <h3 className="font-display text-[17px] font-extrabold text-text">Sub-topics</h3>
+        <h3 className="font-display text-[17px] font-extrabold text-text">Lessons</h3>
         <Badge tone="cyan">{sections.length} lessons</Badge>
       </div>
       <ul className="space-y-2.5">
@@ -421,7 +421,7 @@ function SectionsRail({ sections, activeId, onSelect, schedule, start }: {
           <span>Releases {schedule.videosPerRelease} lesson{schedule.videosPerRelease !== 1 ? 's' : ''} every {schedule.releaseIntervalDays}d</span>
         </div>
         <div className="text-text3">
-          {start ? `Starts on ${formatLongDate(parseDate(start))}` : 'Opens when you finish the previous series'}
+          {seriesStartLine(start)}
         </div>
         {lockedCount > 0 && (
           <div className="flex items-center gap-2 text-text3"><Lock size={11} className="flex-shrink-0" /><span>{lockedCount} locked</span></div>
@@ -455,7 +455,7 @@ function SectionRow({ section, isActive, onClick }: { section: EView; isActive: 
       <div className="min-w-0 flex-1">
         <div className={cn('mb-1.5 text-[13px] font-bold leading-snug', isActive ? 'text-cyan' : 'text-text2')}>{section.title}</div>
         <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-text3">
-          <span className="flex items-center gap-1"><Clock size={11} /> {section.duration}</span>
+          {section.duration && <span className="flex items-center gap-1"><Clock size={11} /> {section.duration}</span>}
           <RowBadge section={section} />
         </div>
       </div>
@@ -463,13 +463,26 @@ function SectionRow({ section, isActive, onClick }: { section: EView; isActive: 
   );
 }
 
+/** The lesson row's badge. A locked lesson says Locked even when it has a quiz (E4). */
+export function rowBadge(section: Pick<EView, 'done' | 'effective'> & { quiz?: unknown }): { tone: BadgeTone; label: string } {
+  if (section.done) return { tone: 'teal', label: 'Done' };
+  if (section.effective === 'quiz-required') return { tone: 'amber', label: 'Quiz' };
+  if (section.effective === 'overdue') return { tone: 'rose', label: 'Overdue' };
+  if (section.effective === 'active') return { tone: 'cyan', label: 'Active' };
+  return { tone: 'neutral', label: section.quiz ? 'Locked · Quiz' : 'Locked' };
+}
+
 function RowBadge({ section }: { section: EView }) {
-  if (section.done) return <Badge tone="teal">Done</Badge>;
-  if (section.effective === 'quiz-required') return <Badge tone="amber">Quiz</Badge>;
-  if (section.effective === 'overdue') return <Badge tone="rose">Overdue</Badge>;
-  if (section.effective === 'active') return <Badge tone="cyan">Active</Badge>;
-  if (section.quiz) return <Badge tone="violet">Quiz</Badge>;
-  return <Badge tone="neutral">Locked</Badge>;
+  const { tone, label } = rowBadge(section);
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
+/** "Starts on …" for a series start still ahead, "Started on …" once it has passed (E8). */
+export function seriesStartLine(start: string | null | undefined, now: Date = new Date()): string {
+  if (!start) return 'Opens when you finish the previous series';
+  const day = parseDate(start);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return `${day.getTime() > today.getTime() ? 'Starts' : 'Started'} on ${formatLongDate(day)}`;
 }
 
 function formatLongDate(date: Date): string {

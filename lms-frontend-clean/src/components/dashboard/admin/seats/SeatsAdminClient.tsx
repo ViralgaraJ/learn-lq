@@ -10,7 +10,7 @@ import { seatTone } from '@/components/dashboard/hr/EmployeeSeats';
 import {
   ApiError, refreshSeats, seatApi, type SeatOverview, type SeatRequest, type SeatUsage,
 } from '@/lib/services';
-import { cn, formatDate, formatRelativeTime } from '@/lib/utils';
+import { cn, formatDate, formatDateTime, formatRelativeTime } from '@/lib/utils';
 import { CompanySeatsDrawer } from './CompanySeatsDrawer';
 import { PackagesCard } from './PackagesCard';
 
@@ -248,7 +248,7 @@ function PendingRequest({ request: r, onDone }: { request: SeatRequest; onDone: 
             {r.requestedByName} asked for <span className="text-gold">{r.packageName} (+{r.seats} employees)</span>
             {r.priceLabel ? ` · ${r.priceLabel}` : ''}
           </p>
-          <p className="text-[11.5px] font-semibold text-text3" title={new Date(r.createdAt).toLocaleString()}>{formatRelativeTime(r.createdAt)}</p>
+          <p className="text-[11.5px] font-semibold text-text3" title={formatDateTime(r.createdAt)}>{formatRelativeTime(r.createdAt)}</p>
           {r.note && <p className="mt-2 whitespace-pre-line rounded-cin border border-border bg-cyan-dimmer px-3 py-2 text-[12.5px] font-medium text-text2">{r.note}</p>}
         </div>
         {u && (

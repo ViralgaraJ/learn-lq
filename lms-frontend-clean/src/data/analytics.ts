@@ -16,7 +16,22 @@ export interface OrgKpi {
   notActive?: number;
 }
 
-export interface CourseCompletionRow { slug: string; title: string; shortLabel: string; avg: number; }
+export interface CourseCompletionRow {
+  slug: string; title: string; shortLabel: string; avg: number;
+  /** Active employees the series has opened for; 0 = nobody can start it yet (older servers leave it out). */
+  open?: number;
+}
+
+/** Whether anyone can work on the series yet. A series nobody has open is never "behind" (H2). */
+export function isSeriesOpen(row: Pick<CourseCompletionRow, 'open'> | undefined): boolean {
+  return row?.open === undefined || row.open > 0;
+}
+
+/** The open series with the lowest average completion under {@code threshold}%, for HR's "needs attention". */
+export function weakestOpenSeries<T extends CourseCompletionRow>(rows: readonly T[], threshold = 50): T | null {
+  const open = rows.filter(isSeriesOpen).sort((a, b) => a.avg - b.avg);
+  return open.length > 0 && open[0].avg < threshold ? open[0] : null;
+}
 export interface FunnelRow { slug: string; title: string; shortLabel: string; completed: number; inProgress: number; notStarted: number; }
 export interface StatusSlice { key: 'on-pace' | 'at-risk' | 'completed-all'; name: string; value: number; }
 export interface DeptRow { department: string; avg: number; atRisk: number; headcount: number; }

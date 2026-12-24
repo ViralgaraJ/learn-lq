@@ -6,7 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { AlarmClock, Bell, Check, CheckCheck, Clock, Megaphone, RefreshCw } from 'lucide-react';
 
 import {
-  NOTIF_READ_CHANGED_EVENT, notifReadStorageKey, readNotifReadSet, relativeFromDate, updatedSinceRead, writeNotifReadSet,
+  NOTIF_READ_CHANGED_EVENT, markAllMarker, notifReadStorageKey, readNotifReadSet, relativeFromDate, updatedSinceRead, writeNotifReadSet,
   type Broadcast, type DeadlineAlert,
 } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
@@ -51,6 +51,8 @@ function alertMeta(days: number): string {
  * Header bell: shows a live unread count and opens a compact feed (deadline alerts
  * and announcements) instead of navigating away. The full page stays one click away.
  */
+const isDigest = (i: { id: string }) => i.id.startsWith('digest-');
+
 export function NotificationBell({ role, email }: { role: UserRole; email?: string | null }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -166,24 +168,32 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   // shows, so the badge clears. Re-runs when a refresh brings in new items while
   // the user is still on that page.
   const onNotificationsPage = pathname === `${base}/notifications`;
+  // HR's Notifications page tracks each deadline alert as read or unread; the bell's
+  // digest follows it instead of being cleared just because the page was opened.
+  const pageOwnsDigests = role === 'HR';
   useEffect(() => {
     if (!onNotificationsPage || !items) return;
     const current = readNotifReadSet(storageKey);
-    const unseen = items.filter((i) => !current.has(i.id) && !i.serverRead);
+    // HR's deadline digests are read on the page itself, alert by alert (H3).
+    const unseen = items.filter((i) => !current.has(i.id) && !i.serverRead && !(pageOwnsDigests && isDigest(i)));
     if (unseen.length === 0) return;
     unseen.forEach((i) => current.add(i.id));
     setRead(current);
     writeNotifReadSet(storageKey, current);
-  }, [onNotificationsPage, items, storageKey]);
+  }, [onNotificationsPage, items, storageKey, pageOwnsDigests]);
 
   const visible = useMemo(() => (items ?? []).slice(0, MAX_ITEMS), [items]);
   const isRead = useCallback((i: FeedItem) => read.has(i.id) || !!i.serverRead, [read]);
   const unread = useMemo(() => (items ?? []).filter((i) => !isRead(i)).length, [items, isRead]);
   const total = items?.length ?? 0;
 
-  const markRead = (ids: string[]) => {
+  const markRead = (ids: string[], { all = false } = {}) => {
     const next = new Set(read);
     ids.forEach((id) => next.add(id));
+    // "Mark all read" also marks the alerts behind each digest read on the page.
+    if (all && pageOwnsDigests) {
+      (items ?? []).filter((i) => ids.includes(i.id) && isDigest(i)).forEach((i) => next.add(markAllMarker(i.id)));
+    }
     setRead(next);
     writeNotifReadSet(storageKey, next);
     // Announcements are also recorded on the server: HR sees who has read them, and they
@@ -195,7 +205,8 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
   };
 
   const openItem = (item: FeedItem) => {
-    markRead([item.id]);
+    // A digest is read once its alerts are read on the page, not by opening the list.
+    if (!(pageOwnsDigests && isDigest(item))) markRead([item.id]);
     setOpen(false);
     router.push(item.href);
   };
@@ -245,7 +256,7 @@ export function NotificationBell({ role, email }: { role: UserRole; email?: stri
             <button
               type="button"
               disabled={unread === 0}
-              onClick={() => markRead((items ?? []).map((i) => i.id))}
+              onClick={() => markRead((items ?? []).map((i) => i.id), { all: true })}
               className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-bold text-cyan transition-colors hover:bg-cyan-dimmer disabled:cursor-not-allowed disabled:text-text3 disabled:hover:bg-transparent"
             >
               <CheckCheck size={13} /> Mark all read

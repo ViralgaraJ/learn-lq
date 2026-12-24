@@ -6,6 +6,7 @@ import { AlertCircle, Copy, Download, ShieldCheck, ShieldAlert } from 'lucide-re
 import { Button, Card, Field, Input, PasswordInput } from '@/components/ui';
 import { accountApi } from '@/lib/services/account';
 import { ApiError } from '@/lib/services/http';
+import { formatDate } from '@/lib/utils';
 
 type Status = { enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number };
 
@@ -75,7 +76,7 @@ export function TwoFactorCard() {
         <div className="space-y-1 text-[13px] font-medium text-text2">
           <p>
             <span className="font-bold text-teal">On</span>
-            {status.enabledAt && <> since {new Date(status.enabledAt).toLocaleDateString()}</>}. A code from your authenticator
+            {status.enabledAt && <> since {formatDate(status.enabledAt)}</>}. A code from your authenticator
             app is needed at every sign-in.
           </p>
           <p className={status.recoveryCodesLeft <= 2 ? 'font-bold text-amber' : ''}>

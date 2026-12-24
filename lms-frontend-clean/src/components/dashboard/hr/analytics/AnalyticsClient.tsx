@@ -399,7 +399,7 @@ export function AnalyticsClient({
                     {status.map((s) => <Cell key={s.key} fill={SEMANTIC[s.key]} />)}
                   </Pie>
                   <Tooltip content={<ChartTooltip />} />
-                  <Legend wrapperStyle={{ fontSize: 11, color: 'rgba(170,200,230,0.66)' }} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: 'rgba(185,210,236,0.80)' }} />
                 </PieChart>
               </ChartCard>
 
@@ -424,7 +424,7 @@ export function AnalyticsClient({
                   <YAxis allowDecimals={false} tick={tick} axisLine={false} tickLine={false} />
                   <Tooltip cursor={{ fill: 'rgba(56,182,255,0.06)' }}
                     content={<ChartTooltip labelFormatter={(l) => funnel.find((f) => f.shortLabel === l)?.title ?? l} />} />
-                  <Legend wrapperStyle={{ fontSize: 11, color: 'rgba(170,200,230,0.66)' }} />
+                  <Legend wrapperStyle={{ fontSize: 11, color: 'rgba(185,210,236,0.80)' }} />
                   <Bar dataKey="completed" stackId="a" name="Completed" fill={SEMANTIC.completed} />
                   <Bar dataKey="inProgress" stackId="a" name="In progress" fill={SEMANTIC.inProgress} />
                   <Bar dataKey="notStarted" stackId="a" name="Not started" fill={SEMANTIC.notStarted} radius={[6, 6, 0, 0]} />

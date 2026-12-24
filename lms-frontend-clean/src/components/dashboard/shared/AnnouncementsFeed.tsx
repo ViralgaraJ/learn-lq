@@ -6,6 +6,7 @@ import { Megaphone } from 'lucide-react';
 import { Badge, Card } from '@/components/ui';
 import { relativeFromDate, updatedSinceRead, type Broadcast } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
+import { formatDateTime } from '@/lib/utils';
 
 /** Announcements shown at once. */
 const SHOWN = 5;
@@ -54,7 +55,7 @@ export function AnnouncementsFeed({ refreshKey }: { refreshKey?: number } = {}) 
                 <span className="shrink-0 text-right text-[11.5px] font-semibold text-text3">
                   {relativeFromDate(b.sentAt)}
                   {b.editedAt && (
-                    <span className="block" title={new Date(b.editedAt).toLocaleString()}>
+                    <span className="block" title={formatDateTime(b.editedAt)}>
                       Edited {relativeFromDate(b.editedAt)}
                     </span>
                   )}

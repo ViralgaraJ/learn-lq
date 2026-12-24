@@ -263,6 +263,8 @@ function CourseDrawer({ course, onClose, onDone }: {
 
   const gaps = readiness(course);
   const started = course.employees > 0;
+  // Deleting is refused while anyone (deactivated people too) has progress, not just active starters.
+  const locked = started || !!course.hasLearnerData;
   const rate = course.employees ? Math.round((course.completed / course.employees) * 100) : 0;
 
   const run = async (kind: 'publish' | 'delete', task: () => Promise<string>) => {
@@ -385,11 +387,11 @@ function CourseDrawer({ course, onClose, onDone }: {
         <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.05] p-4">
           <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete series</h3>
           <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
-            {started
-              ? `${plural(course.employees, 'employee')} already started this series, so it can’t be deleted. Unpublish it to hide it without losing their progress.`
+            {locked
+              ? `${started ? `${plural(course.employees, 'employee')} already started this series` : 'People have progress in this series'}, so it can’t be deleted. Unpublish it to hide it without losing their progress.`
               : 'Permanently removes the series with its lessons, uploaded videos and quizzes. This can’t be undone.'}
           </p>
-          {!started && (confirmDelete ? (
+          {!locked && (confirmDelete ? (
             <div className="mt-3 flex items-center gap-2">
               <Button size="sm" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onClick={remove}>
                 <Trash2 size={14} /> Yes, delete permanently

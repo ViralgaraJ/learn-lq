@@ -7,13 +7,15 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import { Avatar, Badge, Card, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
+import { Avatar, Badge, Card, CompanyLogo, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
 import type { OrgKpi } from '@/data/analytics';
-import { cn } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
+import { businessDateLabel, greeting } from '@/lib/businessTime';
 
 export interface CompanyRow {
   id: string;
   name: string;
+  logoUrl?: string | null;
   domain: string | null;
   active: boolean;
   createdAt: string;
@@ -55,10 +57,6 @@ interface Props {
 const ROLE_TONE: Record<UserRow['role'], BadgeTone> = { ADMIN: 'violet', HR: 'cyan', EMPLOYEE: 'teal' };
 const STATUS_TONE: Record<UserRow['status'], BadgeTone> = { ACTIVE: 'teal', PENDING: 'amber', INACTIVE: 'neutral' };
 
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 function ago(iso?: string | null): string {
   if (!iso) return 'Never';
@@ -67,7 +65,7 @@ function ago(iso?: string | null): string {
   const hrs = Math.round(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
   const days = Math.round(hrs / 24);
-  return days < 30 ? `${days}d ago` : new Date(iso).toLocaleDateString();
+  return days < 30 ? `${days}d ago` : formatDate(iso);
 }
 
 function plural(n: number, word: string): string {
@@ -134,7 +132,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
   if (org.atRisk > 0) attention.push({
     key: 'risk', icon: AlertOctagon, tone: 'rose',
     title: `${plural(org.atRisk, 'employee')} at risk`,
-    detail: `${plural(org.overdueSections, 'overdue section')} across all companies.`,
+    detail: `${plural(org.overdueSections, 'overdue lesson')} across all companies.`,
     href: '/dashboard/admin/analytics?focus=at-risk', cta: 'Investigate',
   });
   if (invited > 0) attention.push({
@@ -150,7 +148,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
     href: '/dashboard/admin/companies?filter=inactive', cta: 'Manage',
   });
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = businessDateLabel();
 
   return (
     <div className="space-y-6 py-1">
@@ -240,7 +238,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
                 {[...companies].sort((a, b) => b.employees - a.employees).map((c, i, arr) => (
                   <li key={c.id} className={cn('flex items-center gap-4 px-5 py-3.5', i < arr.length - 1 && 'border-b border-border')}>
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={c.name} size="sm" tone="violet" />
+                      <CompanyLogo name={c.name} url={c.logoUrl} size={32} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-[13.5px] font-bold text-text">{c.name}</span>
@@ -248,7 +246,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
                         </div>
                         <div className="truncate text-[11.5px] font-semibold text-text3">
                           {plural(c.employees, 'employee')}{c.domain ? ` · ${c.domain}` : ''}
-                          {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue section')}` : ''}
+                          {c.overdueSections > 0 ? ` · ${plural(c.overdueSections, 'overdue lesson')}` : ''}
                         </div>
                       </div>
                     </div>

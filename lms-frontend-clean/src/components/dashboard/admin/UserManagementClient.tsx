@@ -245,7 +245,8 @@ export function UserManagementClient({ initialFilter }: { initialFilter?: 'REQUE
         {/* Toolbar */}
         <div className="space-y-3 border-b border-border px-5 py-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
-            <div className="flex-1">
+            {/* A minimum width so, on narrower screens, the filters wrap below instead of squeezing the search. */}
+            <div className="flex-1 lg:min-w-[300px] lg:basis-[300px]">
               <Input icon={Search} placeholder="Search name, email, department or company…" value={search}
                 onChange={(e) => setSearch(e.target.value)} aria-label="Search users" />
             </div>

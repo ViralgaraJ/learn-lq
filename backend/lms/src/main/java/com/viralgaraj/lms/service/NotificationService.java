@@ -113,7 +113,7 @@ public class NotificationService {
         Map<UUID, Integer> seen = counts(ids.isEmpty() ? List.of() : broadcastRepository.seenCounts(ids));
         Map<UUID, Integer> revisions = counts(ids.isEmpty() ? List.of() : revisionRepository.countByBroadcast(ids));
         Map<UUID, Instant> read = readTimes(SecurityUtils.currentPrincipal().userId());
-        return broadcasts.stream().map(b -> toResponse(b, reach(b.getAudience(), companyIdOf(b)),
+        return broadcasts.stream().map(b -> toResponse(b, recipients(b),
                 seen.getOrDefault(b.getId(), 0), revisions.getOrDefault(b.getId(), 0),
                 read.get(b.getId()), canManage(b))).toList();
     }
@@ -218,6 +218,14 @@ public class NotificationService {
         return b.getCompany() != null ? b.getCompany().getId() : null;
     }
 
+    /**
+     * How many people {@code b} was sent to: the number fixed at send time, so people added
+     * later don't change "Seen: X of N". Older announcements without one use today's audience.
+     */
+    private int recipients(Broadcast b) {
+        return b.getRecipientCount() != null ? b.getRecipientCount() : reach(b.getAudience(), companyIdOf(b));
+    }
+
     /** Active accounts a broadcast to {@code audience} would reach (one company, or everyone when null). */
     @Transactional(readOnly = true)
     public int reach(Audience audience, UUID companyId) {
@@ -257,7 +265,7 @@ public class NotificationService {
         String newTitle = title.trim();
         String newMessage = message.trim();
         if (newTitle.equals(broadcast.getTitle()) && newMessage.equals(broadcast.getMessage())) {
-            return toResponse(broadcast, reach(broadcast.getAudience(), companyIdOf(broadcast)));
+            return toResponse(broadcast, recipients(broadcast));
         }
         User editor = actor();
         Instant now = Instant.now();
@@ -273,7 +281,7 @@ public class NotificationService {
         broadcast.setUpdatedBy(editor);
         auditService.record(AuditAction.BROADCAST_EDITED, new AuditService.Target("BROADCAST", broadcast.getId(), newTitle),
                 "Edited the announcement \"" + newTitle + "\"", details);
-        return toResponse(broadcast, reach(broadcast.getAudience(), companyIdOf(broadcast)));
+        return toResponse(broadcast, recipients(broadcast));
     }
 
     /** Hides an announcement from its readers. It stays in HR / admin views and the log. */
@@ -360,10 +368,11 @@ public class NotificationService {
         if (sentById != null) {
             userRepository.findById(sentById).ifPresent(broadcast::setSentBy);
         }
+        int reach = reach(broadcast.getAudience(), companyIdOf(broadcast));
+        broadcast.setRecipientCount(reach);
         Broadcast saved = broadcastRepository.save(broadcast);
-        int reach = reach(saved.getAudience(), companyIdOf(saved));
         auditService.record(AuditAction.BROADCAST_SENT, new AuditService.Target("BROADCAST", saved.getId(), saved.getTitle()),
-                "Sent the announcement \"" + saved.getTitle() + "\" to " + reach + " people"
+                "Sent the announcement \"" + saved.getTitle() + "\" to " + reach + (reach == 1 ? " person" : " people")
                         + (sendEmail ? " (also by email)" : ""),
                 AuditService.Details.create()
                         .change("Audience", null, audienceLabel(saved.getAudience()))

@@ -34,7 +34,11 @@ public final class AnalyticsDtos {
             int overdueSections) {
     }
 
-    public record CourseAvgRow(String slug, String title, String shortLabel, int avg) {
+    /**
+     * {@code open}: active employees for whom the series has opened (not still waiting on the
+     * series before it or on their start date). A series open to nobody can't be "behind" (H2).
+     */
+    public record CourseAvgRow(String slug, String title, String shortLabel, int avg, int open) {
     }
 
     public record FunnelRow(String slug, String title, String shortLabel, int completed, int inProgress, int notStarted) {

@@ -113,9 +113,9 @@ export function CompanyDepartments({ companyId, companyName }: { companyId: stri
       : deleting.moveTo === '' ? { unassign: true }
       : { moveTo: deleting.moveTo };
     const target = rows?.find((r) => r.id === deleting.moveTo)?.name;
-    const done = d.members === 0 ? `${d.name} was deleted.`
-      : target ? `${d.name} was deleted; ${plural(d.members, 'person')} moved to ${target}.`
-      : `${d.name} was deleted; ${plural(d.members, 'person')} left without a department.`;
+    const done = d.members === 0 ? `${d.name} was removed from ${companyName}.`
+      : target ? `${d.name} was removed from ${companyName}; ${plural(d.members, 'person')} moved to ${target}.`
+      : `${d.name} was removed from ${companyName}; ${plural(d.members, 'person')} left without a department.`;
     if (await run(d.id, () => departmentAdminApi.remove(d.id, opts), done)) {
       setDeleting(null);
     }
@@ -178,7 +178,7 @@ export function CompanyDepartments({ companyId, companyName }: { companyId: stri
                         onClick={() => { setDeleting(null); setError(null); setEditing({ id: d.id, name: d.name }); }}>
                         <Pencil size={14} />
                       </IconButton>
-                      <IconButton aria-label={`Delete ${d.name}`} disabled={busy !== null}
+                      <IconButton aria-label={`Remove ${d.name} from ${companyName}`} disabled={busy !== null}
                         onClick={() => { setEditing(null); setError(null); setDeleting({ id: d.id, moveTo: others[0]?.id ?? '' }); }}>
                         <Trash2 size={14} />
                       </IconButton>
@@ -189,7 +189,7 @@ export function CompanyDepartments({ companyId, companyName }: { companyId: stri
                 {isDeleting && (
                   <div className="mt-3 space-y-2.5 rounded-cin-lg border border-rose/30 bg-rose/[0.05] p-3">
                     {d.members === 0 ? (
-                      <p className="text-[12.5px] font-medium text-text2">Delete {d.name}? Nobody is assigned to it.</p>
+                      <p className="text-[12.5px] font-medium text-text2">Remove {d.name} from {companyName}? Nobody is assigned to it.</p>
                     ) : (
                       <>
                         <p className="text-[12.5px] font-medium text-text2">
@@ -204,7 +204,7 @@ export function CompanyDepartments({ companyId, companyName }: { companyId: stri
                     )}
                     <div className="flex gap-2">
                       <Button size="sm" variant="danger" loading={busy === d.id} disabled={busy !== null} onClick={() => remove(d)}>
-                        <Trash2 size={13} /> Delete department
+                        <Trash2 size={13} /> Remove from company
                       </Button>
                       <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setDeleting(null)}>Cancel</Button>
                     </div>

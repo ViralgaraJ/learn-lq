@@ -12,7 +12,7 @@ import { serverGet, serverGetOrNull } from '@/lib/server/api';
 export const metadata: Metadata = { title: 'Admin Dashboard' };
 export const dynamic = 'force-dynamic';
 
-interface CompanyApiRow { id: string; name: string; domain?: string | null; active: boolean; createdAt: string }
+interface CompanyApiRow { id: string; name: string; domain?: string | null; logoUrl?: string | null; active: boolean; createdAt: string }
 
 export default async function AdminDashboardPage() {
   const [org, companies, users, courses, presenters, quizzes] = await Promise.all([
@@ -32,6 +32,7 @@ export default async function AdminDashboardPage() {
       return {
         id: c.id,
         name: c.name,
+        logoUrl: c.logoUrl ?? null,
         domain: c.domain ?? null,
         active: c.active,
         createdAt: c.createdAt,

@@ -49,7 +49,7 @@ export interface CourseAdminRow {
   presenters: number;
   /** Presenter slugs assigned to the course. */
   presenterIds: string[];
-  /** Employees who started the course. */
+  /** Active employees who started the course: watched any part of any lesson (same as Analytics). */
   employees: number;
   /** Employees who completed every lesson. */
   completed: number;
@@ -57,6 +57,8 @@ export interface CourseAdminRow {
   videosPerRelease: number;
   releaseIntervalDays: number;
   updatedAt: string;
+  /** Anyone, deactivated included, has progress in it: it can't be deleted, only unpublished. */
+  hasLearnerData?: boolean;
 }
 
 /** One company, from one course's point of view — the reverse of CourseAssignmentRow. */

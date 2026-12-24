@@ -18,6 +18,9 @@ interface QuizPanelProps {
   onPassed: () => void;
 }
 
+/** A multi-answer question gets "(select all)" unless its own text already says so (E6). */
+export const needsSelectAllHint = (text: string) => !/select all/i.test(text);
+
 export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPanelProps) {
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
   const [result, setResult] = useState<{ scorePct: number; passed: boolean } | null>(null);
@@ -144,7 +147,7 @@ export function QuizPanel({ quiz, userId, courseSlug, passed, onPassed }: QuizPa
           <li key={q.id} className="space-y-2.5">
             <div className="flex gap-2 text-[14px] font-bold text-text">
               <span className="text-text3">{idx + 1}.</span>
-              <span>{q.text} {q.type === 'multi' && <span className="text-[11px] font-semibold text-text3">(select all)</span>}</span>
+              <span>{q.text} {q.type === 'multi' && needsSelectAllHint(q.text) && <span className="text-[11px] font-semibold text-text3">(select all)</span>}</span>
             </div>
             <div className="space-y-2 pl-5">
               {q.options.map((o) => {

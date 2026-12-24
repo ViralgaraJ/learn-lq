@@ -11,7 +11,7 @@ import {
   emailSettingsApi, type CompanyEmailRow, type EmailLogPage, type EmailOverview, type LogType, type MailMode,
   type OutboxPage, type OutboxStatus, type RunSummary,
 } from '@/lib/services/emailSettings';
-import { cn, formatDate } from '@/lib/utils';
+import { cn, formatDate, formatDateTime } from '@/lib/utils';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -20,7 +20,7 @@ const TYPE_TONE: Record<LogType, BadgeTone> = { REMINDER: 'amber', OVERDUE_EMPLO
 
 function when(iso?: string | null): string {
   if (!iso) return '—';
-  return new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(iso);
 }
 
 // ─── Status strip ────────────────────────────────────────────────────────────

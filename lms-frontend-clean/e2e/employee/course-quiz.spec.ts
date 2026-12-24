@@ -8,7 +8,7 @@ const AI = 'ai-business-grooming';
 async function openCourse(page: Page, slug: string) {
   await page.goto(`/dashboard/employee/series/${slug}`);
   // The lesson list renders once the employee's progress has loaded.
-  await expect(page.getByRole('heading', { name: 'Sub-topics' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lessons', exact: true })).toBeVisible();
 }
 
 test.describe('Series and lessons', () => {
@@ -44,7 +44,7 @@ test.describe('Series and lessons', () => {
     await login(page, USERS.sarah);
     await openCourse(page, 'self-awareness-foundation');
     await page.locator('aside ul li button').first().click();
-    await expect(page.getByText('Section 1 of 8')).toBeVisible();
+    await expect(page.getByText('Lesson 1 of 8')).toBeVisible();
     await expect(page.getByText('Completed', { exact: true })).toBeVisible();
   });
 });

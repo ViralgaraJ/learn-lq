@@ -29,8 +29,9 @@ const config: Config = {
         'border2': 'rgba(56,182,255,0.30)',
         // Text scale → text-text / text-text2 / text-text3
         'text': 'rgba(230,242,255,0.94)',
-        'text2': 'rgba(170,200,230,0.66)',
-        'text3': 'rgba(110,150,195,0.46)',
+        'text2': 'rgba(185,210,236,0.80)',
+        // text3 is the dimmest text; kept at WCAG AA (≥ 4.5:1) on the page, panels and cyan-dimmer tints (A13).
+        'text3': 'rgba(140,172,208,0.76)',
         // Aurora accents (hex DEFAULT supports /opacity modifiers; dim/dimmer match reference vars)
         'cyan': { DEFAULT: '#38B6FF', dim: 'rgba(56,182,255,0.15)', dimmer: 'rgba(56,182,255,0.07)' },
         'violet': { DEFAULT: '#9B6CFF', dim: 'rgba(155,108,255,0.15)' },

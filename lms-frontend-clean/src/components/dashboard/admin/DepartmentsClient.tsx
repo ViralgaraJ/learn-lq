@@ -73,6 +73,25 @@ function Alert({ children }: { children: React.ReactNode }) {
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
+/**
+ * Why the "Add department" form can't be saved yet, or null. It always needs a company: a
+ * department with none appears only in the Catalogue (A2). The Catalogue's own "New standard
+ * department" button is the way to make one without a company.
+ */
+export function addDepartmentProblem(
+  name: string,
+  existing: { name: string; active: boolean } | null,
+  companiesToAdd: number,
+): string | null {
+  if (existing && !existing.active) return `${existing.name} is archived. Restore it on the Catalogue tab first.`;
+  if (companiesToAdd === 0) {
+    return existing
+      ? `Pick at least one company to add ${existing.name} to.`
+      : `Pick at least one company for ${name}. To add it to the catalogue only, use “New standard department” on the Catalogue tab.`;
+  }
+  return null;
+}
+
 export function DepartmentsClient({ departments, people, companies, stats }: {
   departments: DepartmentDetail[];
   people: PersonRow[];
@@ -472,12 +491,9 @@ function AddDepartmentDrawer({ open, catalog, companies, initialName, initialCom
     const invalid = nameError(trimmed);
     setNameErr(invalid);
     if (invalid) return;
-    if (existing && !existing.active) {
-      setError(`${existing.name} is archived. Restore it on the Catalogue tab first.`);
-      return;
-    }
-    if (existing && toAdd.length === 0) {
-      setError(`Pick at least one company to add ${existing.name} to.`);
+    const problem = addDepartmentProblem(trimmed, existing, toAdd.length);
+    if (problem) {
+      setError(problem);
       return;
     }
     setSaving(true);
@@ -533,13 +549,13 @@ function AddDepartmentDrawer({ open, catalog, companies, initialName, initialCom
         ) : trimmed.length >= 2 && (
           <div className="flex gap-2.5 rounded-cin border border-border bg-cyan-dimmer px-4 py-3 text-[12.5px] font-semibold text-text2">
             <Plus size={15} className="mt-0.5 shrink-0" />
-            <span><strong>{trimmed}</strong> is new. It’s created once and any company can be added to it now or later.</span>
+            <span><strong>{trimmed}</strong> is new. It’s created once and shared; pick at least one company below. More can be added later.</span>
           </div>
         )}
 
         <section>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Companies</h3>
+            <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Companies <span className="normal-case tracking-normal text-text3">(at least one)</span></h3>
             {companies.length > 0 && (
               <button type="button" className="text-[12px] font-extrabold text-cyan hover:underline"
                 onClick={() => setPicked(toAdd.length ? new Set() : new Set(companies.map((c) => c.id).filter((id) => !has.has(id))))}>
@@ -631,11 +647,12 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
   const remove = () => run('delete', async () => {
     await departmentAdminApi.remove(department.id,
       department.members > 0 ? (moveTo === UNASSIGN ? { unassign: true } : { moveTo }) : {});
-    if (department.members === 0) return `${department.name} was deleted.`;
+    const removed = `${department.name} was removed from ${department.companyName}.`;
+    if (department.members === 0) return removed;
     const target = others.find((d) => d.id === moveTo)?.name;
     return moveTo === UNASSIGN
-      ? `${department.name} was deleted. ${plural(department.members, 'member')} left unassigned.`
-      : `${department.name} was deleted. ${plural(department.members, 'member')} moved to ${target}.`;
+      ? `${removed} ${plural(department.members, 'member')} left unassigned.`
+      : `${removed} ${plural(department.members, 'member')} moved to ${target}.`;
   });
 
   return (
@@ -710,17 +727,17 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
 
         <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.04] p-4">
           <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wider text-rose">
-            <AlertTriangle size={13} /> Delete department
+            <AlertTriangle size={13} /> Remove from {department.companyName}
           </h3>
           {!confirmDelete ? (
             <>
               <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
                 {department.members > 0
-                  ? `${plural(department.members, 'person')} ${department.members === 1 ? 'is' : 'are'} in this department. You'll choose where they go before it is deleted.`
-                  : 'This department is empty. Deleting it can’t be undone.'}
+                  ? `${plural(department.members, 'person')} ${department.members === 1 ? 'is' : 'are'} in this department. You'll choose where they go before it is removed from ${department.companyName}.`
+                  : `This department is empty. It will be removed from ${department.companyName}; a standard department stays in the Catalogue tab, where it can be deleted for good.`}
               </p>
               <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={14} /> Delete department
+                <Trash2 size={14} /> Remove from company
               </Button>
             </>
           ) : (
@@ -735,13 +752,13 @@ function DepartmentDrawer({ department, siblings, people, stats, onClose, onChan
                 </Field>
               )}
               <p className="text-[12.5px] font-medium text-text2">
-                Delete <strong className="text-text">{department.name}</strong> permanently?
+                Remove <strong className="text-text">{department.name}</strong> from {department.companyName}?
               </p>
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => { setConfirmDelete(false); setMoveTo(''); }}>Cancel</Button>
                 <Button size="sm" variant="danger" loading={busy === 'delete'}
                   disabled={busy !== null || (department.members > 0 && !moveTo)} onClick={remove}>
-                  <Trash2 size={14} /> Delete
+                  <Trash2 size={14} /> Remove
                 </Button>
               </div>
             </div>

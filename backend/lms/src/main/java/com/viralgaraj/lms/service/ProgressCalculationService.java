@@ -87,6 +87,8 @@ public class ProgressCalculationService {
         private final Function<User, Map<UUID, Instant>> finishTimes;
         private final BiFunction<Course, UUID, List<Section>> curriculumLoader;
         private final Supplier<List<Course>> catalogLoader;
+        /** Series each employee has started (watched any part of a lesson); null means "has finished a lesson". */
+        private Function<User, Set<UUID>> startedCourses;
         private final Map<String, List<Section>> curricula = new HashMap<>();
         private List<Course> catalog;
 
@@ -115,6 +117,20 @@ public class ProgressCalculationService {
                                             BiFunction<Course, UUID, List<Section>> curriculumLoader,
                                             Supplier<List<Course>> catalogLoader) {
             return new Batch(programStarts, finishTimes, curriculumLoader, catalogLoader);
+        }
+
+        /** Adds which series each employee has started, for "in progress" vs "not started" (A3). */
+        public Batch withStartedCourses(Function<User, Set<UUID>> started) {
+            this.startedCourses = started;
+            return this;
+        }
+
+        /**
+         * Whether the employee has started {@code course}: watched any part of any of its lessons.
+         * A batch without that information falls back to having finished a lesson.
+         */
+        public boolean started(User employee, Course course, int completedLessons) {
+            return completedLessons > 0 || (startedCourses != null && startedCourses.apply(employee).contains(course.getId()));
         }
 
         public LocalDate programStart(User employee) {
@@ -215,6 +231,7 @@ public class ProgressCalculationService {
         Map<UUID, LocalDate> starts = new HashMap<>();
         Map<UUID, Map<UUID, Instant>> watched = new HashMap<>();
         Map<UUID, Map<UUID, Instant>> passed = new HashMap<>();
+        Map<UUID, Set<UUID>> startedCourses = new HashMap<>();
         for (int i = 0; i < ids.size(); i += CHUNK) {
             List<UUID> chunk = ids.subList(i, Math.min(ids.size(), i + CHUNK));
             for (EmployeeSchedule s : scheduleRepository.findAllById(chunk)) {
@@ -222,6 +239,9 @@ public class ProgressCalculationService {
             }
             for (Object[] row : videoProgressRepository.findCompletedSectionTimes(chunk)) {
                 watched.computeIfAbsent((UUID) row[0], k -> new HashMap<>()).put((UUID) row[1], instantOf(row[2]));
+            }
+            for (Object[] row : videoProgressRepository.findStartedCourseIds(chunk)) {
+                startedCourses.computeIfAbsent((UUID) row[0], k -> new HashSet<>()).add((UUID) row[1]);
             }
             for (Object[] row : quizAttemptRepository.findPassedSectionTimes(chunk)) {
                 passed.computeIfAbsent((UUID) row[0], k -> new HashMap<>()).put((UUID) row[1], instantOf(row[2]));
@@ -234,7 +254,8 @@ public class ProgressCalculationService {
         return Batch.withFinishTimes(u -> starts.getOrDefault(u.getId(), u.getJoinedAt()),
                 u -> finished.getOrDefault(u.getId(), Map.of()),
                 companyCatalogService::effectiveSections,
-                () -> Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()));
+                () -> Course.publishedOnly(courseRepository.findAllByOrderByPhaseAsc()))
+                .withStartedCourses(u -> startedCourses.getOrDefault(u.getId(), Set.of()));
     }
 
     @Transactional(readOnly = true)
@@ -300,18 +321,11 @@ public class ProgressCalculationService {
             int completed = consecutiveCompleted(sections, completedSectionIds);
 
             LocalDate effStart = batch.seriesStart(employee, course);
-            int overdueCount = 0;
-            for (int idx = 0; effStart != null && idx < total; idx++) {
-                boolean done = idx < completed;
-                SectionStatus st = DripCalculator.status(effStart, idx,
-                        course.getVideosPerRelease(), course.getReleaseIntervalDays(), done, today);
-                if (st == SectionStatus.OVERDUE && idx >= completed) {
-                    overdueCount++;
-                }
-            }
+            int overdueCount = overdueLessons(course, total, completed, effStart, today);
 
             int percent = total == 0 ? 0 : Math.round(completed * 100f / total);
-            String pace = derivePace(completed, total, overdueCount, effStart, course, today);
+            String pace = derivePace(completed, total, overdueCount, effStart, course, today,
+                    batch.started(employee, course, completed));
             perCourse.add(new CourseProgressView(course.getSlug(), course.getTitle(),
                     "P" + course.getPhase(), completed, total, percent, overdueCount, pace));
 
@@ -332,7 +346,31 @@ public class ProgressCalculationService {
         return new EmployeeSummaryView(employee, perCourse, overallPercent, overdueTotal, status);
     }
 
-    private String derivePace(int completed, int total, int overdueCount, LocalDate effStart, Course course, LocalDate today) {
+    /**
+     * How many of a series' lessons are past their deadline and not yet done: the one
+     * definition of "overdue lessons" behind analytics, the roster, the notifications and
+     * the employee's own pages. {@code completed} lessons (from the first) count as done;
+     * {@code effStart} null means the series isn't open yet, so nothing is overdue.
+     */
+    public static int overdueLessons(Course course, int total, int completed, LocalDate effStart, LocalDate today) {
+        int overdue = 0;
+        for (int idx = completed; effStart != null && idx < total; idx++) {
+            SectionStatus st = DripCalculator.status(effStart, idx,
+                    course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
+            if (st == SectionStatus.OVERDUE) {
+                overdue++;
+            }
+        }
+        return overdue;
+    }
+
+    /**
+     * "complete", "locked", "behind", "not-started" or "on-pace". Started (A3) means the employee
+     * has watched any part of any lesson in the series: such a series is in progress (on pace, or
+     * behind when a lesson is overdue), not "not started", even before a lesson is finished.
+     */
+    private String derivePace(int completed, int total, int overdueCount, LocalDate effStart, Course course, LocalDate today,
+                              boolean started) {
         if (total > 0 && completed == total) {
             return "complete";
         }
@@ -342,7 +380,7 @@ public class ProgressCalculationService {
         if (overdueCount > 0) {
             return "behind";
         }
-        if (completed == 0) {
+        if (completed == 0 && !started) {
             SectionStatus first = DripCalculator.status(effStart, 0,
                     course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
             return first == SectionStatus.LOCKED ? "locked" : "not-started";

@@ -6,7 +6,7 @@ import { browserFetch } from '../support/browser';
 import { sql } from '../support/stack';
 
 // Sarah has finished every lesson of the Self-Awareness course (seeded), quizzes included.
-// Only its last lesson (8) can still be rewatched: the earlier ones closed when she moved on.
+// Every lesson stays open to rewatch after she moves on; only the admin's limit closes one (E1).
 const SAF = 'self-awareness-foundation';
 const COURSE_URL = `/dashboard/employee/series/${SAF}`;
 const sarahLesson8 = `(select vp.id from video_progress vp join users u on u.id = vp.user_id
@@ -115,14 +115,12 @@ test.describe('Rewatching finished lessons (admin setting)', () => {
     expect((await browserFetch(page, `/videos/8/rewatch?courseSlug=${SAF}`, { method: 'POST' })).status).toBe(403);
   });
 
-  test('EMP-29 a lesson closes once the next one is started, whatever the limit', async ({ page }) => {
+  test('EMP-29 an earlier lesson can still be rewatched after the next one is started', async ({ page }) => {
     await admin.api.put('/settings', { data: { ...before, employeeRewatchLimit: null } });
     await login(page, USERS.sarah);
     await page.goto(COURSE_URL);
-    const r = await browserFetch(page, `/videos/1/playback?courseSlug=${SAF}`);
-    expect(r.status).toBe(403);
-    expect(r.text).toContain('moved on to the next lesson');
-    expect((await browserFetch(page, `/videos/1/rewatch?courseSlug=${SAF}`, { method: 'POST' })).status).toBe(403);
+    expect((await browserFetch(page, `/videos/1/playback?courseSlug=${SAF}`)).status).toBe(200);
+    expect((await browserFetch(page, `/videos/1/rewatch?courseSlug=${SAF}`, { method: 'POST' })).status).toBe(200);
   });
 
   test('EMP-28 the admin sets and clears the employee rewatch limit in Settings', async ({ page }) => {

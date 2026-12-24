@@ -84,13 +84,13 @@ function toValues(c: Course): CourseFormValues {
     phase: c.phase,
     title: c.title,
     subtitle: c.subtitle,
-    totalDuration: c.totalDuration,
+    totalDuration: c.totalDuration ?? '',
     level: c.level,
     startDate: c.schedule.startDate,
     videosPerRelease: c.schedule.videosPerRelease,
     releaseIntervalDays: c.schedule.releaseIntervalDays,
     presenterIds: c.presenterIds,
-    sections: c.sections.map((s) => ({ title: s.title, duration: s.duration, from: s.id })),
+    sections: c.sections.map((s) => ({ title: s.title, duration: s.duration ?? '', from: s.id })),
   };
 }
 

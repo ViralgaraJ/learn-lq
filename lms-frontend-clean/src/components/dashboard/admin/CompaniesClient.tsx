@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
+  Avatar, Badge, Button, Card, CompanyLogo, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
   type BadgeTone,
 } from '@/components/ui';
 import { CompanyDepartments } from '@/components/dashboard/admin/CompanyDepartments';
@@ -44,6 +44,8 @@ export interface PersonRow {
   status: 'ACTIVE' | 'INACTIVE' | 'PENDING';
   awaitingApproval?: boolean;
   lastLogin?: string | null;
+  /** Profile photo path, or null for initials. */
+  avatarUrl?: string | null;
 }
 
 type Tab = 'ALL' | 'ACTIVE' | 'INACTIVE';
@@ -81,26 +83,20 @@ function lastSeen(iso?: string | null): string {
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
+/**
+ * What "Total users" is made of: every account in these companies, admins included (A4),
+ * e.g. "1 HR · 2 employees · 1 admin".
+ */
+export function userBreakdown(companies: readonly { users: number; hr: number; employees: number }[]): string {
+  const hr = companies.reduce((n, c) => n + c.hr, 0);
+  const employees = companies.reduce((n, c) => n + c.employees, 0);
+  const admins = companies.reduce((n, c) => n + Math.max(0, c.users - c.hr - c.employees), 0);
+  return [`${hr} HR`, plural(employees, 'employee'), ...(admins > 0 ? [plural(admins, 'admin')] : [])].join(' · ');
+}
+
 // ─── Logo tile ───────────────────────────────────────────────────────────────
 
-function Logo({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  if (url && !failed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={url}
-        alt=""
-        width={size}
-        height={size}
-        onError={() => setFailed(true)}
-        className="shrink-0 rounded-cin-lg border border-border bg-white object-contain p-1"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-  return <Avatar name={name} size={size > 40 ? 'lg' : 'md'} tone="violet" />;
-}
+const Logo = CompanyLogo;
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
@@ -169,7 +165,7 @@ export function CompaniesClient({ companies, people, initialTab }: {
         <StatCard icon={Building2} tone="cyan" value={counts.ALL} label="Companies" hint={`${counts.ACTIVE} active`} />
         <StatCard icon={Power} tone={counts.INACTIVE ? 'amber' : 'teal'} value={counts.INACTIVE} label="Inactive"
           hint={counts.INACTIVE ? 'Users can’t sign in' : 'All companies active'} />
-        <StatCard icon={Users} tone="violet" value={totalUsers} label="Total users" hint="HR and employees" />
+        <StatCard icon={Users} tone="violet" value={totalUsers} label="Total users" hint={userBreakdown(companies)} />
         <StatCard icon={UserCheck} tone="teal" value={totalEmployees} label="Employees" hint="Across all companies" />
       </div>
 
@@ -320,9 +316,9 @@ function CompanyFields({ name, domain, logo, setName, setDomain, setLogo, errors
           onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field
-        label="Email domain"
+        label="Email domain (optional)"
         error={errors.domain}
-        hint="People who register with this email domain are matched to the company. Must be unique."
+        hint="People who register with this email domain are matched to the company. Must be unique. Leave empty to add people by hand only."
       >
         <Input icon={Globe} value={domain} placeholder="acme.com" invalid={!!errors.domain}
           onChange={(e) => setDomain(e.target.value)} />
@@ -707,7 +703,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
           </div>
           <p className="mt-3 flex items-center gap-1.5 text-[12px] font-semibold text-text3">
             <Clock size={12} /> Created {formatDate(company.createdAt)}
-            {company.overdueSections > 0 && <span className="text-rose">· {plural(company.overdueSections, 'overdue section')}</span>}
+            {company.overdueSections > 0 && <span className="text-rose">· {plural(company.overdueSections, 'overdue lesson')}</span>}
           </p>
         </section>
 
@@ -725,7 +721,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
             <ul className="overflow-hidden rounded-cin border border-border">
               {hrPeople.map((p, i) => (
                 <li key={p.id} className={cn('flex items-center gap-3 px-3.5 py-3', i < hrPeople.length - 1 && 'border-b border-border')}>
-                  <Avatar name={p.fullName} size="sm" />
+                  <Avatar name={p.fullName} src={p.avatarUrl} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-bold text-text">{p.fullName}</div>
                     <div className="truncate text-[11.5px] font-semibold text-text3">{p.email} · {lastSeen(p.lastLogin)}</div>

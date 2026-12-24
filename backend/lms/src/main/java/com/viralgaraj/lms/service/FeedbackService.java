@@ -218,7 +218,10 @@ public class FeedbackService {
         for (Object[] row : all ? feedbackRepository.statsByCourse() : feedbackRepository.statsByCourseForCompany(companyId)) {
             perCourse.put((UUID) row[0], row);
         }
+        // HR's series filter (H4): drafts aren't live for their employees, so list only published
+        // series, plus any that was unpublished after this company left feedback on it.
         List<SeriesStat> series = courseRepository.findAllByOrderByPhaseAsc().stream()
+                .filter(c -> all || c.isPublished() || perCourse.containsKey(c.getId()))
                 .map(c -> {
                     Object[] row = perCourse.get(c.getId());
                     return row == null

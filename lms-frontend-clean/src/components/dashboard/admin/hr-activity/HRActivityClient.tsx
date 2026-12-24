@@ -12,7 +12,7 @@ import {
   AUDIT_PAGE_SIZE, auditApi, auditLastSeen, markAuditSeen,
   type AuditCategory, type AuditEntry, type AuditPage, type AuditQuery, type AuditSummary,
 } from '@/lib/services';
-import { cn, formatRelativeTime } from '@/lib/utils';
+import { cn, formatDateTime, formatRelativeTime } from '@/lib/utils';
 
 const CATEGORY: Record<AuditCategory, { label: string; icon: LucideIcon; tone: string }> = {
   EMPLOYEES: { label: 'Employees', icon: Users, tone: 'bg-cyan/10 text-cyan border-cyan/25' },
@@ -369,7 +369,7 @@ function EntryRow({ entry: e, expanded, isNew, onToggle, onOnlyTarget, onOnlyAct
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="text-[12px] font-bold tabular-nums text-text2" title={time.toLocaleString()}>
+          <span className="text-[12px] font-bold tabular-nums text-text2" title={formatDateTime(time.toISOString())}>
             {time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
           </span>
           {isNew ? <Badge tone="amber" dot>New</Badge> : <span className="text-[11px] font-semibold text-text3">{formatRelativeTime(e.occurredAt)}</span>}

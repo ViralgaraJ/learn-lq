@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 
 import {
   buildHrNotifications, deadlineToAlert, relativeFromHours, relativeFromDate,
+  markAllMarker,
+  overdueLessonCount,
+  syncDeadlineReadState,
   type DeadlineAlert,
 } from './notifications';
 import type { EmployeeSummary } from './employees';
@@ -64,6 +67,20 @@ describe('deadlineToAlert', () => {
   });
 });
 
+describe('overdueLessonCount (S1)', () => {
+  const a = (over: Partial<DeadlineAlert>): DeadlineAlert => ({
+    id: 'x', type: 'overdue', title: 't', body: 'b', courseSlug: 'c', courseTitle: 'C',
+    sectionPosition: 3, sectionTitle: 'S', daysUntilDeadline: -43, ...over,
+  });
+  it('counts every overdue lesson in the series, not one per alert', () => {
+    expect(overdueLessonCount([a({ overdueInSeries: 6 })])).toBe(6);
+    expect(overdueLessonCount([a({ overdueInSeries: 6 }), a({ overdueInSeries: 2, courseSlug: 'd' })])).toBe(8);
+  });
+  it('ignores due-soon alerts and treats an older alert without a total as one lesson', () => {
+    expect(overdueLessonCount([a({ type: 'due-soon', daysUntilDeadline: 2, overdueInSeries: 0 }), a({})])).toBe(1);
+  });
+});
+
 describe('relative time', () => {
   it('relativeFromHours', () => {
     expect(relativeFromHours(0)).toBe('just now');
@@ -75,5 +92,34 @@ describe('relative time', () => {
     const now = new Date('2026-06-15T12:00:00Z');
     const threeHoursAgo = new Date(now.getTime() - 3 * 3_600_000).toISOString();
     expect(relativeFromDate(threeHoursAgo, now)).toBe('3h ago');
+  });
+});
+
+describe('syncDeadlineReadState (H3)', () => {
+  const alerts = [{ id: 'a1', type: 'overdue' }, { id: 'a2', type: 'overdue' }, { id: 's1', type: 'due-soon' }];
+  const digests = { overdue: 'digest-overdue-2026-12-24', 'due-soon': 'digest-due-soon-2026-12-24' };
+
+  it('leaves the bell digest unread while the page still has unread alerts', () => {
+    const out = syncDeadlineReadState(new Set(['a1']), alerts, digests);
+    expect(out.has(digests.overdue)).toBe(false);
+  });
+  it('reads the digest once every alert it covers is read on the page', () => {
+    const out = syncDeadlineReadState(new Set(['a1', 'a2']), alerts, digests);
+    expect(out.has(digests.overdue)).toBe(true);
+    expect(out.has(digests['due-soon'])).toBe(false);
+  });
+  it("the bell's Mark all read marks the page's alerts read too", () => {
+    const out = syncDeadlineReadState(new Set([digests.overdue, markAllMarker(digests.overdue)]), alerts, digests);
+    expect(out.has('a1') && out.has('a2')).toBe(true);
+    expect(out.has(markAllMarker(digests.overdue))).toBe(false);
+    expect(out.has('s1')).toBe(false);
+  });
+  it('leaves the digest alone while the page has no alerts of that kind', () => {
+    const read = new Set([digests.overdue]);
+    expect(syncDeadlineReadState(read, [], digests)).toBe(read);
+  });
+  it('returns the same set when nothing changes', () => {
+    const read = new Set(['a1']);
+    expect(syncDeadlineReadState(read, alerts, digests)).toBe(read);
   });
 });

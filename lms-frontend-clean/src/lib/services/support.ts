@@ -1,4 +1,5 @@
 import { http } from './http';
+import { formatDateTime } from '@/lib/utils';
 
 /** Support hotline and email (SupportController): set by an admin, shown to employees and HR. */
 
@@ -71,7 +72,7 @@ export function supportMailto(
     who?.email ? `Account email: ${who.email}` : null,
     who?.role ? `Role: ${who.role}` : null,
     typeof window !== 'undefined' ? `Page: ${window.location.href}` : null,
-    `Sent: ${new Date().toLocaleString()}`,
+    `Sent: ${formatDateTime(new Date().toISOString())}`,
   ].filter((l): l is string => l !== null);
   const subject = subjectLine ?? `Support request${who?.name ? ` from ${who.name}` : ''}`;
   return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join('\n'))}`;

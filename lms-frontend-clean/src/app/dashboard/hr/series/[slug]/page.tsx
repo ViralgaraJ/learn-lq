@@ -141,7 +141,7 @@ export default async function HRCourseDetailPage(props: PageProps) {
                     <div className="w-[44px] text-right">
                       <div className="font-display text-[14px] font-extrabold text-text">{m.percent}%</div>
                     </div>
-                    <Badge tone={pace.tone} className="w-[78px] justify-center">{pace.label}</Badge>
+                    <Badge tone={pace.tone} className="min-w-[78px] shrink-0 justify-center whitespace-nowrap">{pace.label}</Badge>
                     <ChevronRight size={14} className="text-text3" />
                   </Link>
                 </li>

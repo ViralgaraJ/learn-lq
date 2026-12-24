@@ -260,11 +260,24 @@ public class SeatPackageService {
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
+    /** A description that only restates the seats ("Room for 25 more employees."): the screen says that from the number. */
+    private static final java.util.regex.Pattern SEATS_ONLY =
+            java.util.regex.Pattern.compile("(?i)^\\s*room for [\\d,]+ more employees?\\.?\\s*$");
+
+    /**
+     * The admin's own note, or null. The "Room for N more employees" line is generated from the
+     * seat number (S3), so a description that only says that isn't stored: it went stale when seats changed.
+     */
+    static String packageNote(String description) {
+        String d = blankToNull(description);
+        return d == null || SEATS_ONLY.matcher(d).matches() ? null : d;
+    }
+
     private static SeatPackage apply(SeatPackage p, PackageInput in) {
         p.setName(in.name().trim());
         p.setSeats(in.seats());
         p.setPriceLabel(blankToNull(in.priceLabel()));
-        p.setDescription(blankToNull(in.description()));
+        p.setDescription(packageNote(in.description()));
         p.setActive(in.active());
         p.setSortOrder(in.sortOrder());
         return p;

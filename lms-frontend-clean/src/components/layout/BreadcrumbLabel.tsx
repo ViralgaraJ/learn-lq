@@ -23,12 +23,24 @@ export function useBreadcrumbLabel(path: string): string | null {
   return label && label.path === path ? label.text : null;
 }
 
-/** Render on a detail page to name the last breadcrumb, e.g. {@code <BreadcrumbLabel text={employee.fullName} />}. */
-export function BreadcrumbLabel({ text }: { text: string }) {
+/** The browser tab title for a detail page, in the root layout's "%s | Spaize Trans" form. */
+export const tabTitleFor = (text: string) => `${text} | Spaize Trans`;
+
+/**
+ * Render on a detail page to name the last breadcrumb, e.g. {@code <BreadcrumbLabel text={employee.fullName} />}.
+ * With {@code tabTitle}, the browser tab is named after it too (client pages have no metadata of their own).
+ */
+export function BreadcrumbLabel({ text, tabTitle = false }: { text: string; tabTitle?: boolean }) {
   const pathname = usePathname();
   useEffect(() => {
     set({ path: pathname, text });
     return () => { if (current?.path === pathname) set(null); };
   }, [pathname, text]);
+  useEffect(() => {
+    if (!tabTitle) return;
+    const previous = document.title;
+    document.title = tabTitleFor(text);
+    return () => { document.title = previous; };
+  }, [tabTitle, text]);
   return null;
 }

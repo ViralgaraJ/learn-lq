@@ -28,7 +28,8 @@ export interface CourseSection {
   id: number;
   title: string;
   /** Display string e.g. "15 min". */
-  duration: string;
+  /** The processed video's real length ("12:24"); null until a video is processed. */
+  duration?: string | null;
   completed: boolean;
 }
 
@@ -48,7 +49,8 @@ export interface Course {
   title: string;
   subtitle: string;
   /** Aggregate runtime e.g. "4h 30m". */
-  totalDuration: string;
+  /** Sum of the lessons' real lengths ("3h 20m"); null when none is known yet. */
+  totalDuration: string | null;
   level: 'Foundational' | 'Intermediate' | 'Advanced';
   /** Presenter IDs that map to PRESENTERS in presenters.ts. */
   presenterIds: string[];
@@ -420,6 +422,22 @@ export interface EmployeeCourseProgress {
   passedQuizzes: number;
   percent: number;
   status: 'completed' | 'in-progress' | 'not-started';
+  /** Set when the series hasn't opened for this employee yet: why, e.g. "Opens on March 2, 2027" (E2). */
+  lockedReason?: string;
+}
+
+/**
+ * Why a series the employee hasn't started can't be started yet, or undefined when it's open.
+ * `start` is their own first day for it (courseStartFor): null while the series before it is
+ * unfinished, undefined when unknown (then nothing is claimed).
+ */
+export function seriesLockedReason(start: string | null | undefined, now: Date = new Date()): string | undefined {
+  if (start === undefined) return undefined;
+  if (start === null) return 'Opens when you finish the previous series';
+  const opens = parseDate(start);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (opens.getTime() <= today.getTime()) return undefined;
+  return `Opens on ${opens.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
 }
 
 /**
@@ -432,6 +450,9 @@ export function summarizeEmployeeCourse(
   course: Course,
   progress: { videoCompleted: Record<number, boolean>; quizPassed: Record<string, boolean> },
   quizzes: { id: string; sectionId: number }[],
+  /** The employee's own start for this series (courseStartFor), to tell when it's still locked. */
+  start?: string | null,
+  now: Date = new Date(),
 ): EmployeeCourseProgress {
   const quizBySection = new Map(quizzes.map((q) => [q.sectionId, q]));
 
@@ -461,5 +482,6 @@ export function summarizeEmployeeCourse(
     passedQuizzes,
     percent,
     status,
+    lockedReason: status === 'not-started' ? seriesLockedReason(start, now) : undefined,
   };
 }
