@@ -30,7 +30,9 @@ test.describe('Series dates on the employee side', () => {
     for (const phase of [1, 2]) {
       const course = courses.find((c) => c.phase === phase)!;
       await page.goto(`/dashboard/employee/series/${course.slug}`);
-      await expect(page.getByText(`Starts on ${longDate(programStart, (phase - 1) * 7)}`), `phase ${phase}`).toBeVisible();
+      // "Started on" once the date has passed (E8), "Starts on" before it.
+      const day = longDate(programStart, (phase - 1) * 7);
+      await expect(page.getByText(new RegExp(`^Start(s|ed) on ${day}$`)), `phase ${phase}`).toBeVisible();
     }
   });
 });

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ChevronRight, Clock, Lock, Play, X } from 'lucide-react';
 
-import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing } from '@/components/ui';
+import { Avatar, Badge, Button, Card, ProgressBar, ProgressRing, type BadgeTone } from '@/components/ui';
 import { PresenterAvatar } from '@/components/dashboard/shared/PresenterAvatar';
 import type { Course } from '@/data/courses';
 import type { CourseUserProgress, QuizDef } from '@/data/quizzes';
@@ -421,7 +421,7 @@ function SectionsRail({ sections, activeId, onSelect, schedule, start }: {
           <span>Releases {schedule.videosPerRelease} lesson{schedule.videosPerRelease !== 1 ? 's' : ''} every {schedule.releaseIntervalDays}d</span>
         </div>
         <div className="text-text3">
-          {start ? `Starts on ${formatLongDate(parseDate(start))}` : 'Opens when you finish the previous series'}
+          {seriesStartLine(start)}
         </div>
         {lockedCount > 0 && (
           <div className="flex items-center gap-2 text-text3"><Lock size={11} className="flex-shrink-0" /><span>{lockedCount} locked</span></div>
@@ -463,13 +463,26 @@ function SectionRow({ section, isActive, onClick }: { section: EView; isActive: 
   );
 }
 
+/** The lesson row's badge. A locked lesson says Locked even when it has a quiz (E4). */
+export function rowBadge(section: Pick<EView, 'done' | 'effective'> & { quiz?: unknown }): { tone: BadgeTone; label: string } {
+  if (section.done) return { tone: 'teal', label: 'Done' };
+  if (section.effective === 'quiz-required') return { tone: 'amber', label: 'Quiz' };
+  if (section.effective === 'overdue') return { tone: 'rose', label: 'Overdue' };
+  if (section.effective === 'active') return { tone: 'cyan', label: 'Active' };
+  return { tone: 'neutral', label: section.quiz ? 'Locked · Quiz' : 'Locked' };
+}
+
 function RowBadge({ section }: { section: EView }) {
-  if (section.done) return <Badge tone="teal">Done</Badge>;
-  if (section.effective === 'quiz-required') return <Badge tone="amber">Quiz</Badge>;
-  if (section.effective === 'overdue') return <Badge tone="rose">Overdue</Badge>;
-  if (section.effective === 'active') return <Badge tone="cyan">Active</Badge>;
-  if (section.quiz) return <Badge tone="violet">Quiz</Badge>;
-  return <Badge tone="neutral">Locked</Badge>;
+  const { tone, label } = rowBadge(section);
+  return <Badge tone={tone}>{label}</Badge>;
+}
+
+/** "Starts on …" for a series start still ahead, "Started on …" once it has passed (E8). */
+export function seriesStartLine(start: string | null | undefined, now: Date = new Date()): string {
+  if (!start) return 'Opens when you finish the previous series';
+  const day = parseDate(start);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return `${day.getTime() > today.getTime() ? 'Starts' : 'Started'} on ${formatLongDate(day)}`;
 }
 
 function formatLongDate(date: Date): string {
