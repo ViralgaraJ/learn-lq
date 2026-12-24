@@ -17,6 +17,7 @@ import { serverGet, serverGetOrNull } from '@/lib/server/api';
 import { authOptions } from '@/lib/auth';
 import { cn } from '@/lib/utils';
 import { businessDateLabel, greeting } from '@/lib/businessTime';
+import { isSeriesOpen, weakestOpenSeries } from '@/data/analytics';
 
 export const metadata: Metadata = { title: 'HR Dashboard' };
 
@@ -73,8 +74,9 @@ export default async function HRDashboardPage() {
     detail: `${plural(org.overdueSections, 'overdue lesson')} across your team.`,
     href: '/dashboard/hr/analytics?focus=at-risk', cta: 'Investigate',
   });
-  const weakestCourse = byCourse.length > 0 ? [...byCourse].sort((a, b) => a.avg - b.avg)[0] : null;
-  if (weakestCourse && weakestCourse.avg < 50) attention.push({
+  // Only series someone can already work on: a locked one is at 0% because nobody can start it (H2).
+  const weakestCourse = weakestOpenSeries(byCourse);
+  if (weakestCourse) attention.push({
     key: 'course', icon: BookOpen, tone: 'cyan',
     title: `${weakestCourse.title} needs attention`,
     detail: `Only ${weakestCourse.avg}% average completion so far.`,
@@ -193,7 +195,9 @@ export default async function HRDashboardPage() {
                         </div>
                         <ProgressBar value={stats?.avg ?? 0} />
                       </div>
-                      {overdueCount > 0 ? <Badge tone="rose">{overdueCount} overdue</Badge> : <Badge tone="teal">On track</Badge>}
+                      {overdueCount > 0 ? <Badge tone="rose">{overdueCount} overdue</Badge>
+                        : !isSeriesOpen(stats) ? <Badge tone="neutral">Not open yet</Badge>
+                        : <Badge tone="teal">On track</Badge>}
                       <ChevronRight size={15} className="hidden shrink-0 text-text3 sm:block" />
                     </Link>
                   </li>

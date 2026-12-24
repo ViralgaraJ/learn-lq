@@ -100,7 +100,12 @@ public class AnalyticsService {
             if (percents.isEmpty()) {
                 continue;
             }
-            rows.add(new CourseAvgRow(c.getSlug(), c.getTitle(), shortLabel(c), avg(percents)));
+            int open = (int) active(summaries).stream()
+                    .map(s -> slot(s, c.getSlug()))
+                    .flatMap(Optional::stream)
+                    .filter(p -> !"locked".equals(p.pace()))
+                    .count();
+            rows.add(new CourseAvgRow(c.getSlug(), c.getTitle(), shortLabel(c), avg(percents), open));
         }
         return rows;
     }

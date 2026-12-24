@@ -185,6 +185,26 @@ class AnalyticsServiceTest {
         assertThat(rows).singleElement().extracting(CourseAvgRow::avg).isEqualTo(75);
     }
 
+    /** H2: a series nobody has open yet reports open = 0, so HR doesn't flag it as behind. */
+    @Test
+    void byCourseCountsTheEmployeesEachSeriesIsOpenTo() {
+        TestSecurity.asAdmin();
+        Course first = Fixtures.course("first", 1, null, 2);
+        Course later = Fixtures.course("later", 2, null, 2);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(first, later));
+        User a = Fixtures.employee(acme, "Ann");
+        User b = Fixtures.employee(acme, "Bob");
+        when(userRepository.findByRoleOrderByFullNameAsc(Role.EMPLOYEE)).thenReturn(List.of(a, b));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(a), any(), any()))
+                .thenReturn(view(a, "on-pace", 25, 0, cpv("first", 50, 0, "on-pace"), cpv("later", 0, 0, "locked")));
+        when(progressCalculationService.summarize(org.mockito.ArgumentMatchers.eq(b), any(), any()))
+                .thenReturn(view(b, "on-pace", 0, 0, cpv("first", 0, 0, "not-started"), cpv("later", 0, 0, "locked")));
+
+        List<CourseAvgRow> rows = analyticsService.byCourse(null, null);
+        assertThat(rows).extracting(r -> r.slug() + ":" + r.avg() + ":" + r.open())
+                .containsExactly("first:25:2", "later:0:0");
+    }
+
     @Test
     void distributionBucketsByPercent() {
         TestSecurity.asAdmin();
