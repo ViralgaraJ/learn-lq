@@ -372,7 +372,9 @@ function EntryDrawer({ entry, companies, onClose, onChanged }: {
           </h3>
           {entry.companies.length === 0 ? (
             <p className="rounded-cin border border-dashed border-border px-4 py-5 text-center text-[12.5px] font-semibold text-text3">
-              No company has this department yet. Add it below.
+              {entry.active
+                ? 'No company has this department yet. Add it below.'
+                : 'No company has this department. Restore it below to add it to companies, or delete it.'}
             </p>
           ) : (
             <ul className="overflow-hidden rounded-cin border border-border divide-y divide-border">
