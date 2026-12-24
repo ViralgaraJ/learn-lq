@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import { SessionGuard } from './SessionGuard';
 import { SupportDialogHost } from '@/components/dashboard/shared/SupportContact';
-import { Sidebar } from './Sidebar';
+import { Sidebar, useSidebarData } from './Sidebar';
 import { TopBar } from './TopBar';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
@@ -28,6 +28,8 @@ export interface AppShellProps {
 export function AppShell({ role, user, children }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const pathname = usePathname();
+  // Loaded once for both sidebars (desktop rail + mobile drawer).
+  const sidebarData = useSidebarData(role);
 
   // Close the drawer whenever the route changes.
   useEffect(() => setDrawerOpen(false), [pathname]);
@@ -46,7 +48,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
       <SupportDialogHost role={role} user={user} />
       {/* Desktop rail */}
       <div className="hidden lg:flex">
-        <Sidebar role={role} user={user} />
+        <Sidebar role={role} user={user} data={sidebarData} />
       </div>
 
       {/* Mobile drawer + backdrop */}
@@ -63,7 +65,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
             drawerOpen ? 'translate-x-0' : '-translate-x-full',
           )}
         >
-          <Sidebar role={role} user={user} onNavigate={() => setDrawerOpen(false)} />
+          <Sidebar role={role} user={user} data={sidebarData} onNavigate={() => setDrawerOpen(false)} />
         </div>
       </div>
 

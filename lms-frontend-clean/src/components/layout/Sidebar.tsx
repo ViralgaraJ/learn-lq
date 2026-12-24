@@ -116,24 +116,28 @@ const ROOT_HREFS = ['/dashboard/admin', '/dashboard/hr', '/dashboard/employee', 
 export interface SidebarProps {
   role: UserRole;
   user: { name?: string | null; email?: string | null; image?: string | null };
+  /** Course list and badge counts, loaded once by the shell (see useSidebarData). */
+  data: SidebarData;
   /** Called when a nav link is clicked (used to close the mobile drawer). */
   onNavigate?: () => void;
 }
 
-export function Sidebar({ role, user, onNavigate }: SidebarProps) {
-  const pathname = usePathname();
-  const router = useRouter();
-  const [courses, setCourses] = useState<Course[]>([]);
+export interface SidebarData {
+  courses: Course[];
+  pending: number;
+  feedbackBadge: number;
+  activityBadge: number;
+  seatBadge: number;
+}
 
-  // Next's router cache can serve a stale RSC payload for a route visited
-  // recently — including re-clicking the page you're already on, where <Link>
-  // alone does nothing. `<Link>`'s onClick still fires in that case, so calling
-  // refresh() here forces a real server refetch every time, on top of Link's
-  // own navigation (ctrl/cmd/middle-click "open in new tab" still works normally).
-  const refreshOnClick = () => {
-    onNavigate?.();
-    router.refresh();
-  };
+/**
+ * The sidebar's course list and badge counts. The shell renders two sidebars (the desktop
+ * rail and the mobile drawer); loading these once here and passing them to both stops every
+ * count request going out twice on each page (A15).
+ */
+export function useSidebarData(role: UserRole): SidebarData {
+  const pathname = usePathname();
+  const [courses, setCourses] = useState<Course[]>([]);
 
   // Employees get a per-course nav section, sourced from the backend catalog.
   useEffect(() => {
@@ -188,6 +192,25 @@ export function Sidebar({ role, user, onNavigate }: SidebarProps) {
     window.addEventListener(SEATS_EVENT, load);
     return () => { active = false; window.removeEventListener(SEATS_EVENT, load); };
   }, [role, pathname]);
+
+  return { courses, pending, feedbackBadge, activityBadge, seatBadge };
+}
+
+export function Sidebar({ role, user, data, onNavigate }: SidebarProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  // Next's router cache can serve a stale RSC payload for a route visited
+  // recently — including re-clicking the page you're already on, where <Link>
+  // alone does nothing. `<Link>`'s onClick still fires in that case, so calling
+  // refresh() here forces a real server refetch every time, on top of Link's
+  // own navigation (ctrl/cmd/middle-click "open in new tab" still works normally).
+  const refreshOnClick = () => {
+    onNavigate?.();
+    router.refresh();
+  };
+
+  const { courses, pending, feedbackBadge, activityBadge, seatBadge } = data;
 
   const groups = navForRole(role, courses).map((g) => ({
     ...g,
