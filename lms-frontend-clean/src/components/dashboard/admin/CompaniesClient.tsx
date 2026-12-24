@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 
 import {
-  Avatar, Badge, Button, Card, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
+  Avatar, Badge, Button, Card, CompanyLogo, Drawer, Field, Input, PageHeader, ProgressBar, Select, StatCard, Switch,
   type BadgeTone,
 } from '@/components/ui';
 import { CompanyDepartments } from '@/components/dashboard/admin/CompanyDepartments';
@@ -44,6 +44,8 @@ export interface PersonRow {
   status: 'ACTIVE' | 'INACTIVE' | 'PENDING';
   awaitingApproval?: boolean;
   lastLogin?: string | null;
+  /** Profile photo path, or null for initials. */
+  avatarUrl?: string | null;
 }
 
 type Tab = 'ALL' | 'ACTIVE' | 'INACTIVE';
@@ -94,24 +96,7 @@ export function userBreakdown(companies: readonly { users: number; hr: number; e
 
 // ─── Logo tile ───────────────────────────────────────────────────────────────
 
-function Logo({ name, url, size = 44 }: { name: string; url?: string | null; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  if (url && !failed) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={url}
-        alt=""
-        width={size}
-        height={size}
-        onError={() => setFailed(true)}
-        className="shrink-0 rounded-cin-lg border border-border bg-white object-contain p-1"
-        style={{ width: size, height: size }}
-      />
-    );
-  }
-  return <Avatar name={name} size={size > 40 ? 'lg' : 'md'} tone="violet" />;
-}
+const Logo = CompanyLogo;
 
 // ─── Page ────────────────────────────────────────────────────────────────────
 
@@ -736,7 +721,7 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
             <ul className="overflow-hidden rounded-cin border border-border">
               {hrPeople.map((p, i) => (
                 <li key={p.id} className={cn('flex items-center gap-3 px-3.5 py-3', i < hrPeople.length - 1 && 'border-b border-border')}>
-                  <Avatar name={p.fullName} size="sm" />
+                  <Avatar name={p.fullName} src={p.avatarUrl} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[13px] font-bold text-text">{p.fullName}</div>
                     <div className="truncate text-[11.5px] font-semibold text-text3">{p.email} · {lastSeen(p.lastLogin)}</div>

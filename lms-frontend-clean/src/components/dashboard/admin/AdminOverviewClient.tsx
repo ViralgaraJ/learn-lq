@@ -7,13 +7,14 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-import { Avatar, Badge, Card, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
+import { Avatar, Badge, Card, CompanyLogo, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
 import type { OrgKpi } from '@/data/analytics';
 import { cn } from '@/lib/utils';
 
 export interface CompanyRow {
   id: string;
   name: string;
+  logoUrl?: string | null;
   domain: string | null;
   active: boolean;
   createdAt: string;
@@ -240,7 +241,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
                 {[...companies].sort((a, b) => b.employees - a.employees).map((c, i, arr) => (
                   <li key={c.id} className={cn('flex items-center gap-4 px-5 py-3.5', i < arr.length - 1 && 'border-b border-border')}>
                     <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={c.name} size="sm" tone="violet" />
+                      <CompanyLogo name={c.name} url={c.logoUrl} size={32} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="truncate text-[13.5px] font-bold text-text">{c.name}</span>

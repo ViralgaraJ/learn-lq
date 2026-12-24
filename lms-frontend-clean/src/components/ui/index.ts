@@ -6,6 +6,7 @@ export { Button, type ButtonProps } from './Button';
 export { Card, type CardProps } from './Card';
 export { Badge, type BadgeProps, type BadgeTone } from './Badge';
 export { Avatar, photoUrl, type AvatarProps } from './Avatar';
+export { CompanyLogo } from './CompanyLogo';
 export { Input, type InputProps } from './Input';
 export { PasswordInput } from './PasswordInput';
 export { Field, type FieldProps } from './Field';
