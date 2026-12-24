@@ -51,7 +51,7 @@ public class SecurityConfig {
                                 "/auth/logout", "/auth/oauth-callback", "/auth/invite/accept",
                                 "/auth/password/reset-request", "/auth/password/reset", "/auth/me/email/confirm").permitAll()
                         .requestMatchers(HttpMethod.GET, "/auth/registration-status", "/auth/registration-companies",
-                                "/auth/registration-departments", "/auth/support-contact").permitAll()
+                                "/auth/registration-departments", "/auth/support-contact", "/public/status").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
