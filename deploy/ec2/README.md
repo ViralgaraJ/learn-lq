@@ -269,6 +269,24 @@ or the forecast passes 100%.
   either; the CloudWatch alarms and the outside check still alert. For a page that stays up when the server doesn't,
   point `status.spaizetrans.com` at an external status service later.
 
+## Privacy, terms and data requests
+
+- **Public pages:** `https://spaizetrans.com/privacy` (privacy notice under Sri Lanka's PDPA, No. 9 of 2022) and
+  `https://spaizetrans.com/terms` (terms of use). Every sign-in page links to them, and the set-password and sign-up
+  forms say that continuing accepts them. The client organisation is the data controller; the platform is its processor.
+- **"Give me my data":** anyone signed in can use **Download my data** on their profile page (a JSON file). Admins can
+  download anyone's under Admin → **Users** → the person → **Download their data**.
+- **"Delete my data":** the request comes through the organisation's HR, then an admin deletes the account (Admin →
+  **Users** → **Delete user**). That removes their progress, quiz answers, feedback and sign-in history (cascade), deletes
+  emails to them from the outbox, and replaces their name, email, IP and device in the HR activity log and seat records
+  with "Deleted user" / `[deleted]`. HR can only deactivate.
+- **A company leaves:** Admin → **Companies** → the company → **Download all data (ZIP)** (company.json, people.csv,
+  one JSON per person; give it to the client), then **Erase company** and type its exact name. This deletes every
+  account, the company's settings, announcements, seat records and its HR activity log. Series stay in the catalog.
+  Not possible for the admins' own company.
+- **Backups:** erased data stays in the nightly backups until they expire (14 days). Don't restore a backup older than
+  an erasure without erasing that person or company again afterwards.
+
 ## Cost (Mumbai on-demand prices, 24/7)
 
 | Item | Per month |

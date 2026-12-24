@@ -7,6 +7,7 @@ import { authOptions } from '@/lib/auth';
 import { serverGetOrNull } from '@/lib/server/api';
 import { AuthShell } from '@/components/auth/AuthShell';
 import { RegisterForm } from '@/components/auth/RegisterForm';
+import { LegalNotice } from '@/components/auth/LegalNotice';
 
 export const metadata: Metadata = { title: 'Create Account' };
 
@@ -30,7 +31,7 @@ export default async function RegisterPage() {
       title="Create account"
       subtitle={open ? 'Enter your details and your administrator will approve your account' : 'Sign-up is currently closed'}
     >
-      {open ? <RegisterForm /> : (
+      {open ? <><RegisterForm /><LegalNotice /></> : (
         <div role="status" className="rounded-cin-lg border border-amber/30 bg-amber/10 p-4 text-sm font-semibold leading-relaxed text-amber">
           Self-registration is turned off. Please ask your HR team or administrator to invite you.
         </div>

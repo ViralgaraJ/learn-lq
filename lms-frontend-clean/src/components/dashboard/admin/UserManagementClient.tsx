@@ -15,7 +15,7 @@ import {
   Modal, type BadgeTone,
 } from '@/components/ui';
 import { UserDevicesPanel } from '@/components/dashboard/shared/DeviceSessions';
-import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, userApi, type BulkImportResult, type UserPage, type UserPageQuery } from '@/lib/services';
+import { accessRequestApi, ApiError, companyApi, departmentApi, employeeApi, privacyApi, userApi, type BulkImportResult, type UserPage, type UserPageQuery } from '@/lib/services';
 import { cn, csvCell, formatDate, localDateString } from '@/lib/utils';
 import type { Company, User as LMSUser, UserRole, UserStatus } from '@/types';
 
@@ -742,11 +742,26 @@ function UserDrawer({ user, isSelf, onClose, onChanged }: {
           </section>
         )}
 
+        <section className="rounded-cin-lg border border-border p-4">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Personal data</h3>
+          <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+            Everything kept about {user.fullName}, as a JSON file: for a data request, or to keep before deleting the account.
+          </p>
+          <a
+            href={privacyApi.userDataUrl(user.id)}
+            download
+            className="mt-3 inline-flex h-9 items-center gap-2 rounded-cin-lg border border-border2 bg-cyan-dimmer px-4 font-display text-[13px] font-bold text-text transition-colors hover:border-cyan/40 hover:text-cyan"
+          >
+            <Download size={14} /> Download their data
+          </a>
+        </section>
+
         {!locked && (
           <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.05] p-4">
             <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete account</h3>
             <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
-              Permanently removes {user.fullName} together with their progress, quiz attempts and notifications. This can’t be undone
+              Permanently removes {user.fullName} with their progress, quiz attempts, feedback and sign-in history, and removes
+              their name and email from the activity log and sent emails. It’s gone from nightly backups after 14 days. This can’t be undone
               {user.status === 'ACTIVE' ? ' — deactivating is usually the safer choice.' : '.'}
             </p>
             {confirmDelete ? (

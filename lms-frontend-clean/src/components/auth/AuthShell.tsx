@@ -39,9 +39,11 @@ export function AuthShell({
         <p className="text-center text-xs font-semibold text-text3">
           Powered by <span className="font-extrabold text-text2">ViralgaraJ (Pvt) Ltd.</span>
         </p>
-        <p className="flex justify-center gap-4 text-center text-xs font-semibold text-text3">
+        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-xs font-semibold text-text3">
           <Link href="/status" className="hover:text-text2">System status</Link>
           <Link href="/sla" className="hover:text-text2">Service levels</Link>
+          <Link href="/privacy" className="hover:text-text2">Privacy</Link>
+          <Link href="/terms" className="hover:text-text2">Terms</Link>
         </p>
       </div>
     </main>

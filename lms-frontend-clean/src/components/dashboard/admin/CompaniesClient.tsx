@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   AlertCircle, AlertTriangle, BookOpen, Building2, CheckCircle2, ChevronRight, Clock, Globe,
-  Image as ImageIcon, Layers, Plus, Power, Search, Trash2, UserCheck, Users,
+  Image as ImageIcon, Layers, Plus, Power, Search, Trash2, Download, UserCheck, Users,
 } from 'lucide-react';
 
 import {
@@ -15,7 +15,7 @@ import {
 import { CompanyDepartments } from '@/components/dashboard/admin/CompanyDepartments';
 import { CompanySessionPolicyEditor } from '@/components/dashboard/admin/SessionPolicySettings';
 import {
-  ApiError, companyApi, courseApi, departmentCatalogApi, type CatalogEntry, type CourseAdminRow, type CourseAssignmentRow,
+  ApiError, companyApi, confirmsName, courseApi, privacyApi, departmentCatalogApi, type CatalogEntry, type CourseAdminRow, type CourseAssignmentRow,
 } from '@/lib/services';
 import { cn, formatDate } from '@/lib/utils';
 
@@ -664,11 +664,10 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
   });
 
   const remove = () => run('delete', async () => {
-    await companyApi.remove(company.id);
-    return `${company.name} was deleted.`;
+    const done = await privacyApi.eraseCompany(company.id, typed);
+    const who = done.peopleDeleted > 0 ? ` and ${(done.peopleDeleted === 1 ? '1 person' : `${done.peopleDeleted} people`)}` : '';
+    return `${done.companyName}${who} ${who ? 'were' : 'was'} erased for good. Backups no longer hold it after ${formatDate(done.goneFromBackupsBy)}.`;
   });
-
-  const deleteBlocked = company.users > 0;
 
   return (
     <Drawer
@@ -824,36 +823,48 @@ function CompanyDrawer({ company, people, onClose, onChanged }: {
           </Button>
         </section>
 
+        {/* Data */}
+        <section className="rounded-cin-lg border border-border p-4">
+          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-text2">Company data</h3>
+          <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+            A ZIP with the company&apos;s settings and HR activity log, a people.csv overview, and everything kept about each
+            of its {plural(company.users, 'user')}. Hand it to the company when they leave, before erasing.
+          </p>
+          <a
+            href={privacyApi.companyDataUrl(company.id)}
+            download
+            className="mt-3 inline-flex h-9 items-center gap-2 rounded-cin-lg border border-border2 bg-cyan-dimmer px-4 font-display text-[13px] font-bold text-text transition-colors hover:border-cyan/40 hover:text-cyan"
+          >
+            <Download size={14} /> Download all data (ZIP)
+          </a>
+        </section>
+
         {/* Delete */}
         <section className="rounded-cin-lg border border-rose/30 bg-rose/[0.04] p-4">
           <h3 className="flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-wider text-rose">
-            <AlertTriangle size={13} /> Delete company
+            <AlertTriangle size={13} /> Erase company and all its data
           </h3>
-          {deleteBlocked ? (
-            <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
-              A company can only be deleted when it has no users. This one has {plural(company.users, 'user')}. Remove
-              them first, or deactivate the company instead.
-            </p>
-          ) : !confirmDelete ? (
-            <>
-              <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
-                Permanently removes this company and its settings. This can’t be undone.
-              </p>
-              <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
-                <Trash2 size={14} /> Delete company
-              </Button>
-            </>
+          <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
+            Permanently removes this company
+            {company.users > 0 ? <> and all {plural(company.users, 'user')}: their accounts, progress, quiz answers, feedback, sign-in history and emails, </> : ', '}
+            its settings and its HR activity log. Series stay in the catalog. Nightly backups keep it for 14 more days, then
+            it&apos;s gone everywhere. This can’t be undone, so download the data first.
+          </p>
+          {!confirmDelete ? (
+            <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
+              <Trash2 size={14} /> Erase company
+            </Button>
           ) : (
-            <div className="mt-2 space-y-3">
+            <div className="mt-3 space-y-3">
               <p className="text-[12.5px] font-medium text-text2">
-                Type <strong className="text-text">{company.name}</strong> to confirm.
+                Type <strong className="text-text">{company.name}</strong> exactly to confirm.
               </p>
               <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={company.name} aria-label="Type the company name to confirm" />
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => { setConfirmDelete(false); setTyped(''); }}>Cancel</Button>
                 <Button size="sm" variant="danger" loading={busy === 'delete'}
-                  disabled={typed.trim().toLowerCase() !== company.name.toLowerCase() || busy !== null} onClick={remove}>
-                  <Trash2 size={14} /> Delete permanently
+                  disabled={!confirmsName(typed, company.name) || busy !== null} onClick={remove}>
+                  <Trash2 size={14} /> Erase permanently
                 </Button>
               </div>
             </div>

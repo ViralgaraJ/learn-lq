@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AlertCircle, Loader2, Lock } from 'lucide-react';
 
+import { LegalNotice } from '@/components/auth/LegalNotice';
 import { ensureDeviceId } from '@/lib/deviceSession';
 import { accountApi } from '@/lib/services/account';
 import { ApiError } from '@/lib/services/http';
@@ -91,6 +92,8 @@ export function AcceptInviteForm({ token }: { token: string | null }) {
             placeholder="Re-enter your password" className={INPUT} disabled={loading} />
         </div>
       </div>
+
+      <LegalNotice />
 
       <button type="submit" disabled={loading || !password || !confirm}
         className={cn(

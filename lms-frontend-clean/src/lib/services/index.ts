@@ -47,3 +47,4 @@ export {
 export { userApi, userPageQueryString, type UserApi, type NewUserInput, type UpdateUserInput, type UserPage, type UserPageQuery } from './users';
 export { ApiError } from './http';
 export { USE_HTTP, API_BASE } from './client';
+export { privacyApi, confirmsName, type CompanyErasure } from './privacy';
