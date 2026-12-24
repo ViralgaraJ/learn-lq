@@ -153,6 +153,8 @@ class NotificationServiceTest {
         verify(broadcastRepository).save(captor.capture());
         Broadcast sent = captor.getValue();
         assertThat(sent.getRecipientCount()).isEqualTo(1);
+        // A12: the HR Activity entry reads "to 1 person", not "to 1 people".
+        verify(auditService).record(any(), any(), org.mockito.ArgumentMatchers.endsWith("to 1 person"), any());
 
         when(broadcastRepository.findByCompany_IdOrCompanyIsNullOrderBySentAtDesc(acme.getId())).thenReturn(List.of(sent));
         when(broadcastRepository.seenCounts(List.of(sent.getId()))).thenReturn(List.<Object[]>of(new Object[]{sent.getId(), 1L}));

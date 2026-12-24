@@ -372,7 +372,7 @@ public class NotificationService {
         broadcast.setRecipientCount(reach);
         Broadcast saved = broadcastRepository.save(broadcast);
         auditService.record(AuditAction.BROADCAST_SENT, new AuditService.Target("BROADCAST", saved.getId(), saved.getTitle()),
-                "Sent the announcement \"" + saved.getTitle() + "\" to " + reach + " people"
+                "Sent the announcement \"" + saved.getTitle() + "\" to " + reach + (reach == 1 ? " person" : " people")
                         + (sendEmail ? " (also by email)" : ""),
                 AuditService.Details.create()
                         .change("Audience", null, audienceLabel(saved.getAudience()))
