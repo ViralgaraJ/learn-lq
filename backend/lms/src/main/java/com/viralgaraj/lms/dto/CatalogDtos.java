@@ -10,7 +10,10 @@ import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /** Course + presenter payloads (mirror src/data/courses.ts and presenters.ts). */
 public final class CatalogDtos {
@@ -21,9 +24,11 @@ public final class CatalogDtos {
     public record ScheduleDto(LocalDate startDate, int videosPerRelease, int releaseIntervalDays) {
     }
 
+    /** {@code duration} is the processed video's real length ("12:24"), or null when there's none yet. */
     public record SectionDto(int id, String title, String duration, boolean completed) {
-        static SectionDto from(Section s) {
-            return new SectionDto(s.getPosition(), s.getTitle(), s.getDurationLabel(), false);
+        static SectionDto from(Section s, Map<UUID, BigDecimal> lengths) {
+            BigDecimal secs = lengths.get(s.getId());
+            return new SectionDto(s.getPosition(), s.getTitle(), secs == null ? null : LessonLengths.clock(secs), false);
         }
     }
 
@@ -38,19 +43,24 @@ public final class CatalogDtos {
             List<SectionDto> sections,
             ScheduleDto schedule) {
 
-        public static CourseResponse from(Course c) {
-            return from(c, c.getSections().stream().sorted(Comparator.comparingInt(Section::getPosition)).toList());
+        public static CourseResponse from(Course c, Map<UUID, BigDecimal> lengths) {
+            return from(c, c.getSections().stream().sorted(Comparator.comparingInt(Section::getPosition)).toList(), lengths);
         }
 
-        /** Builds the response from a specific (already company-filtered/ordered) section list. */
-        public static CourseResponse from(Course c, List<Section> sections) {
+        /**
+         * Builds the response from a specific (already company-filtered/ordered) section list.
+         * Lesson lengths and the series total come from the processed videos ({@code lengths},
+         * by section id), never from typed-in labels.
+         */
+        public static CourseResponse from(Course c, List<Section> sections, Map<UUID, BigDecimal> lengths) {
             List<String> presenterIds = c.getPresenters().stream()
                     .map(Presenter::getSlug)
                     .sorted()
                     .toList();
-            List<SectionDto> sectionDtos = sections.stream().map(SectionDto::from).toList();
+            List<SectionDto> sectionDtos = sections.stream().map(s -> SectionDto.from(s, lengths)).toList();
+            String total = LessonLengths.total(sections.stream().map(s -> lengths.get(s.getId())).toList());
             return new CourseResponse(
-                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getTotalDuration(),
+                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), total,
                     c.getLevel().name(), presenterIds, sectionDtos,
                     new ScheduleDto(c.getDefaultStartDate(), c.getVideosPerRelease(), c.getReleaseIntervalDays()));
         }

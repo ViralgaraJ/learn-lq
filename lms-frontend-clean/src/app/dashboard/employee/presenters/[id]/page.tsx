@@ -104,7 +104,7 @@ export default async function PresenterRoute(props: PageProps) {
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[13px] font-bold text-text2">{course.title}</div>
-                      <div className="mt-0.5 text-[11.5px] font-semibold text-text3">Phase {course.phase} · {course.totalDuration}</div>
+                      <div className="mt-0.5 text-[11.5px] font-semibold text-text3">Phase {course.phase}{course.totalDuration ? ` · ${course.totalDuration}` : ''}</div>
                     </div>
                   </Link>
                 </li>

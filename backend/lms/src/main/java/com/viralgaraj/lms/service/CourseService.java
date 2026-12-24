@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.HashMap;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -64,9 +66,12 @@ public class CourseService {
     public List<CourseResponse> list() {
         UUID companyId = SecurityUtils.currentCompanyIdOrNull();
         boolean drafts = canSeeDrafts();
-        return courseRepository.findAllByOrderByPhaseAsc().stream()
+        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc().stream()
                 .filter(c -> drafts || c.isPublished())
-                .map(c -> toCompanyResponse(c, companyId))
+                .toList();
+        Map<UUID, BigDecimal> lengths = lessonLengths(courses);
+        return courses.stream()
+                .map(c -> toCompanyResponse(c, companyId, lengths))
                 .filter(Objects::nonNull)
                 .toList();
     }
@@ -79,7 +84,7 @@ public class CourseService {
             throw ResourceNotFoundException.of("Series", slug);
         }
         UUID companyId = SecurityUtils.currentCompanyIdOrNull();
-        CourseResponse response = toCompanyResponse(course, companyId);
+        CourseResponse response = toCompanyResponse(course, companyId, lessonLengths(List.of(course)));
         if (response == null) {
             // Hidden from this company entirely — behave as if it doesn't exist.
             throw ResourceNotFoundException.of("Series", slug);
@@ -97,10 +102,14 @@ public class CourseService {
 
     @Transactional(readOnly = true)
     public List<CourseAdminRow> adminOverview() {
-        return courseRepository.findAllByOrderByPhaseAsc().stream().map(c -> {
+        List<Course> courses = courseRepository.findAllByOrderByPhaseAsc();
+        Map<UUID, BigDecimal> lengths = lessonLengths(courses);
+        return courses.stream().map(c -> {
             int sections = c.getSections().size();
+            String total = com.viralgaraj.lms.dto.LessonLengths.total(
+                    c.getSections().stream().map(s -> lengths.get(s.getId())).toList());
             return new CourseAdminRow(
-                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getLevel().name(), c.getTotalDuration(),
+                    c.getSlug(), c.getPhase(), c.getTitle(), c.getSubtitle(), c.getLevel().name(), total,
                     c.isPublished(), sections,
                     (int) videoAssetRepository.countBySection_Course_IdAndStatus(c.getId(), VideoAssetStatus.READY),
                     (int) quizRepository.countByCourse_Id(c.getId()),
@@ -116,7 +125,7 @@ public class CourseService {
     public CourseResponse setPublished(String slug, boolean published) {
         Course course = requireBySlug(slug);
         course.setPublished(published);
-        return CourseResponse.from(course);
+        return CourseResponse.from(course, lessonLengths(List.of(course)));
     }
 
     @Transactional
@@ -130,12 +139,24 @@ public class CourseService {
         courseRepository.delete(course);
     }
 
-    private CourseResponse toCompanyResponse(Course course, UUID companyId) {
+    /** Real lengths of the processed lesson videos in these courses, by section id. */
+    private Map<UUID, BigDecimal> lessonLengths(List<Course> courses) {
+        if (courses.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, BigDecimal> out = new HashMap<>();
+        for (Object[] row : videoAssetRepository.readyLengths(courses.stream().map(Course::getId).toList())) {
+            out.put((UUID) row[0], (BigDecimal) row[1]);
+        }
+        return out;
+    }
+
+    private CourseResponse toCompanyResponse(Course course, UUID companyId, Map<UUID, BigDecimal> lengths) {
         List<Section> sections = companyCatalogService.effectiveSections(course, companyId);
         if (companyId != null && sections.isEmpty()) {
             return null; // no lessons visible to this company — course doesn't exist for them
         }
-        return CourseResponse.from(course, sections);
+        return CourseResponse.from(course, sections, lengths);
     }
 
     /** Admin: one company's inclusion/order for every lesson of a course (defaults shown when no override exists). */
@@ -211,7 +232,8 @@ public class CourseService {
         course.setPublished(false);
         applyPresenters(course, input.presenterIds());
         applySections(course, input.sections());
-        return CourseResponse.from(courseRepository.save(course));
+        Course saved = courseRepository.save(course);
+        return CourseResponse.from(saved, lessonLengths(List.of(saved)));
     }
 
     @Transactional
@@ -233,7 +255,7 @@ public class CourseService {
         applyPresenters(course, input.presenterIds());
         mergeSections(course, input.sections());
         courseRepository.saveAndFlush(course);
-        return CourseResponse.from(course);
+        return CourseResponse.from(course, lessonLengths(List.of(course)));
     }
 
     /**

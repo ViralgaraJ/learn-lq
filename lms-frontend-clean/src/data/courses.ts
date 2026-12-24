@@ -28,7 +28,8 @@ export interface CourseSection {
   id: number;
   title: string;
   /** Display string e.g. "15 min". */
-  duration: string;
+  /** The processed video's real length ("12:24"); null until a video is processed. */
+  duration?: string | null;
   completed: boolean;
 }
 
@@ -48,7 +49,8 @@ export interface Course {
   title: string;
   subtitle: string;
   /** Aggregate runtime e.g. "4h 30m". */
-  totalDuration: string;
+  /** Sum of the lessons' real lengths ("3h 20m"); null when none is known yet. */
+  totalDuration: string | null;
   level: 'Foundational' | 'Intermediate' | 'Advanced';
   /** Presenter IDs that map to PRESENTERS in presenters.ts. */
   presenterIds: string[];

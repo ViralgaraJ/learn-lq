@@ -74,6 +74,24 @@ class CourseServiceTest {
         assertThat(courseService.list()).singleElement().extracting(CourseResponse::slug).isEqualTo("c1");
     }
 
+    /** S4: lesson lengths and the series total come from the processed videos, not typed labels. */
+    @Test
+    void listShowsRealVideoLengthsAndTotalsNotPlaceholderLabels() {
+        Course c = Fixtures.course("c1", 1, LocalDate.now(), 3);
+        c.getSections().forEach(s -> s.setDurationLabel("10 min")); // the old placeholder
+        var l1 = c.getSections().get(0);
+        var l2 = c.getSections().get(1);
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(c));
+        when(videoAssetRepository.readyLengths(List.of(c.getId()))).thenReturn(List.of(
+                new Object[]{l1.getId(), new java.math.BigDecimal("744.00")},
+                new Object[]{l2.getId(), new java.math.BigDecimal("568.00")}));
+
+        CourseResponse out = courseService.list().get(0);
+
+        assertThat(out.sections()).extracting(s -> s.duration()).containsExactly("12:24", "9:28", null);
+        assertThat(out.totalDuration()).isEqualTo("22 min"); // 12:24 + 9:28 = 21:52
+    }
+
     @Test
     void updateKeepsExistingLessonRowsSoVideosQuizzesAndProgressSurvive() {
         Course existing = Fixtures.course("c1", 1, LocalDate.of(2025, 1, 1), 2);

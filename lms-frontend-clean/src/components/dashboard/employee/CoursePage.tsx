@@ -336,7 +336,7 @@ function ActiveSectionCard({ section, totalSections }: { section: EView; totalSe
       <div>
         <div className="mb-2 flex items-center gap-2">
           <Badge tone="cyan">Section {section.id} of {totalSections}</Badge>
-          <span className="flex items-center gap-1 text-[12px] font-semibold text-text3"><Clock size={11} /> {section.duration}</span>
+          {section.duration && <span className="flex items-center gap-1 text-[12px] font-semibold text-text3"><Clock size={11} /> {section.duration}</span>}
         </div>
         <h2 className="font-display text-xl font-extrabold tracking-tight text-text">{section.title}</h2>
       </div>
@@ -367,12 +367,12 @@ function PresenterStrip({ presenters, course }: { presenters: Presenter[]; cours
         <Avatar name="TBA" size="md" tone="violet" />
         <div>
           <div className="font-display text-base font-extrabold tracking-tight text-text">Trainer to be announced</div>
-          <div className="mt-0.5 text-[12px] font-semibold text-text3">{course.level} · {course.totalDuration} total</div>
+          <div className="mt-0.5 text-[12px] font-semibold text-text3">{course.level}{course.totalDuration ? ` · ${course.totalDuration} total` : ''}</div>
         </div>
       </Card>
     );
   }
-  const meta = `${presenters.length > 1 ? 'Co-Instructors' : 'Lead Instructor'} · ${course.level} · ${course.totalDuration} total`;
+  const meta = `${presenters.length > 1 ? 'Co-Instructors' : 'Lead Instructor'} · ${course.level}${course.totalDuration ? ` · ${course.totalDuration} total` : ''}`;
   return (
     <div className="space-y-2.5">
       {presenters.map((presenter, idx) => (
@@ -455,7 +455,7 @@ function SectionRow({ section, isActive, onClick }: { section: EView; isActive: 
       <div className="min-w-0 flex-1">
         <div className={cn('mb-1.5 text-[13px] font-bold leading-snug', isActive ? 'text-cyan' : 'text-text2')}>{section.title}</div>
         <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-semibold text-text3">
-          <span className="flex items-center gap-1"><Clock size={11} /> {section.duration}</span>
+          {section.duration && <span className="flex items-center gap-1"><Clock size={11} /> {section.duration}</span>}
           <RowBadge section={section} />
         </div>
       </div>
