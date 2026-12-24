@@ -300,15 +300,7 @@ public class ProgressCalculationService {
             int completed = consecutiveCompleted(sections, completedSectionIds);
 
             LocalDate effStart = batch.seriesStart(employee, course);
-            int overdueCount = 0;
-            for (int idx = 0; effStart != null && idx < total; idx++) {
-                boolean done = idx < completed;
-                SectionStatus st = DripCalculator.status(effStart, idx,
-                        course.getVideosPerRelease(), course.getReleaseIntervalDays(), done, today);
-                if (st == SectionStatus.OVERDUE && idx >= completed) {
-                    overdueCount++;
-                }
-            }
+            int overdueCount = overdueLessons(course, total, completed, effStart, today);
 
             int percent = total == 0 ? 0 : Math.round(completed * 100f / total);
             String pace = derivePace(completed, total, overdueCount, effStart, course, today);
@@ -330,6 +322,24 @@ public class ProgressCalculationService {
             status = "on-pace";
         }
         return new EmployeeSummaryView(employee, perCourse, overallPercent, overdueTotal, status);
+    }
+
+    /**
+     * How many of a series' lessons are past their deadline and not yet done: the one
+     * definition of "overdue lessons" behind analytics, the roster, the notifications and
+     * the employee's own pages. {@code completed} lessons (from the first) count as done;
+     * {@code effStart} null means the series isn't open yet, so nothing is overdue.
+     */
+    public static int overdueLessons(Course course, int total, int completed, LocalDate effStart, LocalDate today) {
+        int overdue = 0;
+        for (int idx = completed; effStart != null && idx < total; idx++) {
+            SectionStatus st = DripCalculator.status(effStart, idx,
+                    course.getVideosPerRelease(), course.getReleaseIntervalDays(), false, today);
+            if (st == SectionStatus.OVERDUE) {
+                overdue++;
+            }
+        }
+        return overdue;
     }
 
     private String derivePace(int completed, int total, int overdueCount, LocalDate effStart, Course course, LocalDate today) {

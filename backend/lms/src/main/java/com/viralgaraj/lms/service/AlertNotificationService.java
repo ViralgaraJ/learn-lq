@@ -72,9 +72,10 @@ public class AlertNotificationService {
         List<AlertResponse> all = alertsForCurrentUser(companyId);
         boolean employee = SecurityUtils.currentPrincipal().role() == Role.EMPLOYEE;
         int cap = limit != null ? Math.max(1, Math.min(limit, MAX_LIMIT)) : (employee ? Integer.MAX_VALUE : DEFAULT_ORG_LIMIT);
-        int overdue = (int) all.stream().filter(a -> "overdue".equals(a.type())).count();
+        int overdueAlerts = (int) all.stream().filter(a -> "overdue".equals(a.type())).count();
+        int overdueLessons = all.stream().mapToInt(AlertResponse::overdueInSeries).sum();
         return new com.viralgaraj.lms.dto.AlertDtos.AlertPage(
-                all.size() > cap ? List.copyOf(all.subList(0, cap)) : all, all.size(), overdue, all.size() - overdue);
+                all.size() > cap ? List.copyOf(all.subList(0, cap)) : all, all.size(), overdueLessons, all.size() - overdueAlerts);
     }
 
     @Transactional(readOnly = true)
@@ -120,7 +121,7 @@ public class AlertNotificationService {
         for (OrgAlert a : alerts) {
             String employee = a.alert().employeeId();
             if ("overdue".equals(a.alert().type())) {
-                overdue++;
+                overdue += a.alert().overdueInSeries();
                 overdueEmployees.add(employee);
                 if (a.alert().daysUntilDeadline() == -1) {
                     newlyOverdue++;
@@ -129,7 +130,7 @@ public class AlertNotificationService {
                 String name = byCompany ? a.companyName() : a.departmentName();
                 GroupTally g = groups.computeIfAbsent(id == null ? "none" : id,
                         k -> new GroupTally(k, name == null ? (byCompany ? "No company" : "No department") : name));
-                g.lessons++;
+                g.lessons += a.alert().overdueInSeries();
                 g.employees.add(employee);
             } else {
                 dueSoon++;
@@ -251,15 +252,18 @@ public class AlertNotificationService {
             int daysUntil = (int) ChronoUnit.DAYS.between(today, deadline);
 
             if (status == SectionStatus.OVERDUE) {
-                out.add(build("overdue", employee, course, sec, daysUntil, includeName));
+                // The alert names the current lesson but carries the series' full overdue total.
+                int total = ProgressCalculationService.overdueLessons(course, sections.size(), idx, effStart, today);
+                out.add(build("overdue", employee, course, sec, daysUntil, includeName, Math.max(1, total)));
             } else if (status == SectionStatus.ACTIVE && daysUntil <= dueSoonWindowDays) {
-                out.add(build("due-soon", employee, course, sec, daysUntil, includeName));
+                out.add(build("due-soon", employee, course, sec, daysUntil, includeName, 0));
             }
         }
         return out;
     }
 
-    private AlertResponse build(String type, User e, Course c, Section s, int daysUntil, boolean includeName) {
+    private AlertResponse build(String type, User e, Course c, Section s, int daysUntil, boolean includeName,
+                                int overdueInSeries) {
         String id = "alert-" + type + "-" + e.getId() + "-" + c.getSlug() + "-" + s.getPosition();
         String name = includeName ? e.getFullName() : null;
         String title;
@@ -268,7 +272,8 @@ public class AlertNotificationService {
             int overdue = Math.max(1, -daysUntil);
             String days = overdue + " day" + (overdue == 1 ? "" : "s") + " overdue";
             title = includeName ? e.getFullName() + " has an overdue lesson" : "Lesson overdue";
-            body = c.getTitle() + " · " + s.getTitle() + " — " + days + ".";
+            body = c.getTitle() + " · " + s.getTitle() + " — " + days
+                    + (overdueInSeries > 1 ? " (" + overdueInSeries + " overdue in total)" : "") + ".";
         } else {
             String when = daysUntil <= 0 ? "due today"
                     : "due in " + daysUntil + " day" + (daysUntil == 1 ? "" : "s");
@@ -277,6 +282,6 @@ public class AlertNotificationService {
         }
         return new AlertResponse(id, type, title, body,
                 e.getId().toString(), name,
-                c.getSlug(), c.getTitle(), s.getPosition(), s.getTitle(), daysUntil);
+                c.getSlug(), c.getTitle(), s.getPosition(), s.getTitle(), daysUntil, overdueInSeries);
     }
 }

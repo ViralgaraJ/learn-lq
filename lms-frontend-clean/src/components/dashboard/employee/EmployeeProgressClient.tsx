@@ -10,7 +10,7 @@ import {
 import { Badge, Card, PageHeader, ProgressBar, ProgressRing, StatCard, type BadgeTone } from '@/components/ui';
 import { summarizeEmployeeCourse, type EmployeeCourseProgress } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import type { DeadlineAlert } from '@/data/notifications';
+import { overdueLessonCount, type DeadlineAlert } from '@/data/notifications';
 import { courseApi, notificationApi, progressApi, quizApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
@@ -92,6 +92,7 @@ export function EmployeeProgressClient() {
 
   const overdue = useMemo(() => deadlines.filter((d) => d.type === 'overdue'), [deadlines]);
   const dueSoon = useMemo(() => deadlines.filter((d) => d.type === 'due-soon'), [deadlines]);
+  const overdueLessons = useMemo(() => overdueLessonCount(deadlines), [deadlines]);
   const nextDeadlines = useMemo(
     () => [...deadlines].sort((a, b) => a.daysUntilDeadline - b.daysUntilDeadline).slice(0, 5),
     [deadlines],
@@ -136,7 +137,7 @@ export function EmployeeProgressClient() {
             <StatCard icon={CheckCircle2} value={totals.lessons} label="Lessons completed" tone="teal" />
             <StatCard icon={GraduationCap} value={totals.quizzes} label="Quizzes passed" tone="violet" />
             <StatCard icon={TrendingUp} value={`${totals.percent}%`} label="Overall progress" tone="amber" />
-            <StatCard icon={AlertOctagon} value={overdue.length} label="Overdue lessons" tone="rose" />
+            <StatCard icon={AlertOctagon} value={overdueLessons} label="Overdue lessons" tone="rose" />
           </div>
 
           {/* Deadlines needing attention */}
@@ -146,7 +147,7 @@ export function EmployeeProgressClient() {
                 <span className="flex h-8 w-8 items-center justify-center rounded-cin bg-rose/10 text-rose"><Clock size={16} /></span>
                 <h2 className="font-display text-[15px] font-extrabold text-text">Upcoming deadlines</h2>
                 <span className="ml-auto text-[12px] font-bold text-text3">
-                  {overdue.length > 0 && <span className="text-rose">{overdue.length} overdue</span>}
+                  {overdue.length > 0 && <span className="text-rose">{overdueLessons} overdue</span>}
                   {overdue.length > 0 && dueSoon.length > 0 && ' · '}
                   {dueSoon.length > 0 && <span className="text-amber">{dueSoon.length} due soon</span>}
                 </span>

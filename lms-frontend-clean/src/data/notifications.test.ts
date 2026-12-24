@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   buildHrNotifications, deadlineToAlert, relativeFromHours, relativeFromDate,
+  overdueLessonCount,
   type DeadlineAlert,
 } from './notifications';
 import type { EmployeeSummary } from './employees';
@@ -61,6 +62,20 @@ describe('deadlineToAlert', () => {
   });
   it('preserves the alert type', () => {
     expect(deadlineToAlert({ ...base, type: 'due-soon', daysUntilDeadline: 1 }).type).toBe('due-soon');
+  });
+});
+
+describe('overdueLessonCount (S1)', () => {
+  const a = (over: Partial<DeadlineAlert>): DeadlineAlert => ({
+    id: 'x', type: 'overdue', title: 't', body: 'b', courseSlug: 'c', courseTitle: 'C',
+    sectionPosition: 3, sectionTitle: 'S', daysUntilDeadline: -43, ...over,
+  });
+  it('counts every overdue lesson in the series, not one per alert', () => {
+    expect(overdueLessonCount([a({ overdueInSeries: 6 })])).toBe(6);
+    expect(overdueLessonCount([a({ overdueInSeries: 6 }), a({ overdueInSeries: 2, courseSlug: 'd' })])).toBe(8);
+  });
+  it('ignores due-soon alerts and treats an older alert without a total as one lesson', () => {
+    expect(overdueLessonCount([a({ type: 'due-soon', daysUntilDeadline: 2, overdueInSeries: 0 }), a({})])).toBe(1);
   });
 });
 

@@ -6,7 +6,7 @@ import { AlarmClock, AlertCircle, CheckCircle2, Clock, Globe, Mail, Megaphone, S
 
 import { Badge, Button, Card, Drawer, Field, Input, PageHeader, Select, StatCard, Textarea } from '@/components/ui';
 import { Pager, SentAnnouncements } from '@/components/dashboard/shared/SentAnnouncements';
-import { AUDIENCE_LABEL, relativeFromDate, type Audience, type Broadcast, type DeadlineAlert } from '@/data/notifications';
+import { AUDIENCE_LABEL, overdueLessonCount, relativeFromDate, type Audience, type Broadcast, type DeadlineAlert } from '@/data/notifications';
 import { ApiError, notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
@@ -32,7 +32,8 @@ export function AdminNotificationsClient({ broadcasts, alerts, companies }: {
   const [composeOpen, setComposeOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const overdue = alerts.filter((a) => a.type === 'overdue').length;
+  const overdue = overdueLessonCount(alerts);
+  const dueSoon = alerts.filter((a) => a.type === 'due-soon').length;
   const global = broadcasts.filter((b) => !b.companyId).length;
 
   return (
@@ -59,7 +60,7 @@ export function AdminNotificationsClient({ broadcasts, alerts, companies }: {
         <StatCard icon={Globe} tone="violet" value={global} label="Platform-wide"
           hint={`${broadcasts.length - global} company-specific`} />
         <StatCard icon={Clock} tone="rose" value={overdue} label="Overdue lessons" hint="Across all companies" />
-        <StatCard icon={AlarmClock} tone="amber" value={alerts.length - overdue} label="Due soon" hint="Upcoming deadlines" />
+        <StatCard icon={AlarmClock} tone="amber" value={dueSoon} label="Due soon" hint="Upcoming deadlines" />
       </div>
 
       <div role="tablist" aria-label="Notification type" className="flex gap-1.5">

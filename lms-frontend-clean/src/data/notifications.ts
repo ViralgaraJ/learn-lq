@@ -77,6 +77,16 @@ export interface DeadlineAlert {
   sectionTitle: string;
   /** Days until deadline; negative means that many days overdue. */
   daysUntilDeadline: number;
+  /** Overdue lessons in this series, this one included (0 for due-soon). Same count as analytics. */
+  overdueInSeries?: number;
+}
+
+/**
+ * Overdue lessons across these alerts. An alert names only the employee's current lesson,
+ * so the total comes from each alert's series count, matching analytics and the roster.
+ */
+export function overdueLessonCount(alerts: readonly DeadlineAlert[]): number {
+  return alerts.reduce((n, a) => n + (a.type === 'overdue' ? Math.max(1, a.overdueInSeries ?? 1) : 0), 0);
 }
 
 /** Map a backend deadline alert into the shared notification shape. */
@@ -99,7 +109,7 @@ export function buildHrNotifications(summaries: EmployeeSummary[]): AlertNotific
         id: `alert-risk-${s.employee.id}`,
         type: 'at-risk',
         title: `${name} is falling behind`,
-        body: `${dept} · ${s.overallPercent}% overall with ${s.totalOverdue} overdue section${s.totalOverdue === 1 ? '' : 's'}.`,
+        body: `${dept} · ${s.overallPercent}% overall with ${s.totalOverdue} overdue lesson${s.totalOverdue === 1 ? '' : 's'}.`,
         hoursAgo: 2 + i * 3,
       });
       if (s.totalOverdue >= 3) {

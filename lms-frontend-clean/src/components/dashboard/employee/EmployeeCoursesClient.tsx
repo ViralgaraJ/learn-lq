@@ -10,7 +10,7 @@ import {
 import { Badge, Card, Input, PageHeader, ProgressBar, Select, StatCard, type BadgeTone } from '@/components/ui';
 import { summarizeEmployeeCourse, type Course, type EmployeeCourseProgress } from '@/data/courses';
 import { getCourseIcon } from '@/data/courseIcons';
-import type { DeadlineAlert } from '@/data/notifications';
+import { overdueLessonCount, type DeadlineAlert } from '@/data/notifications';
 import { courseApi, notificationApi, progressApi, quizApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
 
@@ -82,7 +82,7 @@ export function EmployeeCoursesClient({ courses: initialCourses }: { courses: Co
           nextDueLabel = `${next.daysUntilDeadline === 0 ? 'Due today' : `Due in ${next.daysUntilDeadline}d`} · ${next.sectionTitle}`;
           nextDueTone = 'amber';
         }
-        return { ...summary, overdueCount: overdue.length, nextDueLabel, nextDueTone };
+        return { ...summary, overdueCount: overdueLessonCount(overdue), nextDueLabel, nextDueTone };
       });
       setRows(built);
     })();

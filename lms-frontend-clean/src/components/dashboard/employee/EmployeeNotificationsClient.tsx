@@ -8,7 +8,7 @@ import { AlarmClock, Bell, Check, CheckCheck, CheckCircle2, ChevronRight, Clock 
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { AnnouncementsFeed } from '@/components/dashboard/shared/AnnouncementsFeed';
 import {
-  notifReadStorageKey, readNotifReadSet, writeNotifReadSet, type DeadlineAlert,
+  notifReadStorageKey, overdueLessonCount, readNotifReadSet, writeNotifReadSet, type DeadlineAlert,
 } from '@/data/notifications';
 import { notificationApi } from '@/lib/services';
 import { cn } from '@/lib/utils';
@@ -34,7 +34,7 @@ export function EmployeeNotificationsClient() {
   // storageKey only settles once the session loads, so re-read whenever it changes.
   useEffect(() => { setRead(readNotifReadSet(storageKey)); }, [storageKey]);
 
-  const overdue = (alerts ?? []).filter((a) => a.type === 'overdue').length;
+  const overdue = overdueLessonCount(alerts ?? []);
   const dueSoon = (alerts ?? []).filter((a) => a.type === 'due-soon').length;
   const unreadCount = (alerts ?? []).filter((a) => !read.has(a.id)).length;
   const readCount = (alerts ?? []).length - unreadCount;

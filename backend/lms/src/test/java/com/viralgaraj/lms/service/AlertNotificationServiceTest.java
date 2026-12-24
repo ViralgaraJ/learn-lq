@@ -82,6 +82,34 @@ class AlertNotificationServiceTest {
         assertThat(alerts.get(0).daysUntilDeadline()).isNegative();
     }
 
+    /** S1: the alert names the current lesson but counts every overdue lesson, like analytics. */
+    @Test
+    void overdueAlertCarriesTheSameTotalAsAnalytics() {
+        User me = Fixtures.employee(acme, "Hasini");
+        TestSecurity.asEmployee(me.getId(), acme.getId());
+        when(userRepository.findById(me.getId())).thenReturn(Optional.of(me));
+        // 8 lessons, 2 a week, started 24 days ago: deadlines +7, +14, +21 have passed -> 6 overdue.
+        Course course = Fixtures.course("c", 1, null, 8);
+        LocalDate start = LocalDate.now().minusDays(24);
+        stubEmployee(me, start, course);
+
+        var page = service.alertPage(null, null);
+
+        assertThat(page.items()).singleElement().satisfies(a -> {
+            assertThat(a.sectionPosition()).isEqualTo(1);
+            assertThat(a.overdueInSeries()).isEqualTo(6);
+            assertThat(a.body()).contains("(6 overdue in total)");
+        });
+        assertThat(page.overdue()).isEqualTo(6);
+
+        // The analytics summary, worked out by the real calculation, agrees.
+        var calc = new ProgressCalculationService(null, null, null, null, null, null);
+        var batch = ProgressCalculationService.Batch.of(u -> start, u -> java.util.Set.of(),
+                (c, companyId) -> c.getSections().stream()
+                        .sorted(java.util.Comparator.comparingInt(Section::getPosition)).toList());
+        assertThat(calc.summarize(me, List.of(course), LocalDate.now(), batch).totalOverdue()).isEqualTo(6);
+    }
+
     @Test
     void employeeSeesDueSoonLesson() {
         User me = Fixtures.employee(acme, "Mia");
@@ -170,7 +198,9 @@ class AlertNotificationServiceTest {
 
         var summary = service.summary(null);
 
-        assertThat(summary.overdueLessons()).isEqualTo(3);
+        // Lessons, not alerts: 2 lessons release at the start (deadline +7), the 3rd a week later
+        // (deadline +14). Ana and Cal have all 3 overdue, Ben the first 2.
+        assertThat(summary.overdueLessons()).isEqualTo(8);
         assertThat(summary.overdueEmployees()).isEqualTo(3);
         assertThat(summary.newlyOverdueLessons()).isEqualTo(1);
         assertThat(summary.dueSoonLessons()).isEqualTo(1);

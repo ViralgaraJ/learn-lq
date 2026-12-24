@@ -81,7 +81,7 @@ class DeadlineEmailServiceTest {
 
     private AlertResponse alert(String type, int daysUntil) {
         return new AlertResponse("id", type, "t", "b", mia.getId().toString(), null,
-                "c1", "Course One", 3, "Lesson Three", daysUntil);
+                "c1", "Course One", 3, "Lesson Three", daysUntil, "overdue".equals(type) ? 1 : 0);
     }
 
     private void alerts(AlertResponse... a) {
@@ -155,9 +155,9 @@ class DeadlineEmailServiceTest {
     @Test
     void severalLessonsAreBundledIntoOneEmail() {
         AlertResponse soon = new AlertResponse("i2", "due-soon", "t", "b", mia.getId().toString(), null,
-                "c2", "Course Two", 1, "Intro", 2);
+                "c2", "Course Two", 1, "Intro", 2, 0);
         AlertResponse sooner = new AlertResponse("i3", "due-soon", "t", "b", mia.getId().toString(), null,
-                "c3", "Course Three", 4, "Wrap-up", 1);
+                "c3", "Course Three", 4, "Wrap-up", 1, 0);
         alerts(soon, sooner);
 
         RunSummary r = service.run(today, false, null);
