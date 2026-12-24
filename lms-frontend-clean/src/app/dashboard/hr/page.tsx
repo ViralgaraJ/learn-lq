@@ -16,13 +16,10 @@ import type { MySeats } from '@/lib/services';
 import { serverGet, serverGetOrNull } from '@/lib/server/api';
 import { authOptions } from '@/lib/auth';
 import { cn } from '@/lib/utils';
+import { businessDateLabel, greeting } from '@/lib/businessTime';
 
 export const metadata: Metadata = { title: 'HR Dashboard' };
 
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -60,7 +57,7 @@ export default async function HRDashboardPage() {
   const companyName = me?.companyName ?? 'your company';
   const firstName = session?.user?.name?.split(' ')[0] ?? 'there';
   const lessons = courses.reduce((n, c) => n + c.sections.length, 0);
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = businessDateLabel();
 
   // What needs a human decision today, computed from live data.
   const attention: Attention[] = [];

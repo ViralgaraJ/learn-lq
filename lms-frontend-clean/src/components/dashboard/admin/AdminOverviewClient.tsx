@@ -10,6 +10,7 @@ import type { LucideIcon } from 'lucide-react';
 import { Avatar, Badge, Card, CompanyLogo, PageHeader, ProgressBar, StatCard, type BadgeTone } from '@/components/ui';
 import type { OrgKpi } from '@/data/analytics';
 import { cn, formatDate } from '@/lib/utils';
+import { businessDateLabel, greeting } from '@/lib/businessTime';
 
 export interface CompanyRow {
   id: string;
@@ -56,10 +57,6 @@ interface Props {
 const ROLE_TONE: Record<UserRow['role'], BadgeTone> = { ADMIN: 'violet', HR: 'cyan', EMPLOYEE: 'teal' };
 const STATUS_TONE: Record<UserRow['status'], BadgeTone> = { ACTIVE: 'teal', PENDING: 'amber', INACTIVE: 'neutral' };
 
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 function ago(iso?: string | null): string {
   if (!iso) return 'Never';
@@ -151,7 +148,7 @@ export function AdminOverviewClient({ org, companies, users, courses, presenterC
     href: '/dashboard/admin/companies?filter=inactive', cta: 'Manage',
   });
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = businessDateLabel();
 
   return (
     <div className="space-y-6 py-1">
