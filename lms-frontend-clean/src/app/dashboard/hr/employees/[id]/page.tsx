@@ -141,7 +141,7 @@ export default function HREmployeeDetailPage() {
 
   return (
     <div className="space-y-5 py-1">
-      <BreadcrumbLabel text={employee.fullName} />
+      <BreadcrumbLabel text={employee.fullName} tabTitle />
       {back}
 
       {notice && (
