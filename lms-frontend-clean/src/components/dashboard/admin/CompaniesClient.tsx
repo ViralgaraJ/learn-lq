@@ -316,9 +316,9 @@ function CompanyFields({ name, domain, logo, setName, setDomain, setLogo, errors
           onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field
-        label="Email domain"
+        label="Email domain (optional)"
         error={errors.domain}
-        hint="People who register with this email domain are matched to the company. Must be unique."
+        hint="People who register with this email domain are matched to the company. Must be unique. Leave empty to add people by hand only."
       >
         <Input icon={Globe} value={domain} placeholder="acme.com" invalid={!!errors.domain}
           onChange={(e) => setDomain(e.target.value)} />
