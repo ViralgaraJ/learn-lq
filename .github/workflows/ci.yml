@@ -81,6 +81,14 @@ jobs:
           cat app.log
           exit 1
 
+      # The login smoke test below starts this same jar instead of building it again.
+      - name: Keep the backend jar for the login smoke test
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jar
+          path: backend/lms/target/lms-0.0.1-SNAPSHOT.jar
+          retention-days: 1
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -122,9 +130,95 @@ jobs:
         env:
           NEXT_PUBLIC_USE_BACKEND: 'true'
 
+  # The app started for real in the runner (fresh database, seed data) and every role signed in
+  # through the actual sign-in flow, admins through two-factor set-up: smoketest/login.mjs.
+  login-smoke:
+    name: Login smoke test
+    needs: [backend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: lms
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lms"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+      PRISMA_SKIP_POSTINSTALL_GENERATE: 'true'
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: lms-frontend-clean/package-lock.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-jar
+          path: backend/lms/target
+
+      - name: Build the frontend
+        working-directory: lms-frontend-clean
+        env:
+          NEXT_PUBLIC_USE_BACKEND: 'true'
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      # Throwaway keys made for this run only; nothing here is a real secret.
+      - name: Start the backend and frontend
+        run: |
+          MFA_ENCRYPTION_KEY=$(openssl rand -base64 32) \
+          DB_URL=jdbc:postgresql://localhost:5432/lms DB_USERNAME=postgres DB_PASSWORD=postgres \
+          MAIL_ENABLED=false SERVER_PORT=8080 \
+            nohup java -jar backend/lms/target/lms-0.0.1-SNAPSHOT.jar > backend.log 2>&1 &
+          for _ in $(seq 1 60); do
+            curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"' && break
+            sleep 3
+          done
+          curl -fs http://localhost:8080/actuator/health | grep -q '"status":"UP"' \
+            || { echo "::error::Backend did not start"; tail -100 backend.log; exit 1; }
+
+          cd lms-frontend-clean
+          PORT=3000 NEXTAUTH_URL=http://localhost:3000 NEXTAUTH_SECRET=$(openssl rand -hex 32) \
+          BACKEND_INTERNAL_URL=http://localhost:8080 \
+            nohup npx next start -p 3000 > ../frontend.log 2>&1 &
+          for _ in $(seq 1 40); do
+            curl -fs -o /dev/null http://localhost:3000/auth/login && exit 0
+            sleep 2
+          done
+          echo "::error::Frontend did not start"; tail -100 ../frontend.log; exit 1
+
+      - name: Every role signs in
+        env:
+          BASE_URL: http://localhost:3000
+        run: node smoketest/login.mjs
+
+      - name: App logs
+        if: failure()
+        run: |
+          echo "── backend ──"; tail -150 backend.log || true
+          echo "── frontend ──"; tail -80 frontend.log || true
+
   docker:
     name: Docker images build
-    needs: [backend, frontend]
+    needs: [backend, frontend, login-smoke]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:

@@ -7,7 +7,8 @@
 // Settings (environment):
 //   BASE_URL          site to test, e.g. https://spaizetrans.com
 //   SMOKE_PASSWORD    password of the three smoke accounts (the workflow makes them each run)
-//   SMOKE_EMPLOYEE    the employee's email; it receives the test email
+//   SMOKE_EMPLOYEE    the employee's email; it receives the test email (an address at
+//                     smoketest.invalid skips the email check: no real inbox to send to)
 //   EXPECT_MAIL_MODE  LIVE (production) or SANDBOX (staging); the email check follows it
 // Exits 1 if any check fails. Needs Node 20+.
 
@@ -18,95 +19,19 @@ const EXPECT_MODE = (process.env.EXPECT_MAIL_MODE || 'LIVE').toUpperCase();
 const ADMIN = 'smoke-admin@smoketest.invalid';
 const HR = 'smoke-hr@smoketest.invalid';
 const EMAIL_WAIT_MS = 3 * 60 * 1000;
+const NO_INBOX = /@smoketest\.invalid$/i;
 
 if (!BASE || !PASSWORD || !EMPLOYEE) {
   console.error('Set BASE_URL, SMOKE_PASSWORD and SMOKE_EMPLOYEE.');
   process.exit(2);
 }
 
-// ── Tiny cookie-keeping HTTP client ─────────────────────────────────────────
+import { helpers, runner } from './signin.mjs';
 
-function client() {
-  const jar = new Map();
-  async function req(path, { method = 'GET', body, form, json } = {}) {
-    const headers = { 'user-agent': 'LearnIQ smoke test' };
-    if (jar.size) headers.cookie = [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
-    let payload;
-    if (form) { headers['content-type'] = 'application/x-www-form-urlencoded'; payload = new URLSearchParams(form).toString(); }
-    if (json !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(json); }
-    const res = await fetch(BASE + path, { method, headers, body: payload ?? body, redirect: 'manual', signal: AbortSignal.timeout(30_000) });
-    for (const c of res.headers.getSetCookie()) {
-      const [pair] = c.split(';');
-      const i = pair.indexOf('=');
-      const name = pair.slice(0, i).trim(); const value = pair.slice(i + 1).trim();
-      if (value === '' || /max-age=0/i.test(c)) jar.delete(name); else jar.set(name, value);
-    }
-    return res;
-  }
-  const api = (path, opts) => req(`/api/backend${path}`, opts);
-  return { req, api, jar };
-}
-
-async function data(res) {
-  const text = await res.text();
-  let body;
-  try { body = JSON.parse(text); } catch { return text; }
-  return body && typeof body === 'object' && !Array.isArray(body) && 'data' in body ? body.data : body;
-}
-
-async function signIn(c, email, password = PASSWORD) {
-  const { csrfToken } = await (await c.req('/api/auth/csrf')).json();
-  await c.req('/api/auth/callback/credentials', {
-    method: 'POST',
-    form: { csrfToken, email, password, rememberMe: 'true', json: 'true', callbackUrl: `${BASE}/dashboard` },
-  });
-  if (![...c.jar.keys()].some((k) => k.includes('session-token'))) throw new Error('no session cookie after sign-in');
-  const session = await (await c.req('/api/auth/session')).json();
-  return session?.user?.role;
-}
-
-const SIGNED_OUT = /\/(auth\/login|auth\/session-ended|api\/auth\/signin)/;
-
-/**
- * A page that must render for this user. Redirects inside the app are followed (the
- * employee dashboard opens the series they're on); landing on login or session-ended fails.
- */
-async function page(c, path) {
-  let current = path;
-  for (let hop = 0; hop < 5; hop++) {
-    const res = await c.req(current);
-    if (res.status === 200) return hop ? `→ ${current}` : undefined;
-    const where = res.headers.get('location') || '';
-    if (res.status < 300 || res.status >= 400 || !where) throw new Error(`${res.status} on ${current}`);
-    const next = new URL(where, BASE);
-    if (next.origin !== new URL(BASE).origin || SIGNED_OUT.test(next.pathname)) {
-      throw new Error(`${res.status} → ${where}`);
-    }
-    current = next.pathname + next.search;
-  }
-  throw new Error(`too many redirects from ${path}`);
-}
-
-async function ok(c, path, opts) {
-  const res = await c.api(path, opts);
-  if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
-  return data(res);
-}
-
-// ── Runner ──────────────────────────────────────────────────────────────────
-
-const results = [];
-async function check(name, fn) {
-  const started = Date.now();
-  try {
-    const note = await fn();
-    results.push({ name, status: note === 'skip' ? 'skip' : 'pass', ms: Date.now() - started });
-    console.log(`${note === 'skip' ? '–' : '✓'} ${name}${typeof note === 'string' && note !== 'skip' ? `  (${note})` : ''}`);
-  } catch (err) {
-    results.push({ name, status: 'fail', ms: Date.now() - started, error: err.message });
-    console.log(`✗ ${name}\n    ${err.message}`);
-  }
-}
+const h = helpers(BASE);
+const { client, data, page, ok } = h;
+const signIn = (c, email, password = PASSWORD) => h.signIn(c, email, password);
+const { check, finish } = runner(`Smoke test: ${BASE}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── Checks ──────────────────────────────────────────────────────────────────
@@ -214,6 +139,8 @@ await check(`Email is on and in ${EXPECT_MODE} mode`, async () => {
 });
 
 await check('A real email is delivered (password reset → SENT)', async () => {
+  // Runs started by a deploy without the SMOKE_EMAIL variable have no inbox to send to.
+  if (NO_INBOX.test(EMPLOYEE)) return 'skip';
   if (mailMode === 'SANDBOX') {
     const o = await ok(admin, '/email-settings/overview');
     const allow = (o.sandboxAllowList || []).map((s) => s.toLowerCase());
@@ -242,25 +169,6 @@ await check('A real email is delivered (password reset → SENT)', async () => {
   throw new Error(`not sent within ${EMAIL_WAIT_MS / 60000} min; last status ${last}`);
 });
 
-await check('Sign-out ends the session', async () => {
-  const { csrfToken } = await (await emp.req('/api/auth/csrf')).json();
-  await emp.req('/api/auth/signout', { method: 'POST', form: { csrfToken, json: 'true' } });
-  const res = await emp.api('/auth/me');
-  if (res.status === 200) throw new Error('still signed in');
-});
+await check('Sign-out ends the session', () => h.signOut(emp));
 
-// ── Summary ─────────────────────────────────────────────────────────────────
-
-const failed = results.filter((r) => r.status === 'fail');
-const passed = results.filter((r) => r.status === 'pass').length;
-const skipped = results.filter((r) => r.status === 'skip').length;
-console.log(`\n${passed} passed, ${failed.length} failed${skipped ? `, ${skipped} skipped` : ''} (${results.length} checks)`);
-
-if (process.env.GITHUB_STEP_SUMMARY) {
-  const { appendFileSync } = await import('node:fs');
-  const icon = { pass: '✅', fail: '❌', skip: '⏭️' };
-  const rows = results.map((r) => `| ${icon[r.status]} | ${r.name} | ${r.ms} ms | ${(r.error || '').replace(/\|/g, '\\|').slice(0, 200)} |`);
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    `## Smoke test: ${BASE}\n\n**${passed} passed, ${failed.length} failed${skipped ? `, ${skipped} skipped` : ''}**\n\n| | Check | Time | Error |\n|---|---|---|---|\n${rows.join('\n')}\n`);
-}
-process.exit(failed.length ? 1 : 0);
+await finish();

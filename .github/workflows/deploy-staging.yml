@@ -97,3 +97,16 @@ jobs:
           URL=$(aws ssm get-parameter --name /learniq/staging/PUBLIC_URL --query Parameter.Value --output text)
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Deployed ${IMAGE_TAG:0:7} to $URL"
+
+  # Once the deploy is done: the full smoke test (sign-in for every role, dashboards, series,
+  # video playback, email) against the site just deployed. A failure doesn't roll back; it marks
+  # this run failed so GitHub emails about it. See smoketest/README.md.
+  smoke:
+    name: Smoke test
+    needs: deploy
+    uses: ./.github/workflows/smoke-test.yml
+    with:
+      target: staging
+    permissions:
+      contents: read
+      id-token: write

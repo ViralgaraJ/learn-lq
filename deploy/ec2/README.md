@@ -38,8 +38,9 @@ Most of this runbook is written for staging; production works the same way with 
 
 To deploy: check the commit on staging first, then GitHub → **Actions** → **Deploy production** → **Run workflow**
 on `main`. Leave **image_tag** empty to deploy the latest commit on `main`, or paste a full commit SHA (also how
-to roll back). The workflow runs `deploy.sh` on the server and then checks `https://spaizetrans.com/auth/login`
-from outside.
+to roll back). The workflow runs `deploy.sh` on the server, checks `https://spaizetrans.com/auth/login`
+from outside, and then runs the smoke test against the live site (see `smoketest/README.md`); staging deploys
+end with the same smoke test.
 
 Production started on 2026-10-24 from a copy of staging's content (series, lessons, videos, quizzes, presenters,
 settings) with all demo companies, users and progress removed; only the admin account was kept.

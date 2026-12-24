@@ -1,9 +1,31 @@
 # Smoke test
 
 Quick checks that the important parts of LearnIQ work on a live site, plus one real email.
-Run it after every production deploy: **Actions → Smoke test → Run workflow**, pick
-`production`, and leave the email empty to use the `SMOKE_EMAIL` repo variable, or type
-your own. It takes about two minutes.
+
+- **After every deploy, by itself:** the last job of **Deploy staging** and **Deploy production** runs it against
+  the site just deployed. A failure doesn't roll anything back; it marks the deploy run failed, and GitHub emails
+  about it. The deploy run's summary page lists every check.
+- **By hand:** **Actions → Smoke test → Run workflow**, pick the site, and type your email or leave it empty.
+
+The real-email check needs an inbox: the email input, or the `SMOKE_EMAIL` repo variable (Settings → Secrets and
+variables → Actions → Variables). Without either, the employee gets an address at `smoketest.invalid` and that one
+check is skipped; the rest still runs. On staging, the run is skipped with a warning while the site only lets in
+listed IPs (`allow-my-ip.sh --only-listed`), since a GitHub runner's IP is never on the list.
+
+Admins have to use two-factor sign-in, so the test admin sets it up during the run: `signin.mjs` works out the
+authenticator code from the set-up secret the sign-in hands back, the same way an authenticator app does.
+
+## Login smoke test in CI
+
+`login.mjs` runs in **CI** on every push and pull request, before any image is built: the app is started in the
+runner against a fresh database with the seed data, and the admin (through two-factor set-up), an HR user and an
+employee each sign in, open their dashboard and call the API; a wrong password, a signed-out visitor and an employee
+opening the admin area are refused; sign-out ends the session. To run it on your machine against a local stack
+started with seed data:
+
+```bash
+BASE_URL=http://localhost:3000 node smoketest/login.mjs
+```
 
 ## What it checks
 

@@ -1,7 +1,9 @@
 # Smoke test: about 25 quick checks of the things that must work after a deploy (sign-in for
 # every role, dashboards, series, progress, video playback, HR and admin screens, access
-# rules) and one real email: a password reset that must go out through SES. Run by hand,
-# e.g. right after "Deploy production". Takes about two minutes.
+# rules) and one real email: a password reset that must go out through SES. Runs by itself at
+# the end of every "Deploy staging" and "Deploy production", and can be run by hand. Takes about
+# two minutes. Without an email (input or the SMOKE_EMAIL repo variable) the employee gets an
+# address at smoketest.invalid and the real-email check is skipped.
 #
 # The users are a temporary "Smoke Test (temporary)" company (one admin, one HR, one
 # employee) made straight in the database before the checks and deleted after them, even
@@ -9,6 +11,17 @@
 name: Smoke test
 
 on:
+  # Called by the deploy workflows once a deploy has finished.
+  workflow_call:
+    inputs:
+      target:
+        description: production or staging
+        type: string
+        required: true
+      email:
+        description: Where the test email goes; empty = the SMOKE_EMAIL repo variable, or no email check
+        type: string
+        required: false
   workflow_dispatch:
     inputs:
       target:
@@ -17,7 +30,7 @@ on:
         options: [production, staging]
         default: production
       email:
-        description: Your email; the test email goes to a +smoke address of it (e.g. you+smoke123@gmail.com). Empty = the SMOKE_EMAIL repo variable.
+        description: Your email; the test email goes to a +smoke address of it (e.g. you+smoke123@gmail.com). Empty = the SMOKE_EMAIL repo variable, or no email check.
         required: false
 
 concurrency:
@@ -53,7 +66,10 @@ jobs:
           GIVEN: ${{ inputs.email || vars.SMOKE_EMAIL }}
         run: |
           GIVEN=$(echo "$GIVEN" | tr -d '[:space:]')
-          [[ "$GIVEN" == *@* ]] || { echo "::error::Give an email (input or the SMOKE_EMAIL repo variable)."; exit 1; }
+          if [[ "$GIVEN" != *@* ]]; then
+            echo "::notice::No email given and no SMOKE_EMAIL repo variable: the real-email check is skipped."
+            GIVEN="smoke-employee@smoketest.invalid"
+          fi
           # A fresh plus-address each run: it lands in the same inbox, but never clashes
           # with a real account (emails are unique across the platform).
           LOCAL=${GIVEN%@*}; DOMAIN=${GIVEN#*@}
@@ -91,7 +107,14 @@ jobs:
             "bash /opt/learniq/smoketest/accounts.sh create '$HASH' '$SMOKE_EMPLOYEE'"
 
       - name: Run the checks
-        run: node smoketest/smoke.mjs
+        run: |
+          # Staging can be limited to listed IPs (allow-my-ip.sh); a runner's IP is never listed.
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$BASE_URL/auth/login")
+          if [ "$CODE" = 403 ] && [ "$TARGET" = staging ]; then
+            echo "::warning::Staging only lets in listed IPs right now, so the smoke test can't reach it. Skipped."
+            exit 0
+          fi
+          node smoketest/smoke.mjs
 
       # Always, so a failed or cancelled run never leaves the accounts behind.
       - name: Delete the smoke-test accounts
