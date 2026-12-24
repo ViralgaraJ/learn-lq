@@ -74,6 +74,11 @@ app:
   # Shared secret the frontend server sends on server-to-server calls (single sign-on).
   # Unset = single sign-on is switched off. Use a long random value in production.
   internal-api-key: ${INTERNAL_API_KEY:}
+  mfa:
+    # Two-factor sign-in for admins: base64 of 32 random bytes (openssl rand -base64 32), kept in
+    # Parameter Store. Unset = admins sign in with a password only, until someone has set up
+    # two-factor; after that a missing key refuses admin sign-in (fails closed).
+    encryption-key: ${MFA_ENCRYPTION_KEY:}
   login:
     # Wrong passwords allowed per account, and per network address, in the window.
     max-failures-per-account: ${LOGIN_MAX_FAILURES_PER_ACCOUNT:5}

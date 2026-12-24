@@ -14,6 +14,20 @@ export interface AcceptInviteResult {
 }
 
 export const accountApi = {
+  /** Admin first-time two-factor setup: confirm the app's code; returns the 10 recovery codes once. */
+  confirmMfaEnrollment: (mfaToken: string, code: string) =>
+    http<{ recoveryCodes: string[] }>('/auth/mfa/enroll/confirm', {
+      method: 'POST',
+      body: JSON.stringify({ mfaToken, code }),
+    }),
+  /** The signed-in admin's two-factor status. */
+  mfaStatus: () => http<{ enabled: boolean; enabledAt: string | null; recoveryCodesLeft: number }>('/auth/mfa/status'),
+  /** New recovery codes (the old ones stop working): current password plus an app code. */
+  regenerateRecoveryCodes: (currentPassword: string, code: string) =>
+    http<{ recoveryCodes: string[] }>('/auth/mfa/recovery-codes', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, code }),
+    }),
   /** Set the first password for an invited account; returns the user (for sign-in). */
   acceptInvite: (token: string, password: string) =>
     http<AcceptInviteResult>('/auth/invite/accept', {

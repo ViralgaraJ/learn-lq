@@ -9,9 +9,10 @@ import { AlertCircle, Info, Laptop, Lock, LogOut, Mail, ShieldAlert } from 'luci
 import { Button, Field, Input, PasswordInput } from '@/components/ui';
 import { cn } from '@/lib/utils';
 import {
-  SESSION_END_MESSAGES, decodeSessionLimit, decodeSignInNotice, decodeThrottled, ensureDeviceId, markBrowserSession,
-  type SessionLimitPayload,
+  SESSION_END_MESSAGES, decodeMfaChallenge, decodeMfaError, decodeSessionLimit, decodeSignInNotice, decodeThrottled,
+  ensureDeviceId, markBrowserSession, type MfaChallengePayload, type SessionLimitPayload,
 } from '@/lib/deviceSession';
+import { MfaStep } from './MfaStep';
 
 interface LoginFormProps {
   /** Why the last session ended (?reason=…), shown above the form. */
@@ -44,11 +45,17 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
   // asks which device(s) to sign out first.
   const [limit, setLimit] = useState<SessionLimitPayload | null>(null);
   const [evict, setEvict] = useState<Set<string>>(new Set());
+  // Admins: after the password, the two-factor step (code, or first-time setup).
+  const [mfa, setMfa] = useState<MfaChallengePayload | null>(null);
   const router = useRouter();
 
   const notice = !error && !limit && reason ? SESSION_END_MESSAGES[reason] ?? SESSION_END_MESSAGES.EXPIRED : null;
 
-  const attempt = async (evictIds: string[] = []) => {
+  /**
+   * One sign-in call. Once an admin is on the two-factor step, it sends the challenge (and the
+   * code) instead of the password; the device-limit retry then resends the challenge alone.
+   */
+  const attempt = async (evictIds: string[] = [], second: { code?: string; recoveryCode?: string } = {}) => {
     setError(null);
     setLoading(true);
     ensureDeviceId(); // the server reads it from the cookie to recognise this browser
@@ -56,8 +63,9 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
 
     try {
       const result = await signIn('credentials', {
-        email,
-        password,
+        ...(mfa
+          ? { mfaToken: mfa.mfaToken, code: second.code ?? '', recoveryCode: second.recoveryCode ?? '' }
+          : { email, password }),
         evictSessionIds: evictIds.join(','),
         rememberMe: String(rememberMe),
         redirect: false,
@@ -65,8 +73,17 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
       });
 
       if (result?.error) {
+        const challenge = decodeMfaChallenge(result.error);
+        const mfaError = decodeMfaError(result.error);
         const blocked = decodeSessionLimit(result.error);
-        if (blocked) {
+        if (challenge) {
+          setLimit(null);
+          setMfa(challenge);
+        } else if (mfaError) {
+          setLimit(null);
+          if (mfaError.kind === 'EXPIRED') setMfa(null); // start again from the password
+          setError(mfaError.message);
+        } else if (blocked) {
           setLimit(blocked);
           // The least recently used are preselected; the user can choose others instead.
           setEvict(new Set(blocked.mode === 'SIGN_OUT_OLDEST' ? blocked.suggestedSessionIds : []));
@@ -106,7 +123,8 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
     return next;
   });
 
-  const cancelLimit = () => { setLimit(null); setEvict(new Set()); setError(null); };
+  const cancelLimit = () => { setLimit(null); setEvict(new Set()); setError(null); setMfa(null); };
+  const backToPassword = (message: string | null = null) => { setMfa(null); setLimit(null); setError(message); };
 
   if (limit?.mode === 'BLOCK_NEW') {
     return (
@@ -218,6 +236,20 @@ export function LoginForm({ reason, errorCode, oauth }: LoginFormProps) {
           Cancel
         </button>
       </div>
+    );
+  }
+
+  if (mfa) {
+    return (
+      <MfaStep
+        challenge={mfa}
+        loading={loading}
+        error={error}
+        onVerify={(input) => attempt([], input)}
+        onEnrolled={() => attempt()}
+        onExpired={(message) => backToPassword(message)}
+        onBack={() => backToPassword()}
+      />
     );
   }
 

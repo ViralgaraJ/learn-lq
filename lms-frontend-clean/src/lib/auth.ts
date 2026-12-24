@@ -6,7 +6,7 @@ import AzureADProvider from 'next-auth/providers/azure-ad';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import type { UserRole } from '@/types';
 import {
-  DEVICE_ID_COOKIE, SERVER_UNAVAILABLE_MESSAGE, SESSION_REVOKED_HEADER, encodeSessionLimit, encodeSignInNotice, encodeThrottled,
+  DEVICE_ID_COOKIE, SERVER_UNAVAILABLE_MESSAGE, SESSION_REVOKED_HEADER, encodeMfaChallenge, encodeMfaError, encodeSessionLimit, encodeSignInNotice, encodeThrottled,
 } from '@/lib/deviceSession';
 
 /**
@@ -111,11 +111,16 @@ export const authOptions: NextAuthOptions = {
          * closes (middleware, BROWSER_SESSION_COOKIE) and at the latest after 12 hours (backend).
          */
         rememberMe: { label: 'Keep me signed in', type: 'text' },
+        /** Admin two-factor step: the challenge from the password step, and the code or a recovery code. */
+        mfaToken: { label: 'Sign-in step', type: 'text' },
+        code: { label: 'Authenticator code', type: 'text' },
+        recoveryCode: { label: 'Recovery code', type: 'text' },
       },
       async authorize(credentials) {
+        const mfaToken = credentials?.mfaToken?.trim();
         const email = credentials?.email?.trim();
         const password = credentials?.password;
-        if (!email || !password) return null;
+        if (!mfaToken && (!email || !password)) return null;
 
         const { deviceId, headers: h } = await clientContext();
         const evictSessionIds = (credentials?.evictSessionIds ?? '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -123,31 +128,44 @@ export const authOptions: NextAuthOptions = {
 
         let res: Response;
         try {
-          res = await fetch(`${BACKEND_URL}/auth/login`, {
-            method: 'POST',
-            headers: h,
-            // confirmDeviceSignOut: at a "sign out the oldest" limit, the sign-in page shows which
-            // devices will be signed out and asks first, instead of the oldest going unseen.
-            body: JSON.stringify({ email, password, deviceId, evictSessionIds, rememberMe, confirmDeviceSignOut: true }),
-          });
+          res = mfaToken
+            // Admin sign-in, step 2: the challenge plus the authenticator code or a recovery code
+            // (no code when it already passed, e.g. the retry after choosing devices to sign out).
+            ? await fetch(`${BACKEND_URL}/auth/login/mfa`, {
+              method: 'POST',
+              headers: h,
+              body: JSON.stringify({
+                mfaToken,
+                code: credentials?.code || undefined,
+                recoveryCode: credentials?.recoveryCode || undefined,
+                deviceId, evictSessionIds, rememberMe, confirmDeviceSignOut: true,
+              }),
+            })
+            : await fetch(`${BACKEND_URL}/auth/login`, {
+              method: 'POST',
+              headers: h,
+              // confirmDeviceSignOut: at a "sign out the oldest" limit, the sign-in page shows which
+              // devices will be signed out and asks first, instead of the oldest going unseen.
+              body: JSON.stringify({ email, password, deviceId, evictSessionIds, rememberMe, confirmDeviceSignOut: true }),
+            });
         } catch {
           throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
         }
-        if (res.status >= 500) {
-          throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
-        }
-        if (res.status === 401) {
-          // Right password, unusable account (deactivated, not set up, company off).
+        if (!res.ok) {
           const body = await res.json().catch(() => null);
-          if (body?.code === 'ACCOUNT_UNAVAILABLE' && body.message) {
-            throw new Error(encodeSignInNotice(body.message));
+          if (body?.code === 'MFA_MISCONFIGURED' && body.message) throw new Error(encodeSignInNotice(body.message));
+          if (body?.code === 'MFA_CHALLENGE_INVALID') throw new Error(encodeMfaError('EXPIRED', body.message));
+          if (body?.code === 'MFA_CODE_INVALID') throw new Error(encodeMfaError('CODE', body.message));
+          if (res.status >= 500) throw new Error(encodeSignInNotice(SERVER_UNAVAILABLE_MESSAGE));
+          if (res.status === 401) {
+            // Right password, unusable account (deactivated, not set up, company off).
+            if (body?.code === 'ACCOUNT_UNAVAILABLE' && body.message) {
+              throw new Error(encodeSignInNotice(body.message));
+            }
+            return null;
           }
-          return null;
-        }
-        if (res.status === 409) {
-          // Device limit: hand the devices (and, for SIGN_OUT_OLDEST, which would go) to the sign-in page.
-          const body = await res.json().catch(() => null);
-          if (body?.code === 'SESSION_LIMIT_REACHED') {
+          if (res.status === 409 && body?.code === 'SESSION_LIMIT_REACHED') {
+            // Device limit: hand the devices (and, for SIGN_OUT_OLDEST, which would go) to the sign-in page.
             throw new Error(encodeSessionLimit({
               message: body.message,
               mode: body.mode === 'BLOCK_NEW' ? 'BLOCK_NEW' : 'SIGN_OUT_OLDEST',
@@ -157,15 +175,20 @@ export const authOptions: NextAuthOptions = {
               suggestedSessionIds: body.suggestedSessionIds ?? [],
             }));
           }
+          if (res.status === 429) {
+            throw new Error(encodeThrottled(body?.message ?? 'Too many failed sign-in attempts. Try again later.'));
+          }
+          return null;
         }
-        if (res.status === 429) {
-          const body = await res.json().catch(() => null);
-          throw new Error(encodeThrottled(body?.message ?? 'Too many failed sign-in attempts. Try again later.'));
-        }
-        if (!res.ok) return null;
 
-        // AuthResultResponse: { user, accessToken, refreshToken, expiresIn }
+        // AuthResultResponse: { user, accessToken, refreshToken, expiresIn } — or, for an admin's
+        // password step, { mfa, mfaToken, otpauthUri?, secret? } with no tokens yet.
         const data = await res.json().catch(() => null);
+        if (data?.mfa === 'VERIFY' || data?.mfa === 'ENROLL') {
+          throw new Error(encodeMfaChallenge({
+            mode: data.mfa, mfaToken: data.mfaToken, otpauthUri: data.otpauthUri, secret: data.secret,
+          }));
+        }
         const u = data?.user;
         if (!u) return null;
 

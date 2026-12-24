@@ -135,3 +135,50 @@ export function decodeSessionLimit(error: string | null | undefined): SessionLim
     return null;
   }
 }
+
+/**
+ * Admin two-factor sign-in. The password step answers with a challenge (VERIFY: ask for the
+ * code; ENROLL: first setup, with the QR link and the key) that travels through NextAuth's
+ * error string like the device limit does.
+ */
+export type MfaChallengePayload = {
+  mode: 'VERIFY' | 'ENROLL';
+  mfaToken: string;
+  otpauthUri?: string;
+  secret?: string;
+};
+
+const MFA_CHALLENGE_PREFIX = 'MFA_CHALLENGE:';
+
+export function encodeMfaChallenge(payload: MfaChallengePayload): string {
+  return MFA_CHALLENGE_PREFIX + JSON.stringify(payload);
+}
+
+export function decodeMfaChallenge(error: string | null | undefined): MfaChallengePayload | null {
+  if (!error?.startsWith(MFA_CHALLENGE_PREFIX)) return null;
+  try {
+    const p = JSON.parse(error.slice(MFA_CHALLENGE_PREFIX.length));
+    if ((p?.mode !== 'VERIFY' && p?.mode !== 'ENROLL') || typeof p.mfaToken !== 'string') return null;
+    return p as MfaChallengePayload;
+  } catch {
+    return null;
+  }
+}
+
+/** CODE: wrong code, stay on the code step. EXPIRED: the challenge is gone, start again. */
+export type MfaErrorKind = 'CODE' | 'EXPIRED';
+
+const MFA_ERROR_PREFIX = 'MFA_ERROR:';
+
+export function encodeMfaError(kind: MfaErrorKind, message: string): string {
+  return `${MFA_ERROR_PREFIX}${kind}:${message}`;
+}
+
+export function decodeMfaError(error: string | null | undefined): { kind: MfaErrorKind; message: string } | null {
+  if (!error?.startsWith(MFA_ERROR_PREFIX)) return null;
+  const rest = error.slice(MFA_ERROR_PREFIX.length);
+  const i = rest.indexOf(':');
+  const kind = rest.slice(0, i);
+  if (i < 0 || (kind !== 'CODE' && kind !== 'EXPIRED')) return null;
+  return { kind, message: rest.slice(i + 1) };
+}

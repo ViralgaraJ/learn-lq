@@ -49,3 +49,32 @@ describe('sign-in notice round-trip', () => {
     expect(decodeSignInNotice('CredentialsSignin')).toBeNull();
   });
 });
+
+describe('MFA sign-in errors', () => {
+  it('round-trips a challenge', async () => {
+    const { encodeMfaChallenge, decodeMfaChallenge } = await import('./deviceSession');
+    const p = { mode: 'ENROLL' as const, mfaToken: 'tok', otpauthUri: 'otpauth://totp/LearnIQ:a%40b?secret=X', secret: 'X' };
+    expect(decodeMfaChallenge(encodeMfaChallenge(p))).toEqual(p);
+    expect(decodeMfaChallenge(encodeMfaChallenge({ mode: 'VERIFY', mfaToken: 't' }))).toEqual({ mode: 'VERIFY', mfaToken: 't' });
+  });
+
+  it('ignores other errors and malformed challenges', async () => {
+    const { decodeMfaChallenge, encodeThrottled } = await import('./deviceSession');
+    expect(decodeMfaChallenge(encodeThrottled('slow'))).toBeNull();
+    expect(decodeMfaChallenge('MFA_CHALLENGE:{not json')).toBeNull();
+    expect(decodeMfaChallenge('MFA_CHALLENGE:{"mode":"OTHER","mfaToken":"t"}')).toBeNull();
+    expect(decodeMfaChallenge(null)).toBeNull();
+  });
+
+  it('round-trips an MFA error, keeping colons in the message', async () => {
+    const { encodeMfaError, decodeMfaError } = await import('./deviceSession');
+    expect(decodeMfaError(encodeMfaError('CODE', "That code didn't work: try again"))).toEqual({
+      kind: 'CODE', message: "That code didn't work: try again",
+    });
+    expect(decodeMfaError(encodeMfaError('EXPIRED', 'Your sign-in timed out.'))).toEqual({
+      kind: 'EXPIRED', message: 'Your sign-in timed out.',
+    });
+    expect(decodeMfaError('SIGNIN_NOTICE:x')).toBeNull();
+    expect(decodeMfaError(undefined)).toBeNull();
+  });
+});
