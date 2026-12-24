@@ -234,6 +234,7 @@ export const config = {
   matcher: [
     '/dashboard/:path*',
     '/api/backend/:path*',
-    '/((?!auth|api|_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|public).*)',
+    // /status and /sla are public: they must open without signing in (and when sign-in is broken).
+    '/((?!auth|status|sla|api|_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|public).*)',
   ],
 };

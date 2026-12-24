@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 
 import logo from '@/assets/logo-badge.jpg';
 
@@ -37,6 +38,10 @@ export function AuthShell({
         {children}
         <p className="text-center text-xs font-semibold text-text3">
           Powered by <span className="font-extrabold text-text2">ViralgaraJ (Pvt) Ltd.</span>
+        </p>
+        <p className="flex justify-center gap-4 text-center text-xs font-semibold text-text3">
+          <Link href="/status" className="hover:text-text2">System status</Link>
+          <Link href="/sla" className="hover:text-text2">Service levels</Link>
         </p>
       </div>
     </main>

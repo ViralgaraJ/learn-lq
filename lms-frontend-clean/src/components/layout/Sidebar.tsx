@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { signOutUser } from '@/lib/beforeSignOut';
 import {
-  BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LifeBuoy, LogOut,
+  Activity, BarChart3, Bell, BookOpen, Building, Building2, ClipboardCheck, History, LayoutDashboard, LifeBuoy, LogOut,
   Mail, MessageSquareText, Package, Settings, ShieldCheck, TrendingUp, Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -67,6 +67,7 @@ const ADMIN_NAV: NavGroup[] = [
     { href: '/dashboard/admin/hr-activity', icon: History, label: 'HR Activity' },
     { href: '/dashboard/admin/notifications', icon: Bell, label: 'Notifications' },
     { href: '/dashboard/admin/email-settings', icon: Mail, label: 'Email Alerts' },
+    { href: '/dashboard/admin/status', icon: Activity, label: 'Status Page' },
     { href: '/dashboard/admin/settings', icon: Settings, label: 'Settings' },
   ] },
 ];

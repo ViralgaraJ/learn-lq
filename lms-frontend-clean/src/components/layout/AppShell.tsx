@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 
 import { SessionGuard } from './SessionGuard';
+import { StatusBanner } from '@/components/status/StatusBanner';
 import { SupportDialogHost } from '@/components/dashboard/shared/SupportContact';
 import { Sidebar, useSidebarData } from './Sidebar';
 import { TopBar } from './TopBar';
@@ -74,7 +75,7 @@ export function AppShell({ role, user, children }: AppShellProps) {
         <TopBar role={role} user={user} onMenuClick={() => setDrawerOpen(true)} />
         {/* Bottom padding clears the iPhone home indicator. */}
         <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:px-6">
-          <div className="mx-auto max-w-7xl">{children}</div>
+          <div className="mx-auto max-w-7xl"><StatusBanner />{children}</div>
         </main>
       </div>
     </div>
