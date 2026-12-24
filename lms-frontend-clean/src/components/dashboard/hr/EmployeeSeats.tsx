@@ -94,8 +94,8 @@ export function SeatUsageCard({ seats, onRequest, onChanged }: {
       {usage.remaining === 0 && !pending && (
         <p className="flex items-start gap-2 rounded-cin border border-rose/30 bg-rose/10 px-3.5 py-2.5 text-[12.5px] font-semibold text-rose">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-          You can&apos;t add, import, approve or re-activate employees until you have more seats.
-          Request a package, or deactivate employees who have left.
+          You can&apos;t add, import or approve employees until you have more seats.
+          Request a package.
         </p>
       )}
       {error && <p role="alert" className="text-[12.5px] font-bold text-rose">{error}</p>}
