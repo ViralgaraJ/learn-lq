@@ -16,7 +16,7 @@ export function seatTone(percent: number, remaining: number) {
 
 /**
  * HR: how many of the company's employee seats are used, and the way to ask for more.
- * Active and invited employees use a seat; deactivated ones don't.
+ * Every employee uses a seat, including deactivated ones; only deleting one frees it.
  */
 export function SeatUsageCard({ seats, onRequest, onChanged }: {
   seats: MySeats;
@@ -82,7 +82,7 @@ export function SeatUsageCard({ seats, onRequest, onChanged }: {
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] font-semibold text-text3">
         <span>
-          {usage.baseLimit} included{usage.extraSeats > 0 ? ` + ${usage.extraSeats} from packages` : ''} · active and invited employees use a seat
+          {usage.baseLimit} included{usage.extraSeats > 0 ? ` + ${usage.extraSeats} from packages` : ''} · every employee uses a seat, deactivated ones too
         </span>
         {lastDecided && !pending && lastDecided.decidedAt && (
           <span className={lastDecided.status === 'APPROVED' ? 'text-teal' : 'text-rose'}>

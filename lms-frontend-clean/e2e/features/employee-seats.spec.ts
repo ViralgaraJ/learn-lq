@@ -111,15 +111,17 @@ test.describe('Employee seats', () => {
     expect((await usage()).used).toBe(u.used);
   });
 
-  test('SEAT-05 deactivating frees a seat; re-activating at the limit is refused', async () => {
+  test('SEAT-05 deactivating keeps the seat; re-activating at the limit is allowed', async () => {
     const id = created[created.length - 1];
+    const before = await usage();
     expect((await hr.api.patch(`/employees/${id}/status?value=INACTIVE`)).ok()).toBeTruthy();
     const u = await usage();
+    expect(u.used).toBe(before.used);
     expect(u.extraSeats).toBe(0);
-    await setBase(u.used); // full again
+    await setBase(u.used); // full
     const res = await hr.api.patch(`/employees/${id}/status?value=ACTIVE`);
-    expect(res.status()).toBe(409);
-    expect((await res.json()).code).toBe('SEAT_LIMIT_REACHED');
+    expect(res.ok()).toBeTruthy();
+    expect((await usage()).used).toBe(u.used);
   });
 
   test('SEAT-06 HR cannot manage seats; employees cannot see them', async () => {

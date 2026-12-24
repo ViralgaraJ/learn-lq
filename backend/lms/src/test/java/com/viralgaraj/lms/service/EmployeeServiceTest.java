@@ -45,6 +45,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -397,6 +398,21 @@ class EmployeeServiceTest {
         // Deactivation signs the employee out everywhere, not at token expiry.
         verify(sessionService).revokeAllForUser(eq(alice),
                 eq(com.viralgaraj.lms.domain.enums.SessionRevokeReason.ACCOUNT_CHANGED), any(), isNull());
+    }
+
+    @Test
+    void reactivatingKeepsTheSeatTheEmployeeAlreadyHolds() {
+        TestSecurity.asHr(acme.getId());
+        stubSummarize();
+        User alice = Fixtures.employee(acme, "Alice");
+        alice.setStatus(UserStatus.INACTIVE);
+        when(userRepository.findById(alice.getId())).thenReturn(Optional.of(alice));
+
+        employeeService.setStatus(alice.getId(), "ACTIVE");
+
+        assertThat(alice.getStatus()).isEqualTo(UserStatus.ACTIVE);
+        // Deactivated employees still count against the limit, so no new seat is reserved.
+        verifyNoInteractions(seatService);
     }
 
     @Test

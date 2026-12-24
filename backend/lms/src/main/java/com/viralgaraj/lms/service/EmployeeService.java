@@ -408,10 +408,8 @@ public class EmployeeService {
         if (next == UserStatus.ACTIVE && user.getStatus() == UserStatus.PENDING) {
             throw new BadRequestException("This employee hasn't set a password yet — they become active automatically once they do.");
         }
+        // A deactivated employee still holds their seat, so re-activating needs no new one.
         UserStatus before = user.getStatus();
-        if (before == UserStatus.INACTIVE && next == UserStatus.ACTIVE) {
-            seatService.reserve(user.getCompany().getId(), 1, "re-activate " + user.getFullName());
-        }
         user.setStatus(next);
         if (before != next) {
             auditService.record(AuditAction.EMPLOYEE_STATUS_CHANGED, AuditService.Target.employee(user),

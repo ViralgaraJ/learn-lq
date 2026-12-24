@@ -95,7 +95,7 @@ export function CompanySeatsDrawer({ company, packages, onClose, onChanged }: {
           </div>
           <p className="mt-1.5 text-[11.5px] font-semibold text-text3">
             {usage.baseLimit} base ({usage.customBase ? 'set for this company' : 'platform default'}) + {usage.extraSeats} from packages.
-            Active and invited employees use a seat.
+            Every employee uses a seat, deactivated ones too. Only deleting an employee frees it.
           </p>
         </section>
 

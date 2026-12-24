@@ -81,18 +81,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
               AND (:companyId IS NULL OR u.company.id = :companyId)""")
     java.util.List<Object[]> employeeCompanyDepartments(@org.springframework.data.repository.query.Param("companyId") java.util.UUID companyId);
 
-    /** Employees using a seat: active or invited, not a pending access request. */
+    /**
+     * Employees using a seat: active, invited or deactivated, not a pending access request.
+     * Deactivating keeps the seat taken; only deleting an employee frees it.
+     */
     @Query("""
             select count(u) from User u where u.company.id = :companyId
-            and u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.awaitingApproval = false
-            and u.status in (com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE, com.viralgaraj.lms.domain.enums.UserStatus.PENDING)""")
+            and u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.awaitingApproval = false""")
     long countSeatsUsed(@Param("companyId") UUID companyId);
 
     /** {@link #countSeatsUsed} for every company: [companyId, count]. */
     @Query("""
             select u.company.id, count(u) from User u
             where u.role = com.viralgaraj.lms.domain.enums.Role.EMPLOYEE and u.awaitingApproval = false
-            and u.status in (com.viralgaraj.lms.domain.enums.UserStatus.ACTIVE, com.viralgaraj.lms.domain.enums.UserStatus.PENDING)
             group by u.company.id""")
     List<Object[]> countSeatsUsedByCompany();
 }

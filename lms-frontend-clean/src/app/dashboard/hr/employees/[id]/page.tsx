@@ -254,7 +254,7 @@ export default function HREmployeeDetailPage() {
           <div className="mt-2">
             <p className="text-[12.5px] font-medium leading-relaxed text-text3">
               {account === 'ACTIVE'
-                ? 'They will no longer be able to sign in. Their progress is kept.'
+                ? 'They will no longer be able to sign in. Their progress is kept, and they still use a seat.'
                 : 'Lets them sign in again.'}
             </p>
             <Button
