@@ -46,4 +46,20 @@ public interface SeriesFeedbackRepository extends JpaRepository<SeriesFeedback, 
 
     @Query("select avg(f.rating), sum(case when f.wouldRecommend = true then 1 else 0 end), sum(case when f.wouldRecommend is not null then 1 else 0 end) from SeriesFeedback f")
     List<Object[]> overall();
+
+    // Same figures for one company (HR's view).
+
+    @Query("""
+            select f.course.id, count(f), avg(f.rating), sum(case when f.status = com.viralgaraj.lms.domain.enums.FeedbackStatus.NEW then 1 else 0 end)
+            from SeriesFeedback f where f.company.id = :companyId group by f.course.id""")
+    List<Object[]> statsByCourseForCompany(@Param("companyId") UUID companyId);
+
+    @Query("select f.rating, count(f) from SeriesFeedback f where f.company.id = :companyId group by f.rating")
+    List<Object[]> ratingDistributionForCompany(@Param("companyId") UUID companyId);
+
+    @Query("select f.status, count(f) from SeriesFeedback f where f.company.id = :companyId group by f.status")
+    List<Object[]> countByStatusForCompany(@Param("companyId") UUID companyId);
+
+    @Query("select avg(f.rating), sum(case when f.wouldRecommend = true then 1 else 0 end), sum(case when f.wouldRecommend is not null then 1 else 0 end) from SeriesFeedback f where f.company.id = :companyId")
+    List<Object[]> overallForCompany(@Param("companyId") UUID companyId);
 }

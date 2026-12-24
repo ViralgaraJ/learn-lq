@@ -10,14 +10,19 @@ import { ApiError, FEEDBACK_REPLY_MAX, feedbackApi, type AdminFeedback } from '@
 import { formatDate, formatRelativeTime } from '@/lib/utils';
 import { ADMIN_STATUS } from './status';
 
-/** One feedback: what the employee said, who they are, and the reply composer. */
-export function FeedbackDrawer({ feedback, onClose, onUpdated }: {
+/**
+ * One feedback: what the employee said, who they are, and the reply composer.
+ * `readOnly` (HR) shows the feedback and any reply, without marking or replying.
+ */
+export function FeedbackDrawer({ feedback, onClose, onUpdated, readOnly = false, seriesBasePath = '/dashboard/admin/series' }: {
   feedback: AdminFeedback | null;
   onClose: () => void;
   onUpdated: (f: AdminFeedback) => void;
+  readOnly?: boolean;
+  seriesBasePath?: string;
 }) {
   const [draft, setDraft] = useState(feedback?.reply ?? '');
-  const [composing, setComposing] = useState(!feedback?.reply);
+  const [composing, setComposing] = useState(!readOnly && !feedback?.reply);
   const [busy, setBusy] = useState<'reply' | 'status' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
@@ -61,13 +66,13 @@ export function FeedbackDrawer({ feedback, onClose, onUpdated }: {
       subtitle={`${feedback.employee.companyName}${feedback.employee.department ? ` · ${feedback.employee.department}` : ''}`}
       footer={
         <div className="flex gap-2.5">
-          {feedback.status === 'REVIEWED' && (
+          {!readOnly && feedback.status === 'REVIEWED' && (
             <Button variant="secondary" className="w-full" loading={busy === 'status'} disabled={!!busy}
               onClick={() => run('status', () => feedbackApi.markNew(feedback.id))}>
               <EyeOff size={14} /> Mark as new
             </Button>
           )}
-          {feedback.status === 'NEW' && (
+          {!readOnly && feedback.status === 'NEW' && (
             <Button variant="secondary" className="w-full" loading={busy === 'status'} disabled={!!busy}
               onClick={() => run('status', () => feedbackApi.markReviewed(feedback.id))}>
               <Eye size={14} /> Mark as read
@@ -89,7 +94,7 @@ export function FeedbackDrawer({ feedback, onClose, onUpdated }: {
 
         <section className="rounded-cin-lg border border-border bg-cyan-dimmer px-4 py-3">
           <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-text3">Series · Phase {feedback.series.phase}</p>
-          <Link href={`/dashboard/admin/series/${feedback.series.slug}`} className="text-[14px] font-bold text-text hover:text-cyan">
+          <Link href={`${seriesBasePath}/${feedback.series.slug}`} className="text-[14px] font-bold text-text hover:text-cyan">
             {feedback.series.title}
           </Link>
           <a href={`mailto:${feedback.employee.email}`} className="mt-1 flex items-center gap-1.5 text-[12px] font-semibold text-text3 hover:text-cyan">
@@ -133,10 +138,18 @@ export function FeedbackDrawer({ feedback, onClose, onUpdated }: {
                 </span>
               </div>
               <p className="whitespace-pre-line text-[13.5px] font-medium leading-relaxed text-text">{feedback.reply}</p>
-              <Button size="sm" variant="ghost" className="mt-2 -ml-2" onClick={() => { setDraft(feedback.reply ?? ''); setComposing(true); setSent(null); }}>
-                <Pencil size={13} /> Edit reply
-              </Button>
+              {!readOnly && (
+                <Button size="sm" variant="ghost" className="mt-2 -ml-2" onClick={() => { setDraft(feedback.reply ?? ''); setComposing(true); setSent(null); }}>
+                  <Pencil size={13} /> Edit reply
+                </Button>
+              )}
             </div>
+          )}
+
+          {readOnly && !feedback.reply && (
+            <p className="rounded-cin-lg border border-dashed border-border px-4 py-3 text-[12.5px] font-medium text-text3">
+              No reply yet. Only admins can reply to feedback.
+            </p>
           )}
 
           {composing && (

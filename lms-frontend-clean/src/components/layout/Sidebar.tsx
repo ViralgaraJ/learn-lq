@@ -77,6 +77,7 @@ const HR_NAV: NavGroup[] = [
     { href: '/dashboard/hr/employees', icon: Users, label: 'Employees' },
     { href: '/dashboard/hr/series', icon: BookOpen, label: 'Series' },
     { href: '/dashboard/hr/quizzes', icon: ClipboardCheck, label: 'Quizzes' },
+    { href: '/dashboard/hr/feedback', icon: MessageSquareText, label: 'Feedback' },
   ] },
   { section: 'Insights', items: [
     { href: '/dashboard/hr/analytics', icon: BarChart3, label: 'Analytics' },

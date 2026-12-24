@@ -194,4 +194,23 @@ class FeedbackServiceTest {
         SeriesFeedback f = existing();
         assertThatThrownBy(() -> service.reply(f.getId(), admin.getId(), "   ")).isInstanceOf(BadRequestException.class);
     }
+
+    @Test
+    void aCompanySummaryOnlyCountsThatCompanysFeedback() {
+        UUID acmeId = acme.getId();
+        when(feedbackRepository.countByStatusForCompany(acmeId))
+                .thenReturn(List.<Object[]>of(new Object[]{FeedbackStatus.NEW, 2L}, new Object[]{FeedbackStatus.REPLIED, 1L}));
+        when(feedbackRepository.ratingDistributionForCompany(acmeId)).thenReturn(List.<Object[]>of(new Object[]{4, 3L}));
+        when(feedbackRepository.overallForCompany(acmeId)).thenReturn(List.<Object[]>of(new Object[]{4.0, 2L, 3L}));
+        when(feedbackRepository.statsByCourseForCompany(acmeId)).thenReturn(List.of());
+        when(courseRepository.findAllByOrderByPhaseAsc()).thenReturn(List.of(course));
+
+        var summary = service.summary(acmeId);
+
+        assertThat(summary.total()).isEqualTo(3);
+        assertThat(summary.newCount()).isEqualTo(2);
+        assertThat(summary.recommendPercent()).isEqualTo(67);
+        verify(feedbackRepository, never()).countByStatusAll();
+        verify(feedbackRepository, never()).overall();
+    }
 }

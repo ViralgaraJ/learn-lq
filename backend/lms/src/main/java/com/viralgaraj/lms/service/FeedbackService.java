@@ -43,8 +43,9 @@ import java.util.UUID;
 /**
  * Series feedback. An employee can send it once they have finished every lesson in a
  * series (watched, and any quiz passed: the same rule as the progress views), and change
- * it until an admin replies. Only admins see the queue, mark items reviewed and reply;
- * the employee is emailed when the first reply arrives.
+ * it until an admin replies. Admins see every company's queue, mark items reviewed and
+ * reply; HR reads their own company's feedback only. The employee is emailed when the
+ * first reply arrives.
  */
 @Service
 @RequiredArgsConstructor
@@ -184,16 +185,18 @@ public class FeedbackService {
                 result.getNumber(), result.getSize(), result.getTotalElements());
     }
 
+    /** Totals and ratings for one company, or across every company when {@code companyId} is null. */
     @Transactional(readOnly = true)
-    public FeedbackSummary summary() {
+    public FeedbackSummary summary(UUID companyId) {
+        boolean all = companyId == null;
         Map<FeedbackStatus, Long> byStatus = new HashMap<>();
-        for (Object[] row : feedbackRepository.countByStatusAll()) {
+        for (Object[] row : all ? feedbackRepository.countByStatusAll() : feedbackRepository.countByStatusForCompany(companyId)) {
             byStatus.put((FeedbackStatus) row[0], (Long) row[1]);
         }
         long total = byStatus.values().stream().mapToLong(Long::longValue).sum();
 
         long[] distribution = new long[5];
-        for (Object[] row : feedbackRepository.ratingDistribution()) {
+        for (Object[] row : all ? feedbackRepository.ratingDistribution() : feedbackRepository.ratingDistributionForCompany(companyId)) {
             int r = ((Number) row[0]).intValue();
             if (r >= 1 && r <= 5) {
                 distribution[r - 1] = (Long) row[1];
@@ -202,7 +205,7 @@ public class FeedbackService {
 
         Double average = null;
         Integer recommendPercent = null;
-        List<Object[]> overall = feedbackRepository.overall();
+        List<Object[]> overall = all ? feedbackRepository.overall() : feedbackRepository.overallForCompany(companyId);
         if (!overall.isEmpty() && overall.get(0)[0] != null) {
             Object[] o = overall.get(0);
             average = round1(((Number) o[0]).doubleValue());
@@ -212,7 +215,7 @@ public class FeedbackService {
         }
 
         Map<UUID, Object[]> perCourse = new HashMap<>();
-        for (Object[] row : feedbackRepository.statsByCourse()) {
+        for (Object[] row : all ? feedbackRepository.statsByCourse() : feedbackRepository.statsByCourseForCompany(companyId)) {
             perCourse.put((UUID) row[0], row);
         }
         List<SeriesStat> series = courseRepository.findAllByOrderByPhaseAsc().stream()

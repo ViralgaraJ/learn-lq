@@ -21,8 +21,9 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Series feedback. Employees send it once they finish a series and read the replies;
- * only admins see the queue, mark feedback reviewed and reply (HR has no access).
+ * Series feedback. Employees send it once they finish a series and read the replies.
+ * Admins see every company's feedback, mark it reviewed and reply; HR can read their own
+ * company's feedback (and any reply) but cannot mark or reply to it.
  */
 @RestController
 @RequestMapping("/feedback")
@@ -65,10 +66,11 @@ public class FeedbackController {
         return feedbackService.submit(me(), slug, input);
     }
 
-    // ─── Admin ───────────────────────────────────────────────────────────────
+    // ─── Admin (HR: read-only, own company) ─────────────────────────────────
 
+    /** The queue. HR is always held to their own company, whatever companyId they send. */
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
     public FeedbackPage list(@RequestParam(required = false) FeedbackStatus status,
                              @RequestParam(required = false) String series,
                              @RequestParam(required = false) UUID companyId,
@@ -77,13 +79,14 @@ public class FeedbackController {
                              @RequestParam(defaultValue = "NEWEST") SortBy sort,
                              @RequestParam(defaultValue = "0") int page,
                              @RequestParam(defaultValue = "20") int size) {
-        return feedbackService.list(status, series, companyId, rating, q, sort, page, size);
+        return feedbackService.list(status, series, SecurityUtils.resolveCompanyScope(companyId), rating, q, sort, page, size);
     }
 
+    /** Totals and ratings: across every company for admins, the caller's company for HR. */
     @GetMapping("/summary")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','HR')")
     public FeedbackSummary summary() {
-        return feedbackService.summary();
+        return feedbackService.summary(SecurityUtils.resolveCompanyScope(null));
     }
 
     /** NEW feedback waiting for an admin: the sidebar badge. */

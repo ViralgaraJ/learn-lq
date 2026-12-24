@@ -2,7 +2,8 @@ import { http } from './http';
 
 /**
  * Series feedback (FeedbackController). Employees send it once they finish a series and
- * read the replies; only admins see the queue, mark items reviewed and reply.
+ * read the replies. Admins see every company's queue, mark items reviewed and reply;
+ * HR reads their own company's queue (list + summary) only.
  */
 
 export type FeedbackStatus = 'NEW' | 'REVIEWED' | 'REPLIED';
@@ -140,7 +141,7 @@ export const feedbackApi = {
   submit: (slug: string, input: FeedbackInput) =>
     http<MyFeedback>(seriesPath(slug), { method: 'PUT', body: JSON.stringify(input) }),
 
-  // Admin
+  // Admin (list + summary also HR, scoped to their company by the server)
   list: (query: FeedbackQuery) => http<FeedbackPage>(`/feedback${feedbackQueryString(query)}`),
   summary: () => http<FeedbackSummary>('/feedback/summary'),
   newCount: async () => (await http<{ count: number }>('/feedback/new-count')).count,

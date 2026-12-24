@@ -35,14 +35,20 @@ const SORTS: { value: FeedbackSort; label: string }[] = [
 ];
 
 /**
- * Admin-only feedback queue: what employees said about each series they finished.
+ * The feedback queue: what employees said about each series they finished.
+ * Admins see every company and can mark and reply; HR (`readOnly`) sees their own
+ * company only (the server scopes it) and can't change anything.
  * Filters run on the server (paged), so it stays fast with any number of responses.
  */
-export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus, companies }: {
+export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus, companies, readOnly = false, seriesBasePath = '/dashboard/admin/series' }: {
   initialSummary: FeedbackSummary;
   initialPage: FeedbackPage;
   initialStatus?: FeedbackStatus;
+  /** The company filter; leave empty to hide it. */
   companies: { id: string; name: string }[];
+  /** HR: read feedback and replies, but no marking or replying. */
+  readOnly?: boolean;
+  seriesBasePath?: string;
 }) {
   const [summary, setSummary] = useState(initialSummary);
   const [data, setData] = useState(initialPage);
@@ -93,7 +99,7 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
 
   const refreshSummary = () => {
     feedbackApi.summary().then(setSummary).catch(() => {});
-    refreshFeedbackBadge();
+    if (!readOnly) refreshFeedbackBadge();
   };
 
   /** A row changed in the drawer: update it in place and refresh the totals. */
@@ -106,7 +112,8 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
   const open = async (f: AdminFeedback) => {
     setSelected(f);
     // Opening new feedback marks it as read; "Mark as new" in the drawer undoes it.
-    if (f.status === 'NEW') {
+    // HR only looks: reading is an admin's job.
+    if (f.status === 'NEW' && !readOnly) {
       try { updated(await feedbackApi.markReviewed(f.id)); } catch { /* stays NEW */ }
     }
   };
@@ -126,14 +133,16 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
     <div className="space-y-6 py-1">
       <PageHeader
         title="Feedback"
-        subtitle="What employees say about each series once they finish it. Only admins can see and reply to feedback."
+        subtitle={readOnly
+          ? 'What your employees say about each series once they finish it. Only admins can reply.'
+          : 'What employees say about each series once they finish it. HR sees their own company; only admins can reply.'}
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard icon={MessageSquareText} tone="cyan" value={summary.total} label="Responses"
           hint={summary.repliedCount ? `${summary.repliedCount} replied` : 'No replies yet'} />
         <StatCard icon={Inbox} tone="amber" value={summary.newCount} label="Waiting to be read"
-          hint={summary.newCount ? 'Open one to mark it read' : 'All caught up'} />
+          hint={summary.newCount ? (readOnly ? 'Not read by an admin yet' : 'Open one to mark it read') : 'All caught up'} />
         <StatCard icon={Star} tone="violet" value={summary.averageRating != null ? `${summary.averageRating.toFixed(1)} / 5` : '—'}
           label="Average rating" hint={summary.total ? `From ${summary.total} response${summary.total === 1 ? '' : 's'}` : undefined} />
         <StatCard icon={ThumbsUp} tone="teal" value={summary.recommendPercent != null ? `${summary.recommendPercent}%` : '—'}
@@ -223,17 +232,19 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
               </button>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+          <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 ${companies.length > 0 ? 'xl:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]' : 'xl:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]'}">
             <Input icon={Search} placeholder="Search name, email or comment…" value={search}
               onChange={(e) => setSearch(e.target.value)} aria-label="Search feedback" />
             <Select value={filters.series} onChange={(e) => set({ series: e.target.value })} aria-label="Filter by series">
               <option value="">All series</option>
               {summary.series.map((s) => <option key={s.slug} value={s.slug}>{s.title}</option>)}
             </Select>
-            <Select value={filters.companyId} onChange={(e) => set({ companyId: e.target.value })} aria-label="Filter by company">
-              <option value="">All companies</option>
-              {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </Select>
+            {companies.length > 0 && (
+              <Select value={filters.companyId} onChange={(e) => set({ companyId: e.target.value })} aria-label="Filter by company">
+                <option value="">All companies</option>
+                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            )}
             <Select value={filters.rating} onChange={(e) => set({ rating: e.target.value })} aria-label="Filter by rating">
               <option value="">Any rating</option>
               {[5, 4, 3, 2, 1].map((r) => <option key={r} value={String(r)}>{r} star{r === 1 ? '' : 's'}</option>)}
@@ -322,6 +333,8 @@ export function AdminFeedbackClient({ initialSummary, initialPage, initialStatus
         feedback={selected}
         onClose={() => setSelected(null)}
         onUpdated={updated}
+        readOnly={readOnly}
+        seriesBasePath={seriesBasePath}
       />
     </div>
   );

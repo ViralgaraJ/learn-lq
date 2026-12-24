@@ -7,7 +7,8 @@ import { sql } from '../support/stack';
 
 /**
  * Series feedback: an employee can rate a series only after finishing every lesson in it,
- * and edit it until an admin replies. Only admins see the queue and reply; HR has no access.
+ * and edit it until an admin replies. Admins see every company's queue and reply; HR can
+ * read their own company's feedback but not mark or reply to it.
  */
 
 interface Overview { items: unknown[]; awaiting: { slug: string; title: string }[] }
@@ -79,10 +80,22 @@ test.describe('Series feedback', () => {
     await expect(card.getByRole('button', { name: 'Edit' })).toBeVisible();
   });
 
-  test('FB-03 HR cannot read or answer feedback', async () => {
+  test('FB-03 HR reads only their own company\'s feedback and cannot answer it', async () => {
     const hr = await apiLogin(USERS.hrAcme);
-    expect((await hr.api.get('/feedback')).status()).toBe(403);
-    expect((await hr.api.get('/feedback/summary')).status()).toBe(403);
+    const list = await hr.api.get('/feedback');
+    expect(list.status()).toBe(200);
+    const page: { items: { id: string; employee: { email: string; companyName: string } }[] } = await list.json();
+    // Every row is an Acme employee; asking for another company changes nothing.
+    expect(page.items.every((f) => f.employee.email.endsWith('@acme.com'))).toBe(true);
+    const other = await hr.api.get(`/feedback?companyId=${crypto.randomUUID()}`);
+    expect((await other.json()).items.length).toBe(page.items.length);
+    expect((await hr.api.get('/feedback/summary')).status()).toBe(200);
+    if (employee.endsWith('@acme.com')) expect(page.items.length).toBeGreaterThan(0);
+
+    const id = page.items[0]?.id ?? crypto.randomUUID();
+    expect((await hr.api.put(`/feedback/${id}/reply`, { data: { message: 'From HR' } })).status()).toBe(403);
+    expect((await hr.api.post(`/feedback/${id}/review`)).status()).toBe(403);
+    expect((await hr.api.get('/feedback/new-count')).status()).toBe(403);
     expect((await hr.api.get('/feedback/mine')).status()).toBe(403);
     await hr.api.dispose();
   });
