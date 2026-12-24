@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, Mail, Pencil, Power, RotateCcw, Send, Trash2, UserX } from 'lucide-react';
+import { useParams } from 'next/navigation';
+import { AlertCircle, ArrowLeft, CalendarClock, ChevronRight, Mail, Pencil, Power, RotateCcw, Send, UserX } from 'lucide-react';
 
 import { Avatar, Badge, Button, Card, Field, Input, ProgressBar, Select, type BadgeTone } from '@/components/ui';
 import { EmployeeScheduleClient } from '@/components/dashboard/hr/EmployeeScheduleClient';
@@ -46,15 +46,13 @@ function nextStep(employee: EmployeeRecord, course: Course, slot: EmployeeCourse
 
 export default function HREmployeeDetailPage() {
   const params = useParams<{ id: string }>();
-  const router = useRouter();
   const [employee, setEmployee] = useState<EmployeeRecord | null | undefined>(undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [courses, setCourses] = useState<Course[] | null>(null);
-  const [busy, setBusy] = useState<'toggle' | 'invite' | 'delete' | 'edit' | null>(null);
+  const [busy, setBusy] = useState<'toggle' | 'invite' | 'edit' | null>(null);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const load = () => employeeApi.get(params.id)
     .then((e) => { setEmployee(e); setLoadError(null); })
@@ -139,12 +137,6 @@ export default function HREmployeeDetailPage() {
     await employeeApi.update(employee.id, changes);
     setEditing(false);
     return `${changes.fullName ?? employee.fullName}'s details were saved.`;
-  });
-
-  const removeEmployee = () => act('delete', async () => {
-    await employeeApi.remove(employee.id);
-    router.push('/dashboard/hr/employees');
-    return `${employee.fullName} was deleted.`;
   });
 
   return (
@@ -277,25 +269,6 @@ export default function HREmployeeDetailPage() {
             </Button>
           </div>
         )}
-
-        <div className="mt-6 rounded-cin-lg border border-rose/30 bg-rose/[0.05] p-4">
-          <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-rose">Delete employee</h3>
-          <p className="mt-1 text-[12.5px] font-medium leading-relaxed text-text3">
-            Permanently removes {employee.fullName} together with their progress, quiz attempts and notifications. This can&apos;t be undone.
-          </p>
-          {confirmDelete ? (
-            <div className="mt-3 flex items-center gap-2">
-              <Button size="sm" variant="danger" loading={busy === 'delete'} disabled={busy !== null} onClick={removeEmployee}>
-                <Trash2 size={14} /> Yes, delete permanently
-              </Button>
-              <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setConfirmDelete(false)}>Cancel</Button>
-            </div>
-          ) : (
-            <Button size="sm" variant="danger" className="mt-3" disabled={busy !== null} onClick={() => setConfirmDelete(true)}>
-              <Trash2 size={14} /> Delete employee
-            </Button>
-          )}
-        </div>
       </Card>
     </div>
   );

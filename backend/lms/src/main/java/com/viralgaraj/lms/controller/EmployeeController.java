@@ -58,9 +58,9 @@ public class EmployeeController {
         return ResponseEntity.noContent().build();
     }
 
-    /** HR/ADMIN: permanently remove an employee. */
+    /** ADMIN only: permanently remove an employee. HR can deactivate but not delete. */
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasAnyRole('HR','ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         employeeService.remove(id);
         return ResponseEntity.noContent().build();
