@@ -20,12 +20,12 @@ on:
         description: For production, type "production" (the site may slow down or stop for real users)
         required: false
       max_users:
-        description: Most users at once (the test stops earlier if the site can't keep up)
+        description: Most users at once, or sign-ins a minute for signin (the test stops earlier if the site can't keep up)
         default: '300'
       scenario:
         description: What the users do
         type: choice
-        options: [mixed, browse, video]
+        options: [mixed, browse, video, signin, quiz, progress]
         default: mixed
 
 concurrency:
@@ -42,7 +42,8 @@ env:
   OPS_BUCKET: learniq-${{ inputs.target }}-ops-517973842310
   INSTANCE_TAG: learniq-${{ inputs.target }}
   PREFIX: deploy/loadtest-${{ github.run_id }}
-  ACCOUNTS: '20'
+  MAX_USERS: ${{ inputs.max_users }}
+  SCENARIO: ${{ inputs.scenario }}
   K6_IMAGE: grafana/k6:0.54.0
 
 jobs:
@@ -58,6 +59,14 @@ jobs:
         run: |
           echo "::error::To load test production, type production in the confirm box."
           exit 1
+
+      # signin, quiz and progress need one account per user: users sharing one would wait for each
+      # other in the database, which real users never do.
+      - name: Work out how many accounts
+        run: |
+          [[ "$MAX_USERS" =~ ^[1-9][0-9]{0,2}$ ]] || { echo "::error::max_users must be 1-999."; exit 1; }
+          case "$SCENARIO" in signin|quiz|progress) n=$MAX_USERS ;; *) n=20 ;; esac
+          echo "ACCOUNTS=$n" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v5
 
@@ -95,9 +104,9 @@ jobs:
           echo "LT_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           pip install --quiet bcrypt
           HASH=$(LT_PASSWORD="$PASSWORD" python3 -c 'import bcrypt, os; print(bcrypt.hashpw(os.environ["LT_PASSWORD"].encode(), bcrypt.gensalt(10)).decode())')
-          echo "LT_EMAILS=$(seq -f 'lt-%02g@loadtest.invalid' 1 "$ACCOUNTS" | paste -sd, -)" >> "$GITHUB_ENV"
+          echo "LT_EMAILS=$(seq -f 'lt-%03g@loadtest.invalid' 1 "$ACCOUNTS" | paste -sd, -)" >> "$GITHUB_ENV"
           echo "ACCOUNTS_CREATED=1" >> "$GITHUB_ENV"
-          bash loadtest/ssm.sh "Load test: create accounts" "bash /opt/learniq/loadtest/accounts.sh create $ACCOUNTS '$HASH'"
+          bash loadtest/ssm.sh "Load test: create accounts" "bash /opt/learniq/loadtest/accounts.sh create $ACCOUNTS '$HASH' $([ "$SCENARIO" != quiz ] || echo watched)"
 
       - name: Start recording the host's CPU and memory
         run: |
@@ -113,12 +122,16 @@ jobs:
           docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work \
             -e BASE_URL -e LT_EMAILS -e LT_PASSWORD \
             -e ALLOW_PRODUCTION=${{ inputs.target == 'production' && 'yes' || 'no' }} \
-            -e MAX_USERS="${{ inputs.max_users }}" -e SCENARIO="${{ inputs.scenario }}" \
+            -e MAX_USERS -e SCENARIO \
             "$K6_IMAGE" run --quiet loadtest/lms.js | tee loadtest/results/k6.txt || code=$?
           # 99 is a crossed threshold (the limit was found): a result, not an error. Anything
           # else means the test itself didn't work, such as a failed sign-in.
           if [ "$code" -ne 0 ] && [ "$code" -ne 99 ]; then
             echo "::error::k6 did not finish the test (exit code $code). See its output above."
+            exit 1
+          fi
+          if grep -q 'lost_saves .*CROSSED' loadtest/results/k6.txt; then
+            echo "::error::The site lost quiz attempts or video progress it had confirmed. See lost_saves above."
             exit 1
           fi
 

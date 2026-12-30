@@ -12,6 +12,8 @@ It stops when, for a full minute:
 | Page load (p95) | over 4 s |
 | API call (p95) | over 2 s |
 | Video segment (p95) | over 6 s (a 6-second segment that takes longer means the video stalls) |
+| Sign-in (p95) | over 4 s |
+| Saving a quiz attempt or video progress (p95) | over 2 s |
 
 ## What a user does
 
@@ -20,9 +22,16 @@ It stops when, for a full minute:
   through the same backend proxy the player uses.
 - **mixed** (default): 70% browse, 30% video.
 
-Not covered: sign-in under load (each account signs in once at the start), quizzes, and
-video progress heartbeats. Many users share each account, and heartbeats from one account
-all lock the same row, so they would measure contention real users never cause.
+Those three share 20 accounts that sign in once at the start. The next three give every user
+their own account and use shorter steps (30 s up, 1 minute held, about 10 minutes in all):
+
+- **signin**: people arriving. Sign-in page, sign-in, dashboard. `MAX_USERS` is the number of
+  sign-ins **a minute**.
+- **quiz**: opens a lesson's quiz, answers it in 10–20 s, submits, and checks that earlier
+  attempts are still there. The accounts start with every video already watched.
+- **progress**: the player's progress save, every 8 seconds, without streaming the video.
+
+`lost_saves` must be 0: it counts saves the site confirmed that were missing later.
 
 ## Run it (GitHub Actions)
 
@@ -30,12 +39,12 @@ Actions → **Load test** → Run workflow, then pick:
 
 - **target**: `staging` or `production`. For production, also type `production` in **confirm**.
 - **max_users**: the top of the ramp (300). The test stops earlier if the site can't keep up.
-- **scenario**: `mixed`, `browse` or `video`.
+- **scenario**: `mixed`, `browse`, `video`, `signin`, `quiz` or `progress`.
 
 It takes up to about 30 minutes, and on its own:
 
 1. On production, backs the database up to `s3://learniq-production-ops-517973842310/backups/lms-before-loadtest-<run id>.sql.gz`.
-2. Creates the company **Load Test (temporary)** with 20 employees (`lt-01@loadtest.invalid` …),
+2. Creates the company **Load Test (temporary)** with 20 employees, or one per user (`lt-001@loadtest.invalid` …),
    all series assigned, started a year ago. The password is new and random every run, and
    only its hash reaches the server. Their email is suppressed, so nothing is ever sent.
 3. Records the host's CPU and memory, and runs k6.
