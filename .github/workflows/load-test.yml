@@ -105,14 +105,29 @@ jobs:
             "nohup bash /opt/learniq/loadtest/sample-host.sh >/dev/null 2>&1 &"
 
       - name: Run k6
+        id: k6
         run: |
+          set -o pipefail  # or tee would hide k6's exit code
+          code=0
           mkdir -p loadtest/results
-          # A crossed threshold (the limit was found) exits non-zero; that is a result, not an error.
           docker run --rm -u "$(id -u)" -v "$PWD:/work" -w /work \
             -e BASE_URL -e LT_EMAILS -e LT_PASSWORD \
             -e ALLOW_PRODUCTION=${{ inputs.target == 'production' && 'yes' || 'no' }} \
             -e MAX_USERS="${{ inputs.max_users }}" -e SCENARIO="${{ inputs.scenario }}" \
-            "$K6_IMAGE" run --quiet loadtest/lms.js | tee loadtest/results/k6.txt || true
+            "$K6_IMAGE" run --quiet loadtest/lms.js | tee loadtest/results/k6.txt || code=$?
+          # 99 is a crossed threshold (the limit was found): a result, not an error. Anything
+          # else means the test itself didn't work, such as a failed sign-in.
+          if [ "$code" -ne 0 ] && [ "$code" -ne 99 ]; then
+            echo "::error::k6 did not finish the test (exit code $code). See its output above."
+            exit 1
+          fi
+
+      # Reaching the limit is fine; bringing the site down is not, so this one fails the run.
+      - name: Check the site stays up after the test
+        if: "!cancelled() && (steps.k6.outcome == 'success' || steps.k6.outcome == 'failure')"
+        run: |
+          set -o pipefail  # or tee would hide the failure
+          bash loadtest/watch-site.sh "$BASE_URL" | tee loadtest/results/site.txt
 
       - name: Host CPU and memory during the test
         if: always() && env.INSTANCE_ID != ''

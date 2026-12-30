@@ -32,16 +32,19 @@ Actions → **Load test** → Run workflow, then pick:
 - **max_users**: the top of the ramp (300). The test stops earlier if the site can't keep up.
 - **scenario**: `mixed`, `browse` or `video`.
 
-It takes up to about 25 minutes, and on its own:
+It takes up to about 30 minutes, and on its own:
 
 1. On production, backs the database up to `s3://learniq-production-ops-517973842310/backups/lms-before-loadtest-<run id>.sql.gz`.
 2. Creates the company **Load Test (temporary)** with 20 employees (`lt-01@loadtest.invalid` …),
    all series assigned, started a year ago. The password is new and random every run, and
    only its hash reaches the server. Their email is suppressed, so nothing is ever sent.
 3. Records the host's CPU and memory, and runs k6.
-4. Deletes that company, its accounts and everything they did (sessions, progress, activity
+4. Checks the site every few seconds for 3 more minutes. If it goes down, **the run fails**
+   (the server can crash just after the test ends). Reaching the limit doesn't fail the run;
+   k6 not finishing the test (a failed sign-in, for example) does.
+5. Deletes that company, its accounts and everything they did (sessions, progress, activity
    log), even if the test failed or was cancelled. Real companies aren't touched.
-   `loadtest/accounts.sh` does steps 1, 2 and 4.
+   `loadtest/accounts.sh` does steps 1, 2 and 5.
 
 No secrets are needed. Staging must accept GitHub's runners: `bash deploy/ec2/allow-my-ip.sh
 --everyone` if it's allow-listed, and put it back afterwards.
@@ -51,13 +54,14 @@ The result is in the run log and in the `load-test-results-<target>` artifact:
 - `k6.txt`: the limit line, response times, failures, and which threshold was crossed.
 - `host.txt`: the host every 15 s: CPU (`st` is steal: the t3 ran out of CPU credits), free
   memory, swap, and each container's CPU and memory. This says what ran out first.
+- `site.txt`: whether the site stayed up after the test.
 
 The runners are in the US and the servers in Mumbai, so every request carries about 0.25 s of
 travel. Response times read a little high; the limit itself is still the server's.
 
-If a run ever stops before step 4 (the runner itself died), run `bash
+If a run ever stops before step 5 (the runner itself died), run `bash
 /opt/learniq/loadtest/accounts.sh delete` on the host, or run the workflow again: step 2
-replaces any leftover load-test company and step 4 then removes it.
+replaces any leftover load-test company and step 5 then removes it.
 
 ## Run it from your computer
 
