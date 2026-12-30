@@ -1,5 +1,7 @@
 # ─── Base ──────────────────────────────────────────────────────────────────
-FROM node:20-alpine AS base
+# Node 24: on Node 20 every rendered page leaked its web streams under load until the heap ran
+# out and the server crashed (load test, 2026-12-30). Node 24 releases them.
+FROM node:24-alpine AS base
 WORKDIR /app
 RUN apk add --no-cache libc6-compat
 
